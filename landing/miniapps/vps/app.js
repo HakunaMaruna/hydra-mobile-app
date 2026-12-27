@@ -112,7 +112,7 @@
     return h;
   }
 
-  const API_BASE = window.VPS_API_BASE || ((location.hostname === 'vps.cluster.h2onetwork.pro' || location.hostname === 'localhost') ? '' : 'https://vps.cluster.h2onetwork.pro');
+  const API_BASE = window.VPS_API_BASE || ((location.hostname === 'vps.cluster.h2onetwork.pro' || location.hostname === 'localhost' || location.hostname === 'app.hydrachat.online') ? '' : 'https://vps.cluster.h2onetwork.pro');
   async function api(path, opts = {}) {
     const url = path.startsWith('http') ? path : (API_BASE + path);
     const res = await fetch(url, {

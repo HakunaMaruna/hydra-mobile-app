@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Hydra — мессенджер</title>
+  <meta name="description" content="Hydra — приватный мессенджер. Веб-версия (PWA) для iOS и браузера.">
+  <meta name="theme-color" content="#F7F7F8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Hydra">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- ===================== Экран входа / регистрации ===================== -->
+    <section class="screen screen-login" id="screen-login" hidden>
+      <div class="login-card">
+        <div class="login-logo"><img src="./icons/icon-192.png" alt="Hydra" width="72" height="72"></div>
+        <h1 class="login-title">Hydra</h1>
+        <p class="login-subtitle">Приватный мессенджер</p>
+
+        <div class="segmented auth-tabs" id="auth-tabs" role="tablist" aria-label="Вход или регистрация">
+          <button type="button" class="is-active" data-auth-tab="login" role="tab" aria-selected="true">Вход</button>
+          <button type="button" data-auth-tab="register" role="tab" aria-selected="false">Регистрация</button>
+        </div>
+
+        <form class="login-form" id="login-form" autocomplete="on">
+          <label class="field">
+            <span class="field-label">Имя пользователя</span>
+            <input id="login-user" name="username" type="text" inputmode="text" autocapitalize="none" autocomplete="username" placeholder="username" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Пароль</span>
+            <input id="login-pass" name="password" type="password" autocomplete="current-password" placeholder="Пароль" required>
+          </label>
+          <div class="auth-register-only" id="register-fields" hidden>
+            <label class="field">
+              <span class="field-label">Повторите пароль</span>
+              <input id="login-pass2" name="password2" type="password" autocomplete="new-password" placeholder="Повторите пароль">
+            </label>
+            <div class="captcha-block">
+              <div class="captcha-row">
+                <img id="captcha-image" class="captcha-image" alt="Капча" width="180" height="64">
+                <button type="button" class="icon-btn captcha-refresh" id="captcha-refresh" aria-label="Обновить капчу" title="Обновить капчу">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                </button>
+              </div>
+              <label class="field">
+                <span class="field-label">Код с картинки</span>
+                <input id="captcha-code" name="captcha" type="text" inputmode="latin" autocapitalize="characters" autocomplete="off" placeholder="ABCDE">
+              </label>
+            </div>
+            <label class="agree-row">
+              <input id="agree-terms" type="checkbox">
+              <span>Я принимаю <a href="https://hydrachat.online/terms.html" target="_blank" rel="noopener">условия</a> и <a href="https://hydrachat.online/privacy.html" target="_blank" rel="noopener">политику конфиденциальности</a></span>
+            </label>
+          </div>
+          <div class="auth-error" id="auth-error" role="status" aria-live="polite"></div>
+          <button class="btn-primary" type="submit" id="auth-submit">Войти</button>
+        </form>
+        <p class="login-note" id="auth-note">Войдите в свой аккаунт Hydra.</p>
+      </div>
+    </section>
+
+    <!-- ===================== Чаты ===================== -->
+    <section class="screen screen-chats" id="screen-chats" hidden>
+      <header class="topbar">
+        <button class="round-btn" type="button" aria-label="Профиль" data-tab="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+        <h1 class="topbar-title">Чаты</h1>
+        <div class="glass-pill topbar-actions">
+          <button class="icon-btn" type="button" aria-label="Обновить" id="refresh-btn" title="Обновить">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
+          <button class="icon-btn" type="button" aria-label="Настройки" data-tab="settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="chats-body">
+        <div class="search-wrap">
+          <input class="search-input" id="chats-search" type="search" placeholder="Поиск пользователей и чатов" aria-label="Поиск пользователей и чатов">
+        </div>
+
+        <div class="conn-banner" id="conn-banner" hidden></div>
+
+        <div class="widgets-row" id="widgets-row" hidden></div>
+
+        <div class="chips-row" id="chats-filters" role="tablist" aria-label="Фильтры чатов">
+          <button class="chip is-active" type="button" data-filter="all">Все</button>
+          <button class="chip" type="button" data-filter="direct">Личные</button>
+          <button class="chip" type="button" data-filter="group">Группы</button>
+        </div>
+
+        <div class="friend-requests" id="friend-requests" hidden></div>
+
+        <div class="chat-list" id="chat-list"></div>
+        <div class="empty-state" id="chats-empty" hidden>
+          <div class="empty-title">Пока пусто</div>
+          <div class="empty-sub">Нажмите «Новый чат», чтобы написать по имени пользователя</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== Каталог (боты и приложения) ===================== -->
+    <section class="screen screen-catalog" id="screen-catalog" hidden>
+      <header class="topbar topbar-left">
+        <h1 class="topbar-title">Боты и приложения</h1>
+      </header>
+
+      <div class="catalog-body">
+        <div class="search-wrap">
+          <div class="search-field">
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="search-input search-input-inner" id="catalog-search" type="search" placeholder="Поиск ботов и мини-приложений" aria-label="Поиск ботов и мини-приложений">
+          </div>
+        </div>
+
+        <div class="chips-row" id="catalog-filters" role="tablist" aria-label="Фильтры каталога">
+          <button class="chip is-active" type="button" data-cfilter="all">Все</button>
+          <button class="chip" type="button" data-cfilter="bot">Боты</button>
+          <button class="chip" type="button" data-cfilter="app">Мини-приложения</button>
+        </div>
+
+        <div class="catalog-list" id="catalog-list"></div>
+      </div>
+    </section>
+
+    <!-- ===================== Настройки ===================== -->
+    <section class="screen screen-settings" id="screen-settings" hidden>
+      <header class="topbar topbar-left">
+        <h1 class="topbar-title">Настройки</h1>
+      </header>
+
+      <div class="settings-body">
+        <div class="profile-card">
+          <div class="avatar avatar-lg" id="profile-avatar" style="--avatar:#15803D">HY</div>
+          <div class="profile-info">
+            <div class="profile-name" id="profile-name">—</div>
+            <div class="profile-jid" id="profile-jid">—</div>
+            <div class="profile-status"><span class="presence-dot" id="profile-presence-dot"></span><span id="profile-status-text">Не подключено</span></div>
+          </div>
+        </div>
+
+        <button class="install-card" type="button" id="install-card-btn">
+          <div class="install-card-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </div>
+          <div class="install-card-text">
+            <div class="install-card-title">Установить веб-версию</div>
+            <div class="install-card-sub" id="install-card-sub">Для iOS: Safari → Поделиться → На экран «Домой»</div>
+          </div>
+          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+
+        <div class="section-label">Приватность</div>
+        <div class="settings-card">
+          <div class="setting-row setting-row-col">
+            <div class="setting-label">Кто может мне писать</div>
+            <div class="setting-sub">По умолчанию писать могут все. Если выбрать «Друзья», сначала нужно принять заявку в друзья.</div>
+            <div class="segmented" id="msg-privacy-segmented" role="radiogroup" aria-label="Кто может мне писать">
+              <button type="button" class="is-active" data-msg-privacy="all" role="radio" aria-checked="true">Все</button>
+              <button type="button" data-msg-privacy="friends" role="radio" aria-checked="false">Друзья</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Оформление</div>
+        <div class="settings-card">
+          <div class="setting-row setting-row-col">
+            <div class="setting-label">Тема</div>
+            <div class="segmented" id="theme-segmented" role="radiogroup" aria-label="Тема">
+              <button type="button" data-theme-choice="system" role="radio" aria-checked="true">Система</button>
+              <button type="button" data-theme-choice="light" role="radio" aria-checked="false">Светлая</button>
+              <button type="button" data-theme-choice="dark" role="radio" aria-checked="false">Тёмная</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">О приложении</div>
+        <div class="settings-card">
+          <div class="setting-row">
+            <span class="setting-label">Версия</span>
+            <span class="setting-value">Hydra Web 0.2</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Режим</span>
+            <span class="setting-value" id="display-mode-value">Браузер</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Подключение</span>
+            <span class="setting-value" id="conn-status-value">—</span>
+          </div>
+        </div>
+
+        <button class="btn-danger" type="button" id="logout-btn">Выйти из аккаунта</button>
+        <p class="settings-footnote">Веб-версия Hydra. Сообщения синхронизируются через ваш XMPP-аккаунт. Сквозное шифрование OMEMO в веб-версии пока недоступно — зашифрованные сообщения лучше открывать в приложении.</p>
+      </div>
+    </section>
+
+    <!-- ===================== Чат ===================== -->
+    <section class="screen screen-chat" id="screen-chat" hidden>
+      <div class="chat-wallpaper" aria-hidden="true"></div>
+
+      <header class="chat-header">
+        <button class="glass-round" type="button" id="chat-back" aria-label="Назад">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="chat-header-pill">
+          <span class="chat-header-name" id="chat-title">Чат</span>
+          <span class="chat-header-sub" id="chat-sub"></span>
+        </div>
+      </header>
+
+      <div class="messages" id="messages" aria-live="polite"></div>
+
+      <form class="composer" id="composer">
+        <div class="composer-reply" id="reply-bar" hidden>
+          <div class="composer-reply-text">
+            <div class="composer-reply-label" id="reply-label">Ответ</div>
+            <div class="composer-reply-preview" id="reply-preview"></div>
+          </div>
+          <button class="icon-btn" type="button" id="reply-cancel" aria-label="Отменить">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="composer-row">
+          <div class="composer-pill">
+            <button class="icon-btn composer-icon" type="button" id="attach-btn" aria-label="Прикрепить файл">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+            <input id="message-input" class="composer-input" type="text" placeholder="Сообщение" autocomplete="off" aria-label="Сообщение">
+            <input id="file-input" type="file" hidden>
+          </div>
+          <button class="send-btn" id="send-btn" type="submit" aria-label="Отправить">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7z"/><path d="M22 2 11 13"/></svg>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ===================== Остров навигации ===================== -->
+    <nav class="island" id="island" aria-label="Основная навигация" hidden>
+      <div class="island-capsule">
+        <button class="island-tab is-active" type="button" data-tab="chats" aria-label="Чаты">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="island-tab" type="button" data-tab="catalog" aria-label="Каталог">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+        </button>
+        <button class="island-tab" type="button" data-tab="settings" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+      <button class="island-fab" type="button" id="new-chat-btn" aria-label="Новый чат">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      </button>
+    </nav>
+
+    <!-- ===================== Новый чат ===================== -->
+    <div class="sheet-backdrop" id="new-chat-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="new-chat-title">
+      <div class="sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div>
+            <h2 class="sheet-title" id="new-chat-title">Новый чат</h2>
+            <p class="sheet-subtitle" id="new-chat-subtitle">Введите имя пользователя Hydra (например, <b>bob</b>).</p>
+          </div>
+        </div>
+        <div class="segmented new-chat-tabs" id="new-chat-tabs" role="tablist" aria-label="Тип чата">
+          <button type="button" class="is-active" data-newchat-mode="direct">Личный</button>
+          <button type="button" data-newchat-mode="group">Группа</button>
+          <button type="button" data-newchat-mode="channel">Канал</button>
+        </div>
+        <form id="new-chat-form" class="login-form" style="gap:12px;">
+          <label class="field" id="new-chat-user-field">
+            <span class="field-label">Имя пользователя</span>
+            <input id="new-chat-user" type="text" autocapitalize="none" autocomplete="off" placeholder="username">
+          </label>
+          <div id="new-chat-room-fields" hidden>
+            <label class="field" style="margin-bottom:10px;">
+              <span class="field-label">Название</span>
+              <input id="new-chat-title-input" type="text" autocomplete="off" placeholder="Например, Друзья">
+            </label>
+            <label class="field">
+              <span class="field-label">Адрес (username)</span>
+              <input id="new-chat-username" type="text" autocapitalize="none" autocomplete="off" placeholder="druzya">
+            </label>
+          </div>
+          <div class="auth-error" id="new-chat-error"></div>
+          <button class="btn-primary" type="submit" id="new-chat-submit">Открыть чат</button>
+          <button class="btn-ghost" type="button" id="new-chat-cancel">Отмена</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===================== Мини-приложение ===================== -->
+    <div class="sheet-backdrop miniapp-backdrop" id="miniapp-sheet" hidden role="dialog" aria-modal="true" aria-label="Мини-приложение">
+      <div class="sheet miniapp-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="miniapp-head">
+          <div class="miniapp-head-left">
+            <div class="miniapp-title" id="miniapp-title">Мини-приложение</div>
+            <div class="miniapp-sub" id="miniapp-sub"></div>
+          </div>
+          <div class="miniapp-head-actions">
+            <button class="icon-btn" type="button" id="miniapp-open-new" aria-label="Открыть в новой вкладке" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6"/></svg>
+            </button>
+            <button class="icon-btn" type="button" id="miniapp-close" aria-label="Закрыть">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="miniapp-frame-wrap">
+          <iframe id="miniapp-frame" class="miniapp-frame" title="Мини-приложение" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-downloads"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== Действия с сообщением ===================== -->
+    <div class="sheet-backdrop" id="msg-action-sheet" hidden role="dialog" aria-modal="true" aria-label="Действия с сообщением">
+      <div class="sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div>
+            <h2 class="sheet-title">Сообщение</h2>
+            <p class="sheet-subtitle" id="msg-action-preview"></p>
+          </div>
+        </div>
+        <div class="reaction-row" id="reaction-row">
+          <button type="button" data-reaction="👍">👍</button>
+          <button type="button" data-reaction="❤️">❤️</button>
+          <button type="button" data-reaction="🔥">🔥</button>
+          <button type="button" data-reaction="😂">😂</button>
+          <button type="button" data-reaction="👏">👏</button>
+          <button type="button" data-reaction="😢">😢</button>
+        </div>
+        <div class="msg-actions">
+          <button class="setting-row" type="button" id="msg-action-reply">Ответить</button>
+          <button class="setting-row" type="button" id="msg-action-copy">Копировать текст</button>
+          <button class="setting-row" type="button" id="msg-action-edit">Редактировать</button>
+          <button class="setting-row setting-row-danger" type="button" id="msg-action-delete">Удалить у всех</button>
+        </div>
+        <button class="btn-ghost" type="button" id="msg-action-cancel">Отмена</button>
+      </div>
+    </div>
+
+    <!-- ===================== Баннер установки для iOS ===================== -->
+    <div class="sheet-backdrop" id="install-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="install-title">
+      <div class="sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <img src="./icons/icon-192.png" alt="" width="48" height="48" class="sheet-icon">
+          <div>
+            <h2 class="sheet-title" id="install-title">Установить веб-версию для iOS</h2>
+            <p class="sheet-subtitle" id="install-subtitle">Hydra работает как приложение: иконка на экране «Домой» и полноэкранный режим.</p>
+          </div>
+        </div>
+        <ol class="install-steps" id="install-steps">
+          <li>
+            <span class="step-num">1</span>
+            <span class="step-text">Нажмите <b>«Поделиться»</b> <svg class="inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"/><path d="m8 8 4-4 4 4"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7"/></svg> в панели Safari</span>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <span class="step-text">Выберите <b>«На экран „Домой“»</b></span>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <span class="step-text">Нажмите <b>«Добавить»</b> — Hydra появится на домашнем экране</span>
+          </li>
+        </ol>
+        <button class="btn-primary" type="button" id="install-ok">Понятно</button>
+        <button class="btn-ghost" type="button" id="install-later">Позже</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
