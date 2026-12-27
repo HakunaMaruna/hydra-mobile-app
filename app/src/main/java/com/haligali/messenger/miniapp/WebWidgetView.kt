@@ -59,27 +59,32 @@ class WebWidgetView(
         webView.isClickable = false
         webView.isLongClickable = false
 
-        val miniApp = WebMiniApp(widget.toMiniAppManifest())
-        val bridge = WebMiniAppBridge(
-            host,
-            miniApp,
-            webView,
-            widget.miniappId.ifBlank { widget.id }
-        )
-        webView.addJavascriptInterface(bridge, "Hydra")
+        val urlAllowed = isTrustedWidgetUrl(widget.url)
+        val bridge = if (urlAllowed) {
+            val miniApp = WebMiniApp(widget.toMiniAppManifest())
+            WebMiniAppBridge(
+                host,
+                miniApp,
+                webView,
+                widget.miniappId.ifBlank { widget.id }
+            ).also { webView.addJavascriptInterface(it, "Hydra") }
+        } else {
+            // Недоверенный (не-https) URL: мост не устанавливаем и ничего не грузим.
+            null
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                bridge.refreshTrust()
+                bridge?.refreshTrust()
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                bridge.refreshTrust()
+                bridge?.refreshTrust()
             }
         }
         addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        if (widget.url.isNotBlank()) webView.loadUrl(widget.url)
+        if (urlAllowed) webView.loadUrl(widget.url)
     }
 
     fun refresh() {

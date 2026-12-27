@@ -4,6 +4,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.nio.charset.StandardCharsets;
+import java.math.BigInteger;
+import java.security.AlgorithmParameters;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -12,7 +14,12 @@ import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECFieldFp;
 import java.security.spec.ECGenParameterSpec;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.EllipticCurve;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
@@ -178,10 +185,103 @@ public class Crypto {
         return KEY_PREFIX + publicKeyB64();
     }
 
-    /** Decode a contact's base64 X.509 public key. */
+    /** Decode and validate a contact's base64 X.509 P-256 public key. */
     @NonNull public static PublicKey parsePublicKey(@NonNull String b64) throws GeneralSecurityException {
-        KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
-        return kf.generatePublic(new X509EncodedKeySpec(unb64(b64)));
+        if (b64 == null || b64.isEmpty()) {
+            throw new GeneralSecurityException("invalid public key: empty");
+        }
+        byte[] encoded;
+        try {
+            encoded = unb64(b64);
+        } catch (IllegalArgumentException e) {
+            throw new GeneralSecurityException("invalid public key: malformed base64", e);
+        }
+        PublicKey key;
+        try {
+            KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
+            key = kf.generatePublic(new X509EncodedKeySpec(encoded));
+        } catch (IllegalArgumentException e) {
+            throw new GeneralSecurityException("invalid public key: malformed encoding", e);
+        }
+        validateP256PublicKey(key);
+        return key;
+    }
+
+    /**
+     * Explicitly validates that {@code key} is a non-infinity point on the
+     * standard NIST P-256 (secp256r1) curve with coordinates in [0, p-1].
+     * KeyFactory accepts some malformed/other-curve material on various
+     * providers, so ECDH must never run on an unvalidated point.
+     */
+    private static void validateP256PublicKey(PublicKey key) throws GeneralSecurityException {
+        if (!(key instanceof ECPublicKey)) {
+            throw new GeneralSecurityException("invalid public key: not an EC public key");
+        }
+        ECPublicKey ecKey = (ECPublicKey) key;
+        ECParameterSpec params = ecKey.getParams();
+        if (params == null) {
+            throw new GeneralSecurityException("invalid public key: missing EC parameters");
+        }
+        ECParameterSpec expected;
+        try {
+            AlgorithmParameters ap = AlgorithmParameters.getInstance(KEY_ALG);
+            ap.init(new ECGenParameterSpec(CURVE));
+            expected = ap.getParameterSpec(ECParameterSpec.class);
+        } catch (GeneralSecurityException e) {
+            throw new GeneralSecurityException("invalid public key: cannot load " + CURVE + " parameters", e);
+        }
+        validateP256Params(params, expected);
+        ECPoint point = ecKey.getW();
+        if (point == null || ECPoint.POINT_INFINITY.equals(point)) {
+            throw new GeneralSecurityException("invalid public key: point at infinity");
+        }
+        BigInteger x = point.getAffineX();
+        BigInteger y = point.getAffineY();
+        if (x == null || y == null) {
+            throw new GeneralSecurityException("invalid public key: point coordinates missing");
+        }
+        EllipticCurve curve = params.getCurve();
+        BigInteger p = ((ECFieldFp) curve.getField()).getP();
+        if (x.signum() < 0 || x.compareTo(p) >= 0 || y.signum() < 0 || y.compareTo(p) >= 0) {
+            throw new GeneralSecurityException("invalid public key: coordinates out of range");
+        }
+        // Curve equation over GF(p): y^2 == x^3 + a*x + b (mod p).
+        BigInteger lhs = y.multiply(y).mod(p);
+        BigInteger rhs = x.multiply(x).multiply(x)
+                .add(curve.getA().multiply(x))
+                .add(curve.getB())
+                .mod(p);
+        if (!lhs.equals(rhs)) {
+            throw new GeneralSecurityException("invalid public key: point is not on " + CURVE);
+        }
+    }
+
+    private static void validateP256Params(ECParameterSpec params, ECParameterSpec expected)
+            throws GeneralSecurityException {
+        EllipticCurve curve = params.getCurve();
+        EllipticCurve expectedCurve = expected.getCurve();
+        if (!(curve.getField() instanceof ECFieldFp) || !(expectedCurve.getField() instanceof ECFieldFp)) {
+            throw new GeneralSecurityException("invalid public key: unsupported field");
+        }
+        BigInteger p = ((ECFieldFp) curve.getField()).getP();
+        BigInteger expectedP = ((ECFieldFp) expectedCurve.getField()).getP();
+        if (!p.equals(expectedP)) {
+            throw new GeneralSecurityException("invalid public key: wrong curve (expected " + CURVE + ")");
+        }
+        if (!curve.getA().mod(p).equals(expectedCurve.getA().mod(p))
+                || !curve.getB().mod(p).equals(expectedCurve.getB().mod(p))) {
+            throw new GeneralSecurityException("invalid public key: wrong curve equation (expected " + CURVE + ")");
+        }
+        if (!params.getOrder().equals(expected.getOrder())
+                || params.getCofactor() != expected.getCofactor()) {
+            throw new GeneralSecurityException("invalid public key: wrong curve order (expected " + CURVE + ")");
+        }
+        ECPoint generator = params.getGenerator();
+        ECPoint expectedGenerator = expected.getGenerator();
+        if (generator == null || expectedGenerator == null
+                || !generator.equals(expectedGenerator)) {
+            throw new GeneralSecurityException("invalid public key: wrong curve generator (expected " + CURVE + ")");
+        }
     }
 
     /** Raw ECDH shared secret with a contact (input keying material). */

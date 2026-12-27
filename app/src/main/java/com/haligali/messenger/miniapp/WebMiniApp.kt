@@ -27,6 +27,32 @@ import java.net.URLEncoder
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
+/** Разрешены только валидные https-URL (без file/content/data и голого http). */
+internal fun isHttpsUrl(url: String): Boolean {
+    if (url.isBlank()) return false
+    return try {
+        val parsed = java.net.URL(url)
+        parsed.protocol.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * Виджетам разрешаем только доверенные домены Hydra: JS-мост Hydra не должен
+ * быть доступен произвольному https-хосту, подставленному в widget.url.
+ */
+internal fun isTrustedWidgetUrl(url: String): Boolean {
+    if (!isHttpsUrl(url)) return false
+    val host = try {
+        java.net.URL(url).host?.lowercase(java.util.Locale.US)
+    } catch (_: Exception) {
+        null
+    } ?: return false
+    val trusted = listOf("hydrachat.online", "vps.cluster.h2onetwork.pro", "h2onetwork.pro")
+    return trusted.any { host == it || host.endsWith(".$it") }
+}
+
 /**
  * Веб-мини-приложение: HTML/JS, загружаемый по URL.
  * Работает внутри WebView с JS-мостом Hydra (аналог Telegram.WebApp).
@@ -132,12 +158,15 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                if (!isHttpsUrl(manifest.url)) return true
                 val url = request?.url?.toString() ?: return true
-                val scheme = try { java.net.URL(url).protocol } catch (t: Throwable) { "" }
+                val parsed = try { java.net.URL(url) } catch (_: Exception) { return true }
+                val scheme = parsed.protocol?.lowercase() ?: return true
                 if (scheme != "https" && scheme != "http") return true
-                val allowedHost = try { java.net.URL(manifest.url).host?.lowercase() } catch (t: Throwable) { null }
-                val reqHost = try { java.net.URL(url).host?.lowercase() } catch (t: Throwable) { null } ?: return true
-                if (allowedHost != null && isAllowedNavigationHost(allowedHost, reqHost)) return false
+                val allowedHost = try { java.net.URL(manifest.url).host?.lowercase() } catch (_: Exception) { null }
+                val reqHost = parsed.host?.lowercase() ?: return true
+                // Внутри WebView разрешаем только https-переходы на доверенный хост.
+                if (scheme == "https" && allowedHost != null && isAllowedNavigationHost(allowedHost, reqHost)) return false
                 // Внешние ссылки (документация, оплата и т.п.) открываем в браузере,
                 // а не молча блокируем переход.
                 try {
@@ -194,7 +223,10 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 
         val bridge = WebMiniAppBridge(activity, this, webView)
         this.bridge = bridge
-        webView.addJavascriptInterface(bridge, "Hydra")
+        val urlAllowed = isHttpsUrl(manifest.url)
+        if (urlAllowed) {
+            webView.addJavascriptInterface(bridge, "Hydra")
+        }
 
         // initData подписывает только сервер (см. CONTRACT): секрет MINIAPP_SECRET
         // не хранится в APK. Получаем подпись в фоне и ждём не дольше ~2 c, чтобы
@@ -217,10 +249,18 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             .replace(Regex(" Version/[0-9.]+"), "")
         webView.settings.userAgentString = baseUa + " HydraApp/1.0"
         val url = manifest.url
-        if (url.isNotEmpty()) {
+        if (urlAllowed) {
             webView.loadUrl(url)
         } else {
-            webView.loadDataWithBaseURL(null, "<html><body style='color:#fff;background:#111318'>Нет URL</body></html>", "text/html", "UTF-8", null)
+            // Не-https (и пустой) URL не загружаем: показываем безопасную заглушку.
+            val fallback = if (url.isBlank()) "Нет URL" else "Приложение недоступно: требуется защищённое соединение"
+            webView.loadDataWithBaseURL(
+                null,
+                "<html><body style='color:#fff;background:#111318'>$fallback</body></html>",
+                "text/html",
+                "UTF-8",
+                null
+            )
         }
 
         retryBtn.setOnClickListener {
@@ -248,6 +288,11 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     /** Передаёт подписанный initData в JS-контекст страницы (страница читает window.__HYDRA_INIT_DATA). */
     private fun pushInitData(activity: Activity, webView: WebView, signed: String) {
         activity.runOnUiThread {
+            // Пересчитываем доверие прямо перед отправкой (мы уже на UI-потоке):
+            // onPageStarted мог ещё не успеть обновить флаг после редиректа.
+            bridge?.refreshTrust()
+            // Данные сессии отдаём только доверенному origin.
+            if (bridge?.isTrustedOrigin() != true) return@runOnUiThread
             try {
                 webView.evaluateJavascript("window.__HYDRA_INIT_DATA=${JSONObject.quote(signed)};", null)
             } catch (_: Throwable) {
@@ -302,8 +347,10 @@ class WebMiniAppBridge(
 
     private fun computeTrustedOrigin(): Boolean {
         val url = webView?.url ?: return false
-        val host = try { java.net.URL(url).host?.lowercase() } catch (t: Throwable) { null } ?: return false
-        val allowedHost = try { java.net.URL(app.manifest.url).host?.lowercase() } catch (t: Throwable) { null }
+        val parsed = try { java.net.URL(url) } catch (_: Exception) { return false }
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+        val host = parsed.host?.lowercase() ?: return false
+        val allowedHost = try { java.net.URL(app.manifest.url).host?.lowercase() } catch (_: Exception) { null }
         if (allowedHost != null && host == allowedHost) return true
         // Trusted Hydra mini-app domains
         val trusted = listOf("hydrachat.online", "vps.cluster.h2onetwork.pro", "h2onetwork.pro")
@@ -311,10 +358,11 @@ class WebMiniAppBridge(
     }
 
     /** Fail-closed on a cold call from the JS thread: the flag is primed on load. */
-    private fun isTrustedOrigin(): Boolean = trustedOrigin
+    internal fun isTrustedOrigin(): Boolean = trustedOrigin
 
     @JavascriptInterface
     fun getChatId(): String? {
+        if (!isTrustedOrigin()) return null
         // Чат передаётся при открытии из контекста; пока null.
         return null
     }
@@ -328,6 +376,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun hasPermission(permission: String): Boolean {
+        if (!isTrustedOrigin()) return false
         val p = MiniAppPermission.fromKey(permission) ?: return false
         return hasAppPermission(p)
     }
@@ -473,7 +522,10 @@ class WebMiniAppBridge(
     }
 
     @JavascriptInterface
-    fun colorScheme(): String = "dark"
+    fun colorScheme(): String {
+        if (!isTrustedOrigin()) return "dark"
+        return "dark"
+    }
 
     // ---------- Виджет ----------
 
@@ -502,26 +554,31 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun mainButtonSetText(text: String) {
+        if (!isTrustedOrigin()) return
         // Нативная MainButton пока не реализована; side-effect убран.
     }
 
     @JavascriptInterface
     fun mainButtonShow() {
+        if (!isTrustedOrigin()) return
         // Заглушка: в будущем показать нативную кнопку.
     }
 
     @JavascriptInterface
     fun mainButtonHide() {
+        if (!isTrustedOrigin()) return
         // Заглушка.
     }
 
     @JavascriptInterface
     fun backButtonShow() {
+        if (!isTrustedOrigin()) return
         // Нативный header уже имеет кнопку «Назад».
     }
 
     @JavascriptInterface
     fun backButtonHide() {
+        if (!isTrustedOrigin()) return
         // Заглушка.
     }
 
@@ -529,16 +586,19 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun hapticImpact(style: String) {
+        if (!isTrustedOrigin()) return
         vibrate(50)
     }
 
     @JavascriptInterface
     fun hapticSelection() {
+        if (!isTrustedOrigin()) return
         vibrate(10)
     }
 
     @JavascriptInterface
     fun hapticNotification(type: String) {
+        if (!isTrustedOrigin()) return
         vibrate(100)
     }
 
@@ -604,6 +664,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun log(message: String) {
+        if (!isTrustedOrigin()) return
         // Use DiagLog for consistent on-device logging (P1-04).
         com.haligali.messenger.util.DiagLog.d("WebMiniApp", "[${app.id}] $message")
     }
