@@ -316,6 +316,31 @@
 
             </LinearLayout>
 
+            <!-- Group: Support the project -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/settings_group_support" android:textColor="@color/hg_primary_text"
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
+                android:layout_marginTop="8dp">
+
+                <LinearLayout android:id="@+id/donateRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_heart" android:tint="@color/hg_danger" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_donate_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_donate_subtitle"/>
+                    </LinearLayout>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                </LinearLayout>
+
+            </LinearLayout>
+
             <!-- Group: About -->
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"

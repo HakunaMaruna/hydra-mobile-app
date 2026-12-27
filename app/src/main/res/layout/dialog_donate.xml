@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Donation modal: wallet cards are added programmatically by DonateDialog. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:overScrollMode="never" android:scrollbars="none">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:background="@drawable/bg_glass_dialog"
+        android:padding="20dp">
+
+        <LinearLayout android:id="@+id/donateHeader" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:text="@string/donate_title"
+                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.HG.Title"/>
+        </LinearLayout>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:text="@string/donate_intro"
+            android:textColor="@color/text_secondary"
+            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+
+        <LinearLayout android:id="@+id/donateList" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:orientation="vertical"/>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:text="@string/donate_note"
+            android:textColor="@color/text_tertiary"
+            android:textAppearance="@style/TextAppearance.HG.Caption"/>
+
+        <TextView android:id="@+id/donateOpenSite" android:layout_width="match_parent"
+            android:layout_height="46dp" android:layout_marginTop="14dp"
+            android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:maxLines="1" android:ellipsize="end"
+            android:background="@drawable/bg_modal_button_primary"
+            android:text="@string/donate_open_site" android:textColor="@color/hg_primary_text"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
+
+        <TextView android:id="@+id/donateClose" android:layout_width="match_parent"
+            android:layout_height="44dp" android:layout_marginTop="10dp"
+            android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:maxLines="1" android:ellipsize="end"
+            android:background="@drawable/bg_modal_button"
+            android:text="@string/close" android:textColor="@color/text_primary"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
+    </LinearLayout>
+</ScrollView>

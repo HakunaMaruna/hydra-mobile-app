@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One wallet row in the donation modal: QR code + network + tappable address. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/bg_donate_card"
+    android:padding="10dp">
+
+    <ImageView android:id="@+id/donateQr" android:layout_width="72dp"
+        android:layout_height="72dp" android:padding="4dp"
+        android:background="@drawable/bg_donate_qr" android:scaleType="fitCenter"
+        android:contentDescription="@null"/>
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:layout_marginStart="12dp"
+        android:orientation="vertical">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/donateWalletTitle" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
+            <TextView android:id="@+id/donatePill" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                android:paddingStart="7dp" android:paddingEnd="7dp"
+                android:paddingTop="2dp" android:paddingBottom="2dp"
+                android:maxLines="1" android:textSize="11sp" android:textStyle="bold"/>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/donateAddrRow" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="@drawable/bg_donate_addr"
+            android:clickable="true" android:focusable="true"
+            android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:paddingTop="6dp" android:paddingBottom="6dp">
+            <TextView android:id="@+id/donateAddr" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:fontFamily="monospace" android:textSize="11sp"
+                android:lineSpacingExtra="1dp" android:textColor="@color/text_secondary"/>
+            <ImageView android:layout_width="16dp" android:layout_height="16dp"
+                android:layout_marginStart="6dp" android:src="@drawable/ic_copy"
+                android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

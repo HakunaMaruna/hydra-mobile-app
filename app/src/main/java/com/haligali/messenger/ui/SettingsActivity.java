@@ -127,6 +127,8 @@ public class SettingsActivity extends BaseActivity {
 
         logsInfo = findViewById(R.id.logsInfo);
         findViewById(R.id.logsRow).setOnClickListener(v -> showLogsDialog());
+        View donateRow = findViewById(R.id.donateRow);
+        if (donateRow != null) donateRow.setOnClickListener(v -> DonateDialog.show(this));
         bindUpdates();
         handleUpdateIntent(getIntent());
 

@@ -14,7 +14,7 @@
   <img alt="AES-256-GCM" src="https://img.shields.io/badge/Encryption-AES--256--GCM-111827?style=for-the-badge">
 </p>
 
-[Сайт](https://hydrachat.online) · [Скачать APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest) · [Релизы](https://github.com/HakunaMaruna/hydra-mobile-app/releases)
+[Сайт](https://hydrachat.online) · [Скачать APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest) · [Поддержать проект](https://hydrachat.online/donate.html) · [Релизы](https://github.com/HakunaMaruna/hydra-mobile-app/releases)
 
 </div>
 
@@ -74,6 +74,19 @@ Hydra защищает сообщения сквозным шифрование�
 
 Сайт проекта: [https://hydrachat.online](https://hydrachat.online)
 
+## Поддержать проект
+
+Hydra развивается без рекламы, подписок и слежки: серверы, домены и разработка оплачиваются из своего кармана. Если хотите помочь проекту финансово — вот реквизиты. Подробности, QR-коды и копирование адресов: [hydrachat.online/donate.html](https://hydrachat.online/donate.html).
+
+| Сеть | Монета | Адрес |
+|---|---|---|
+| Tron (TRC-20) | USDT | `TD1ymUXzjEU6F2qx3zTLDUNkvxyAFvpid1` |
+| TON | USDT | `UQAzi5FEt52VSG5FhaxWWC0Q5u9-n3agJnOQMLKJ7S7M60gJ` |
+| Ethereum (ERC-20) | USDT | `0x76EbF1d788a98Fd99337Dc61a28064480E6ca8A9` |
+| Bitcoin | BTC | `bc1qcz6ng2rwz839y7k4a00sgvg479ydswl9h24yzg` |
+
+> Отправляйте монеты только в указанной сети — переводы в криптовалюте необратимы. Пожертвования добровольны и не подлежат возврату.
+
 ## Философия
 
 Hydra — не про громкие лозунги. Это обычный, человеческий инструмент для нормального разговора: без страха, без навязанной цензуры и без чужих рук в вашей переписке.
@@ -101,4 +114,9 @@ A conversation belongs to the people in it, not to outside watchers. Hydra does 
 | Primary | **OMEMO (XEP-0384, Signal protocol)** — device-side keys, modern E2EE properties including forward secrecy |
 | Fallback | **ECDH (P-256) → AES-256-GCM** — elliptic-curve key exchange with authenticated encryption for compatibility |
 
-[Website](https://hydrachat.online) · [Download APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest)
+[Website](https://hydrachat.online) · [Download APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest) · [Donate](https://hydrachat.online/donate.html)
+
+## Support the project
+
+Hydra is built without ads, subscriptions or tracking. Servers, domains and development are funded by the community. Donations in USDT (TRC-20, TON, ERC-20) and Bitcoin are welcome — addresses and QR codes are on [hydrachat.online/donate.html](https://hydrachat.online/donate.html).
+

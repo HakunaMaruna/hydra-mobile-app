@@ -746,4 +746,16 @@ cache</string>
     <string name="avatar_crop_title">Choose the photo area</string>
     <string name="avatar_crop_done">Done</string>
     <string name="avatar_gif_saved">GIF avatar set</string>
+
+    <!-- Donations / support the project -->
+    <string name="settings_group_support">Support the project</string>
+    <string name="settings_donate_title">Support the project</string>
+    <string name="settings_donate_subtitle">Financial help and donations</string>
+    <string name="donate_title">Support Hydra</string>
+    <string name="donate_intro">Hydra runs without ads or subscriptions. Every contribution helps pay for servers and development.</string>
+    <string name="donate_note">Tap an address to copy it. Send coins only on the specified network — crypto transfers are irreversible.</string>
+    <string name="donate_open_site">Open donations page</string>
+    <string name="donate_copied">Address copied</string>
+    <string name="donate_copy_failed">Could not copy</string>
+    <string name="donate_open_failed">Could not open browser</string>
 </resources>

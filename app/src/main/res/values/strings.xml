@@ -1899,4 +1899,16 @@ Fingerprint: %2$s</string>
     <string name="profile_status_empty">Добавить статус</string>
     <string name="profile_status_saved">Статус сохранён</string>
     <string name="avatar_gif_saved">GIF-аватар установлен</string>
+
+    <!-- Donations / support the project -->
+    <string name="settings_group_support">Поддержать проект</string>
+    <string name="settings_donate_title">Поддержать проект</string>
+    <string name="settings_donate_subtitle">Финансовая помощь и пожертвования</string>
+    <string name="donate_title">Поддержать Hydra</string>
+    <string name="donate_intro">Hydra живёт без рекламы и подписок. Любая сумма помогает оплачивать серверы и разработку.</string>
+    <string name="donate_note">Нажмите на адрес, чтобы скопировать. Отправляйте монеты только в указанной сети — переводы в криптовалюте необратимы.</string>
+    <string name="donate_open_site">Открыть страницу пожертвований</string>
+    <string name="donate_copied">Адрес скопирован</string>
+    <string name="donate_copy_failed">Не удалось скопировать</string>
+    <string name="donate_open_failed">Не удалось открыть браузер</string>
 </resources>
