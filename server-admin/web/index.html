@@ -59,7 +59,7 @@
             </div>
             <label class="agree-row">
               <input id="agree-terms" type="checkbox">
-              <span>Я принимаю <a href="https://hydrachat.online/terms.html" target="_blank" rel="noopener">условия</a> и <a href="https://hydrachat.online/privacy.html" target="_blank" rel="noopener">политику конфиденциальности</a></span>
+              <span>Я принимаю <a href="https://hydrachat.online/terms" target="_blank" rel="noopener">условия</a> и <a href="https://hydrachat.online/privacy" target="_blank" rel="noopener">политику конфиденциальности</a></span>
             </label>
           </div>
           <div class="auth-error" id="auth-error" role="status" aria-live="polite"></div>
@@ -72,13 +72,16 @@
     <!-- ===================== Чаты ===================== -->
     <section class="screen screen-chats" id="screen-chats" hidden>
       <header class="topbar">
-        <button class="round-btn" type="button" aria-label="Профиль" data-tab="settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <button class="avatar-btn" type="button" aria-label="Профиль" data-tab="settings" id="header-avatar">
+          <div class="avatar avatar-sm" style="--avatar:var(--avatar-7)">HY</div>
         </button>
         <h1 class="topbar-title">Чаты</h1>
-        <div class="glass-pill topbar-actions">
-          <button class="icon-btn" type="button" aria-label="Обновить" id="refresh-btn" title="Обновить">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <div class="glass-pill topbar-actions device-switch">
+          <button class="icon-btn" type="button" aria-label="Избранное" title="Избранное">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+          <button class="icon-btn" type="button" aria-label="Загрузки" title="Загрузки">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
           <button class="icon-btn" type="button" aria-label="Настройки" data-tab="settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -111,10 +114,48 @@
       </div>
     </section>
 
+    <!-- ===================== Стена (Wall) ===================== -->
+    <section class="screen screen-wall" id="screen-wall" hidden>
+      <header class="topbar topbar-left">
+        <h1 class="topbar-title">Стена</h1>
+        <div class="glass-pill topbar-actions">
+          <button class="icon-btn" type="button" aria-label="Настройки" data-tab="settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="wall-body">
+        <div class="empty-state">
+          <div class="empty-icon">📰</div>
+          <div class="empty-title">Лента пуста</div>
+          <div class="empty-sub">Подпишитесь на каналы, чтобы видеть их посты здесь</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== Пространства (Spaces) ===================== -->
+    <section class="screen screen-spaces" id="screen-spaces" hidden>
+      <header class="topbar topbar-left">
+        <h1 class="topbar-title">Пространства</h1>
+        <div class="glass-pill topbar-actions">
+          <button class="icon-btn" type="button" aria-label="Создать" id="new-space-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="spaces-body">
+        <div class="empty-state">
+          <div class="empty-icon">🌐</div>
+          <div class="empty-title">Нет пространств</div>
+          <div class="empty-sub">Создайте сообщество или присоединитесь к существующему</div>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== Каталог (боты и приложения) ===================== -->
     <section class="screen screen-catalog" id="screen-catalog" hidden>
       <header class="topbar topbar-left">
-        <h1 class="topbar-title">Боты и приложения</h1>
+        <h1 class="topbar-title">Боты</h1>
       </header>
 
       <div class="catalog-body">
@@ -248,17 +289,21 @@
       </form>
     </section>
 
-    <!-- ===================== Остров навигации ===================== -->
+    <!-- ===================== Остров навигации (как в Android: Wall, Chats, Spaces, Bots + FAB) ===================== -->
     <nav class="island" id="island" aria-label="Основная навигация" hidden>
       <div class="island-capsule">
+        <button class="island-tab" type="button" data-tab="wall" aria-label="Стена">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        </button>
         <button class="island-tab is-active" type="button" data-tab="chats" aria-label="Чаты">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="island-badge" id="island-badge" hidden></span>
         </button>
-        <button class="island-tab" type="button" data-tab="catalog" aria-label="Каталог">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+        <button class="island-tab" type="button" data-tab="spaces" aria-label="Пространства">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="2"/></svg>
         </button>
-        <button class="island-tab" type="button" data-tab="settings" aria-label="Настройки">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <button class="island-tab" type="button" data-tab="catalog" aria-label="Боты">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/></svg>
         </button>
       </div>
       <button class="island-fab" type="button" id="new-chat-btn" aria-label="Новый чат">

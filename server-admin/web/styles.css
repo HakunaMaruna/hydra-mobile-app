@@ -206,17 +206,29 @@ body.chat-open .app {
 .btn-ghost { width: 100%; height: 44px; color: var(--primary-text); font-weight: 600; font-size: 14px; border-radius: 12px; }
 .login-note { margin: 14px 0 4px; font-size: 12px; color: var(--text-3); }
 
-/* ---------- Шапка ---------- */
+/* ---------- Шапка (Android-style: avatar + title + device-switch) ---------- */
 .topbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: calc(12px + env(safe-area-inset-top)) 16px 10px;
 }
 .topbar-left .topbar-title { flex: 1; text-align: left; padding-left: 4px; }
 .topbar-title { flex: 1; margin: 0; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
-.topbar-actions { padding: 4px; gap: 0; }
+.topbar-actions { padding: 4px; gap: 2px; }
 .topbar-left { gap: 4px; }
+.device-switch { gap: 0; }
+
+.avatar-btn {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 50%;
+  transition: transform 0.12s ease;
+}
+.avatar-btn:active { transform: scale(0.94); }
+.avatar-sm { width: 36px; height: 36px; font-size: 13px; }
 
 .round-btn {
   width: 44px; height: 44px;
@@ -295,29 +307,7 @@ body.chat-open .app {
 .widget-sub { font-size: 12px; font-weight: 600; opacity: 0.9; }
 .widget-eye { color: var(--text); }
 
-/* ---------- Чипсы ---------- */
-.chips-row {
-  display: flex; gap: 8px;
-  overflow-x: auto;
-  margin: 0 -16px 8px;
-  padding: 2px 16px 4px;
-  scrollbar-width: none;
-}
-.chips-row::-webkit-scrollbar { display: none; }
-.chip {
-  flex: 0 0 auto;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-  border: 1px solid transparent;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
-}
-.chip:active { transform: scale(0.96); }
-.chip.is-active { background: var(--primary); color: #fff; }
+/* ---------- Чипсы (стили в конце файла) ---------- */
 
 /* ---------- Список чатов ---------- */
 .chat-list { display: flex; flex-direction: column; }
@@ -366,7 +356,7 @@ body.chat-open .app {
 .empty-title { font-size: 17px; font-weight: 700; }
 .empty-sub { margin-top: 6px; font-size: 13px; color: var(--text-2); }
 
-/* ---------- Остров ---------- */
+/* ---------- Остров (Android-style: 4 вкладки + FAB) ---------- */
 .island {
   position: fixed;
   left: 50%;
@@ -383,9 +373,9 @@ body.chat-open .app {
 .island > * { pointer-events: auto; }
 .island-capsule {
   flex: 1;
-  height: 56px;
-  padding: 6px;
-  border-radius: 28px;
+  height: 64px;
+  padding: 8px;
+  border-radius: 32px;
   background: var(--island-bg);
   border: 1px solid var(--island-stroke);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
@@ -395,32 +385,45 @@ body.chat-open .app {
   align-items: center;
 }
 .island-tab {
+  position: relative;
   flex: 1;
-  height: 44px;
+  height: 48px;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 22px;
+  border-radius: 24px;
   color: var(--text-3);
-  opacity: 0.78;
-  transition: color 0.15s ease, opacity 0.15s ease, transform 0.12s ease;
+  opacity: 0.72;
+  transition: color 0.15s ease, opacity 0.15s ease, transform 0.12s ease, background 0.15s ease;
 }
 .island-tab svg { width: 26px; height: 26px; }
-.island-tab:active { transform: scale(0.92); }
-.island-tab.is-active { color: var(--primary); opacity: 1; }
+.island-tab:active { transform: scale(0.92); background: var(--surface-2); }
+.island-tab.is-active { color: var(--primary); opacity: 1; background: var(--primary-container); }
+.island-badge {
+  position: absolute;
+  top: 6px;
+  right: 50%;
+  transform: translateX(14px);
+  min-width: 18px; height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #FF4757;
+  color: #fff;
+  font-size: 10px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 3px rgba(255, 71, 87, 0.4);
+}
 .island-fab {
-  width: 56px; height: 56px;
+  width: 52px; height: 52px;
   flex-shrink: 0;
   border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--island-bg);
-  border: 1px solid var(--island-stroke);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow: var(--shadow-soft);
-  color: var(--text);
-  transition: transform 0.12s ease;
+  background: var(--primary);
+  border: none;
+  box-shadow: 0 4px 14px rgba(32, 165, 106, 0.35);
+  color: var(--on-primary);
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
 }
-.island-fab svg { width: 24px; height: 24px; }
-.island-fab:active { transform: scale(0.92); }
+.island-fab svg { width: 22px; height: 22px; }
+.island-fab:active { transform: scale(0.92); box-shadow: 0 2px 8px rgba(32, 165, 106, 0.25); }
 
 /* ---------- Каталог ---------- */
 .section-label {
@@ -1129,3 +1132,43 @@ body.chat-open .app {
 .reaction-row button.is-active { outline: 2px solid var(--primary); background: var(--primary-container); }
 .bot-button.is-pressed { opacity: 0.55; }
 .bot-button[disabled] { pointer-events: none; }
+
+/* ---------- Экраны Wall и Spaces ---------- */
+.wall-body, .spaces-body { padding: 0 16px; }
+.empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.9; }
+.screen-wall .empty-state,
+.screen-spaces .empty-state { padding-top: 80px; }
+
+/* ---------- Улучшенные пустые состояния ---------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 24px;
+  text-align: center;
+}
+.empty-title { font-size: 18px; font-weight: 700; color: var(--text); }
+.empty-sub { margin-top: 8px; font-size: 14px; color: var(--text-2); line-height: 1.45; max-width: 280px; }
+
+/* ---------- Фильтры чатов (Android-style chips) ---------- */
+.chips-row {
+  display: flex; gap: 8px;
+  overflow-x: auto;
+  margin: 0 -16px 10px;
+  padding: 2px 16px 6px;
+  scrollbar-width: none;
+}
+.chip {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid var(--outline);
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+}
+.chip:active { transform: scale(0.96); }
+.chip.is-active { background: var(--primary); color: #fff; border-color: var(--primary); }

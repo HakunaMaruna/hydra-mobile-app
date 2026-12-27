@@ -124,6 +124,9 @@
     // HGMEDIA1 и HGBTN1 — видимые полезные нагрузки, остальные HG*-сервисные
     // сообщения (ключи, реакции, конфиги комнат, голосования и т.п.) скрываем.
     if (/^HG(MEDIA1|BTN1):/i.test(t)) return false;
+    // HGENC1 — зашифрованное сообщение Android-клиента: показываем как
+    // placeholder (см. displayBody), а не прячем. Служебные ON/OFF скрываем.
+    if (/^HGENC1:/i.test(t)) return /^HGENC1:(ON|OFF)$/i.test(t);
     if (/^HG[A-Z0-9_]+1[:\n\r]/i.test(t)) return true;
     if (/^HGKEY\d*:/i.test(t)) return true;
     return false;
@@ -1567,11 +1570,11 @@
 
   // ---------- Навигация / UI ----------
   function showScreen(name) {
-    ['login', 'chats', 'catalog', 'settings', 'chat'].forEach((id) => {
+    ['login', 'chats', 'catalog', 'settings', 'chat', 'wall', 'spaces'].forEach((id) => {
       const el = $('#screen-' + id);
       if (el) el.hidden = id !== name;
     });
-    const showIsland = ['chats', 'catalog', 'settings'].includes(name);
+    const showIsland = ['chats', 'catalog', 'settings', 'wall', 'spaces'].includes(name);
     $('#island').hidden = !showIsland;
     document.body.classList.toggle('chat-open', name === 'chat');
     if (name === 'chat') updateChatMessagesPadding();
@@ -2338,7 +2341,8 @@
 
     // Навигация
     $$('[data-tab]').forEach((btn) => btn.addEventListener('click', () => { setTab(btn.dataset.tab); if (btn.dataset.tab === 'catalog') loadCatalog(); }));
-    $('#refresh-btn').addEventListener('click', async () => {
+    const refreshBtn = $('#refresh-btn');
+    if (refreshBtn) refreshBtn.addEventListener('click', async () => {
       if (xmpp.status !== 'online') {
         const s = currentSession();
         if (s) { toast('Переподключаемся...'); xmpp.connect({ jid: userJid(s.user), password: s.pass }).catch((e) => toast(e.message || 'Ошибка')); }
