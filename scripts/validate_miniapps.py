@@ -24,7 +24,6 @@ REQUIRED_APP_IDS = (
     "currency_app",
     "xytor_vps",
     "botfather_app",
-    "bridge",
     "max_web",
 )
 
