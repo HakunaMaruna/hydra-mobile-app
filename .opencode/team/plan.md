@@ -81,3 +81,11 @@
 |----|------|--------|
 | T9 | Swipe-действия в списке чатов | done (`ca7dcc1` + `30e9d89`), без переноса на RecyclerView |
 | Final4 | CI, APK, smoke, отчёт | done (run 2054 success, build-2054, smoke: swipe archive/mute, tap, long-press) |
+
+## Итерация 5 (после «Приступаем»)
+| ID | Тема | Статус |
+|----|------|--------|
+| T11 | Меню команд BotFather в чате | done (`ad0e09d`: чипы корневых команд, prefill композера) |
+| Final5 | CI, APK, smoke, отчёт | done (build-2061 success, smoke: 6 чипов, /newbot в input, скрыты в обычном чате) |
+
+Примечание: дубль `botfather` (APP) в серверном каталоге уже устранён параллельной сессией — в `/api/v1/catalog` теперь `botfather_bot` (bot) и `botfather_app` (miniapp); клиентская дедупликация не потребовалась.
