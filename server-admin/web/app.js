@@ -1235,11 +1235,16 @@
 
     async fetchMam(withJid = null) {
       const id = uid('mam');
-      const withFilter = withJid ? `<x xmlns='jabber:x:data' type='submit'><field var='FORM_TYPE' type='hidden'><value>${NS.mam}</value></field><field var='with'><value>${xmlEscape(bare(withJid))}</value></field></x>` : '';
+      // В архиве комнаты сообщения принадлежат участникам (from=room/nick), а не самой комнате:
+      // фильтр `with=roomJid` там даёт 0 результатов, поэтому для MUC запрашиваем без него.
+      const isRoom = !!withJid && isMucJid(withJid);
+      const withFilter = withJid && !isRoom ? `<x xmlns='jabber:x:data' type='submit'><field var='FORM_TYPE' type='hidden'><value>${NS.mam}</value></field><field var='with'><value>${xmlEscape(bare(withJid))}</value></field></x>` : '';
       // query last page
-      const xml = `<iq type='set' id='${id}'><query xmlns='${NS.mam}' queryid='${id}'>${withFilter}<set xmlns='${NS.rsm}'><max>100</max><before/></set></query></iq>`;
+      // История комнаты (MUC) хранится в архиве самой комнаты, а не в личном архиве пользователя.
+      const target = isRoom ? ` to='${xmlEscape(bare(withJid))}'` : '';
+      const iq = `<iq type='set' id='${id}'${target}><query xmlns='${NS.mam}' queryid='${id}'>${withFilter}<set xmlns='${NS.rsm}'><max>100</max><before/></set></query></iq>`;
       try {
-        await this.sendIq(xml, id, 20000);
+        await this.sendIq(iq, id, 20000);
       } catch (_) { /* MAM can be unavailable */ }
     }
 
@@ -1522,6 +1527,7 @@
   const xmpp = new XmppClient();
   const chats = new Map(); // jid -> {jid,title,name,type,avatar,color,preview,time,ts,unread}
   const messagesByPeer = new Map(); // jid -> [{id,fromSelf,body,ts,nick}]
+  const mamRoomsRequested = new Set(); // комнаты, для которых уже запрошена MAM-история
   const seenMsgIds = new Set();
   const rosterNames = new Map();
   const deletedIds = new Set();
@@ -2381,11 +2387,20 @@
     $('#message-input').value = '';
     setComposerState();
     sendDisplayedForChat(peer);
-    // если это группа и сообщений нет — попробуем загрузить MAM комнаты
+    // Для комнаты всегда догружаем MAM-историю (архив самой комнаты), а не только при пустом кэше:
+    // история из presence при join ограничена, поэтому старые посты иначе не видны.
     const msgs = messagesByPeer.get(peer) || [];
-    if (msgs.length === 0 && xmpp.status === 'online') {
-      if (isMucJid(peer)) xmpp.joinRoom(peer, myNick());
-      xmpp.fetchMam(peer).then(() => { renderMessages(); renderChats(); sendDisplayedForChat(peer); }).catch(() => {});
+    if (xmpp.status === 'online') {
+      if (isMucJid(peer)) {
+        if (msgs.length === 0) xmpp.joinRoom(peer, myNick());
+        if (!mamRoomsRequested.has(peer)) {
+          mamRoomsRequested.add(peer);
+          xmpp.fetchMam(peer).then(() => { renderMessages(); renderChats(); sendDisplayedForChat(peer); })
+            .catch(() => { mamRoomsRequested.delete(peer); });
+        }
+      } else if (msgs.length === 0) {
+        xmpp.fetchMam(peer).then(() => { renderMessages(); renderChats(); sendDisplayedForChat(peer); }).catch(() => {});
+      }
     }
   }
 
@@ -2692,6 +2707,7 @@
     clearSession();
     chats.clear();
     messagesByPeer.clear();
+    mamRoomsRequested.clear();
     seenMsgIds.clear();
     rosterNames.clear();
     friends.clear();

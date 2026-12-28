@@ -1,5 +1,5 @@
 /* Service worker Hydra Web: обновление оболочки PWA. */
-const CACHE = 'hydra-web-v19';
+const CACHE = 'hydra-web-v20';
 const ASSETS = [
   './',
   './index.html',
