@@ -64,6 +64,124 @@
     if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
     return s.slice(0, 2).toUpperCase();
   }
+  // ---------- Аватары (vCard PHOTO, кроп в круге, GIF, история) ----------
+  const AVATAR_HISTORY_PREFIX = 'hydra-avatar-history:';
+  const avatarCache = new Map();   // bare jid -> {url, dataUrl, mime, at}
+  const avatarTried = new Map();   // bare jid -> timestamp последней попытки
+  const avatarLoading = new Set();
+  function bytesToB64(bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < u8.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+  function isGifBytes(bytes) {
+    return bytes && bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46
+      && bytes[3] === 0x38 && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61;
+  }
+  function avatarUrlFor(jid) {
+    const a = avatarCache.get(bare(jid));
+    return a && a.url ? a.url : '';
+  }
+  function setAvatarCache(jid, bytes, mime) {
+    const j = bare(jid);
+    if (!j || !bytes || !bytes.length) return null;
+    const old = avatarCache.get(j);
+    if (old && old.url && old.url.startsWith('blob:') && old.mime !== 'image/gif-history') {
+      try { URL.revokeObjectURL(old.url); } catch (_) {}
+    }
+    const type = mime || 'image/jpeg';
+    let url;
+    try {
+      url = URL.createObjectURL(new Blob([bytes], { type }));
+    } catch (_) {
+      url = 'data:' + type + ';base64,' + bytesToB64(bytes);
+    }
+    let dataUrl = old && old.dataUrl ? old.dataUrl : '';
+    if (j === bare(myJid())) {
+      try { dataUrl = 'data:' + type + ';base64,' + bytesToB64(bytes); } catch (_) {}
+    }
+    const item = { url, dataUrl, mime: type, at: Date.now() };
+    avatarCache.set(j, item);
+    return item;
+  }
+  function avatarHtml(jid, name, extraClass = '') {
+    const url = avatarUrlFor(jid);
+    const label = name || (jid ? local(jid) : '?');
+    if (url) return `<span class="avatar ${extraClass}"><img src="${esc(url)}" alt=""></span>`;
+    return `<span class="avatar ${extraClass}" style="--avatar:${esc(avatarColor(label || jid || '?'))}">${esc(initials(label))}</span>`;
+  }
+  function avatarHistoryKey() { return AVATAR_HISTORY_PREFIX + local(myJid() || 'anon'); }
+  function loadAvatarHistory() {
+    try {
+      const raw = localStorage.getItem(avatarHistoryKey());
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.filter((x) => x && typeof x.url === 'string') : [];
+    } catch (_) { return []; }
+  }
+  function saveAvatarHistory(list) {
+    try {
+      localStorage.setItem(avatarHistoryKey(), JSON.stringify(list.slice(0, 30)));
+      return true;
+    } catch (_) {
+      // Квота localStorage: выкидываем самые старые записи и пробуем снова.
+      if (list.length > 1) {
+        try { localStorage.setItem(avatarHistoryKey(), JSON.stringify(list.slice(0, Math.max(1, Math.floor(list.length / 2))))); return true; } catch (_) {}
+      }
+      return false;
+    }
+  }
+  function recordOwnAvatarHistory(bytes, mime) {
+    try {
+      if (!bytes || !bytes.length || bytes.length > 900 * 1024) return;
+      const url = 'data:' + (mime || 'image/jpeg') + ';base64,' + bytesToB64(bytes);
+      const list = loadAvatarHistory().filter((x) => x.url !== url);
+      list.unshift({ url, ts: Date.now(), mime: mime || 'image/jpeg' });
+      saveAvatarHistory(list);
+    } catch (_) {}
+  }
+  async function fetchAvatarFor(jid, force = false) {
+    const j = bare(jid);
+    if (!j || isMucJid(j) && !j) return;
+    if (!force && (avatarCache.has(j) || avatarLoading.has(j) || xmpp.status !== 'online')) return;
+    const tried = avatarTried.get(j) || 0;
+    if (!force && Date.now() - tried < 5 * 60 * 1000) return;
+    if (avatarLoading.has(j)) return;
+    avatarTried.set(j, Date.now());
+    avatarLoading.add(j);
+    try {
+      const photo = await xmpp.fetchAvatarPhoto(j, 8000);
+      if (photo && photo.bytes && photo.bytes.length) {
+        const item = setAvatarCache(j, photo.bytes, photo.mime);
+        if (j === bare(myJid()) && item) {
+          // Первый вход в веб-версию: сохраняем текущий серверный аватар
+          // (в т.ч. дефолтный) в историю, чтобы он был виден в галерее.
+          const hist = loadAvatarHistory();
+          if (!hist.length && item.dataUrl) {
+            saveAvatarHistory([{ url: item.dataUrl, ts: Date.now(), mime: item.mime }]);
+          }
+        }
+      } else {
+        const old = avatarCache.get(j);
+        if (old && old.url && old.url.startsWith('blob:')) { try { URL.revokeObjectURL(old.url); } catch (_) {} }
+        avatarCache.delete(j);
+      }
+    } catch (_) {
+      // Профиль недоступен — остаётся аватар по инициалам.
+    } finally {
+      avatarLoading.delete(j);
+      onAvatarUpdated(j);
+    }
+  }
+  function onAvatarUpdated(jid) {
+    try { renderProfile(); } catch (_) {}
+    try { renderChats(); } catch (_) {}
+    try { if (state.chatId) renderMessages(); } catch (_) {}
+    try { renderFriendRequests(); } catch (_) {}
+  }
   function fmtTime(ts) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -1202,6 +1320,75 @@
       return '';
     }
 
+    /** PHOTO из vCard-temp: {bytes, mime} или null (GIF сохраняет анимацию). */
+    vcardPhoto(vcardEl) {
+      if (!vcardEl) return null;
+      const photo = Array.from(vcardEl.children || []).find((c) => localName(c).toUpperCase() === 'PHOTO');
+      if (!photo) return null;
+      let bin = null, type = '';
+      for (const child of Array.from(photo.children || [])) {
+        const n = localName(child).toUpperCase();
+        if (n === 'BINVAL') bin = textOf(child);
+        else if (n === 'TYPE') type = textOf(child).toLowerCase();
+      }
+      if (!bin) return null;
+      try {
+        const clean = String(bin).replace(/\s+/g, '');
+        const bytes = b64ToBytes(clean);
+        if (!bytes || !bytes.length) return null;
+        let mime = /^image\/(gif|png|jpeg|jpg|webp)$/.test(type) ? type : 'image/jpeg';
+        if (mime === 'image/jpg') mime = 'image/jpeg';
+        if (isGifBytes(bytes)) mime = 'image/gif';
+        else if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) mime = 'image/png';
+        return { bytes, mime };
+      } catch (_) { return null; }
+    }
+
+    async fetchAvatarPhoto(jid = null, timeoutMs = 8000) {
+      const vc = await this.fetchVCard(jid ? bare(jid) : null, timeoutMs);
+      return this.vcardPhoto(vc);
+    }
+
+    /** Обновить собственную vCard, сохранив все остальные поля. */
+    async _saveOwnVCard(mutator) {
+      const vc = await this.fetchVCard(null);
+      const doc = parseXml(`<vCard xmlns='${NS.vcard}'></vCard>`);
+      const root = doc.documentElement;
+      if (vc) {
+        for (const child of Array.from(vc.childNodes)) root.appendChild(doc.importNode(child, true));
+      }
+      mutator(root, doc);
+      const xml = new XMLSerializer().serializeToString(root);
+      const id = uid('vcset');
+      await this.sendIq(`<iq type='set' id='${id}'>${xml}</iq>`, id);
+    }
+
+    async publishAvatarPhoto(bytes, mime = 'image/jpeg') {
+      if (!bytes || !bytes.length) throw new Error('Пустое изображение');
+      const type = isGifBytes(bytes) ? 'image/gif' : (mime || 'image/jpeg');
+      const b64 = bytesToB64(bytes);
+      await this._saveOwnVCard((root, doc) => {
+        for (const child of Array.from(root.children || [])) {
+          if (localName(child).toUpperCase() === 'PHOTO') root.removeChild(child);
+        }
+        const photo = doc.createElementNS(NS.vcard, 'PHOTO');
+        const t = doc.createElementNS(NS.vcard, 'TYPE');
+        t.textContent = type;
+        const b = doc.createElementNS(NS.vcard, 'BINVAL');
+        b.textContent = b64;
+        photo.appendChild(t); photo.appendChild(b);
+        root.appendChild(photo);
+      });
+    }
+
+    async removeAvatarPhoto() {
+      await this._saveOwnVCard((root) => {
+        for (const child of Array.from(root.children || [])) {
+          if (localName(child).toUpperCase() === 'PHOTO') root.removeChild(child);
+        }
+      });
+    }
+
     async setOwnMessagePrivacy(value) {
       const v = value === 'friends' ? 'friends' : 'all';
       const vc = await this.fetchVCard(null);
@@ -1706,9 +1893,19 @@
     const name = s ? s.user : '—';
     $('#profile-name').textContent = name;
     $('#profile-jid').textContent = s ? (s.user + '@hydra') : '—';
+    const own = myJid();
+    if (s && xmpp.status === 'online') fetchAvatarFor(own);
     const av = $('#profile-avatar');
-    av.textContent = initials(name);
-    av.style.setProperty('--avatar', avatarColor(name));
+    const url = avatarUrlFor(own);
+    if (url) {
+      av.innerHTML = `<img src="${esc(url)}" alt="">`;
+      av.style.removeProperty('--avatar');
+    } else {
+      av.textContent = initials(name);
+      av.style.setProperty('--avatar', avatarColor(name));
+    }
+    const rm = $('#avatar-remove-btn');
+    if (rm) rm.hidden = !url;
   }
 
   function sortedChats() {
@@ -1726,7 +1923,7 @@
     const listEl = $('#chat-list');
     listEl.innerHTML = list.map((c) => `
       <button class="chat-row" type="button" data-chat="${esc(c.jid)}">
-        <span class="avatar" style="--avatar:${esc(c.color)}">${esc(c.avatar)}</span>
+        ${avatarHtml(c.jid, c.title)}
         <span class="chat-main">
           <span class="chat-head">
             <span class="chat-name">${esc(c.title)}</span>
@@ -1741,6 +1938,9 @@
     `).join('');
     $('#chats-empty').hidden = list.length > 0;
     $$('#chats-filters .chip').forEach((chip) => chip.classList.toggle('is-active', chip.dataset.filter === state.filter));
+    if (xmpp.status === 'online') {
+      list.forEach((c) => { if (!/bot$/i.test(local(c.jid))) fetchAvatarFor(c.jid); });
+    }
     renderWidgets();
   }
 
@@ -2091,6 +2291,13 @@
     if (!c) return;
     $('#chat-title').textContent = c.title;
     $('#chat-sub').textContent = chatSubtitle(c);
+    const chatAv = $('#chat-avatar');
+    if (chatAv) {
+      const url = avatarUrlFor(peer);
+      chatAv.innerHTML = url ? `<img src="${esc(url)}" alt="">`
+        : `<span class="avatar-text" style="--avatar:${esc(avatarColor(c.title || peer))}">${esc(initials(c.title || peer))}</span>`;
+      if (xmpp.status === 'online' && !/bot$/i.test(local(peer))) fetchAvatarFor(peer);
+    }
     const msgs = messagesByPeer.get(peer) || [];
     const box = $('#messages');
     const nearBottom = !box.clientHeight || (box.scrollHeight - box.scrollTop - box.clientHeight < 140);
@@ -2103,8 +2310,14 @@
       const day = fmtDay(m.ts);
       if (day && day !== lastDay) { html += `<div class="day-chip">${esc(day)}</div>`; lastDay = day; }
       const cls = m.fromSelf ? 'bubble-out' : 'bubble-in';
-      const who = (!m.fromSelf && c.type === 'group' && m.nick)
-        ? `<div class="bubble-meta" style="justify-content:flex-start;color:var(--primary-text);font-weight:700;">${esc(m.nick)}</div>` : '';
+      let who = '';
+      if (!m.fromSelf && c.type === 'group' && m.nick) {
+        // Ник в комнате Hydra = username участника; по нему тянем аватар
+        // из vCard-temp и показываем рядом с именем отправителя.
+        const senderJid = m.nick.includes('@') ? bare(m.nick) : (m.nick.toLowerCase() + '@' + XMPP_DOMAIN);
+        if (xmpp.status === 'online' && !/bot$/i.test(local(senderJid))) fetchAvatarFor(senderJid);
+        who = `<div class="bubble-meta bubble-sender">${avatarHtml(senderJid, m.nick, 'avatar-xs')}<span>${esc(m.nick)}</span></div>`;
+      }
       if (m.deleted) {
         html += `<div class="bubble ${cls} bubble-deleted" data-message-id="${esc(m.id)}">${who}<div class="bubble-deleted-text">Сообщение удалено</div><div class="bubble-meta"><span>${esc(fmtTime(m.ts))}</span></div></div>`;
         continue;
@@ -2170,7 +2383,7 @@
     const msgs = messagesByPeer.get(peer) || [];
     if (msgs.length === 0 && xmpp.status === 'online') {
       if (isMucJid(peer)) xmpp.joinRoom(peer, myNick());
-      xmpp.fetchMam(peer).then(() => { renderMessages(); renderChats(); }).catch(() => {});
+      xmpp.fetchMam(peer).then(() => { renderMessages(); renderChats(); sendDisplayedForChat(peer); }).catch(() => {});
     }
   }
 
@@ -2825,11 +3038,15 @@
       const text = String(payload.text || '').trim();
       if (!text || !state.chatId || xmpp.status !== 'online') return;
       const targetPeer = state.chatId;
-      if (!(await ensureCanMessage(targetPeer))) return;
+      const localId = uid('msg');
+      const localTs = Date.now();
+      addMessage(targetPeer, { id: localId, fromSelf: true, body: text, rawBody: text, ts: localTs, status: 0 });
+      if (!(await ensureCanMessage(targetPeer))) { removeMessage(targetPeer, localId); return; }
       try {
-        const meta = await xmpp.sendChatMessage(targetPeer, text);
-        addMessage(targetPeer, { id: meta.id, fromSelf: true, body: text, ts: meta.ts });
-      } catch (_) {}
+        await xmpp.sendChatMessage(targetPeer, text, { id: localId });
+      } catch (_) {
+        setMessageStatus(targetPeer, localId, -1);
+      }
       return;
     }
   }

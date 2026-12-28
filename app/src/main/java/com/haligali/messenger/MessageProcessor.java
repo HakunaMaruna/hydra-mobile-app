@@ -78,28 +78,41 @@ public final class MessageProcessor {
         if (evFrom != null && evFrom.getLocalpartOrNull() != null
                 && "events".equalsIgnoreCase(evFrom.getLocalpartOrNull().toString())) return;
         // XEP-0184 delivery receipts: <received xmlns='urn:xmpp:receipts' id='...'/>
-        // Smack's DeliveryReceiptManager listener normally applies these, but
-        // doing it here as well keeps the checkmark working if a manager was
-        // not attached yet or the stanza arrived through MAM/carbon paths.
+        // Smack parses this as DeliveryReceipt (not a generic extension), and
+        // its manager listener normally applies it; handling both shapes here
+        // keeps the checkmark working even if the manager missed the stanza.
         try {
-            org.jivesoftware.smack.packet.XmlElement re = m.getExtensionElement("received", "urn:xmpp:receipts");
-            if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
-                String deliveredId = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
-                if (deliveredId != null && !deliveredId.isEmpty()) {
-                    com.haligali.messenger.data.ChatStore.markDelivered(deliveredId);
-                    com.haligali.messenger.util.DiagLog.i("RECV", "delivery receipt id=" + deliveredId);
+            org.jivesoftware.smackx.receipts.DeliveryReceipt receipt =
+                    m.getExtension(org.jivesoftware.smackx.receipts.DeliveryReceipt.class);
+            String deliveredId = receipt == null ? null : receipt.getId();
+            if (deliveredId == null || deliveredId.isEmpty()) {
+                org.jivesoftware.smack.packet.XmlElement re = m.getExtensionElement("received", "urn:xmpp:receipts");
+                if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                    deliveredId = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
                 }
+            }
+            if (deliveredId != null && !deliveredId.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.markDelivered(deliveredId);
+                com.haligali.messenger.util.DiagLog.i("RECV", "delivery receipt id=" + deliveredId);
             }
         } catch (Throwable ignored) {}
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
+        // smack-experimental registers a typed provider for these, so reading
+        // only StandardExtensionElement silently missed every displayed marker
+        // (the two green ticks never appeared on the sender).
         try {
-            org.jivesoftware.smack.packet.XmlElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");
-            if (de instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
-                String readId = ((org.jivesoftware.smack.packet.StandardExtensionElement) de).getAttributeValue("id");
-                if (readId != null && !readId.isEmpty()) {
-                    com.haligali.messenger.data.ChatStore.markReadById(readId);
-                    com.haligali.messenger.util.DiagLog.i("RECV", "displayed marker id=" + readId);
+            org.jivesoftware.smackx.chat_markers.element.ChatMarkersElements.DisplayedExtension displayed =
+                    m.getExtension(org.jivesoftware.smackx.chat_markers.element.ChatMarkersElements.DisplayedExtension.class);
+            String readId = displayed == null ? null : displayed.getId();
+            if (readId == null || readId.isEmpty()) {
+                org.jivesoftware.smack.packet.XmlElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");
+                if (de instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                    readId = ((org.jivesoftware.smack.packet.StandardExtensionElement) de).getAttributeValue("id");
                 }
+            }
+            if (readId != null && !readId.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.markReadById(readId);
+                com.haligali.messenger.util.DiagLog.i("RECV", "displayed marker id=" + readId);
             }
         } catch (Throwable ignored) {}
         // Chat states
