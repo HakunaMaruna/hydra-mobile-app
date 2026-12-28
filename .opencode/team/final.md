@@ -127,3 +127,15 @@ W4 выделил 15 паттернов P0–P2 и топ-5 следующих �
 - Smoke 2061: в чате `botfather_bot` все 6 чипов видны над композером (`/newbot` [8,575][79,606] … `/help` [443,575][480,606]), `/start`-бар и «Open the app» на месте; тап `/newbot` подставил `/newbot` в `input` без отправки сообщения; в обычном чате `bob` панель команд скрыта; `logcat -b crash` пуст. Дампы: `/tmp/opencode/ui2061_*.xml`, скриншот `/tmp/opencode/s2061.png`.
 - Остаточные риски итерации 5: меню команд для произвольных ботов пока не подтягивается (серверный `/api/v1/catalog` не отдаёт `commands`, `/api/me/bots` — только свои боты); папки/групповые фильтры, topics/форум, видео/групповые звонки, FCM, debug-keystore, legacy Crypto fallback/static ECDH.
 - Артефакты итерации 5: `.opencode/team/tasks/T11.md`, `/tmp/opencode/ui2061_*.xml`, `/tmp/opencode/apk/app-hydra-beta-2061.apk`.
+
+## Итерация 6 (по «Продолжай» / «Доделай»): папки чатов в списке
+- Коммиты: `e56608c feat(chats): add custom folder filter strip with unread counters`, `df890ef feat(chats): add move-to-folder action in chat context menu`; задача `.opencode/team/tasks/T12.md`.
+- Реализация:
+  - `activity_chats.xml`: полоса `folderFilters` (`HorizontalScrollView`) + `folderChips` под `typeFilters`, скрыта пока папок нет.
+  - `ChatsActivity.java`: `makeFilterChip()` (общий стиль чипов с ripple), `renderFolderFilters()` (чип «All chats», папки с суммой непрочитанных `ChatStore.unreadCount`, «+ New folder» → `promptCreateFolder(null)`), поле `folderFilter` (AND с `typeFilter`), фильтрация по `ChatFolders.folderOf`, отдельный empty state `no_chats_in_folder`.
+  - `chat_context_menu.xml`: пункт `actionFolder` («Move to folder» / «Folder: %1$s») после Pin; `ChatsActivity.showChatMenu` открывает `showFolderPicker(c)`.
+  - Строки `no_chats_in_folder`, `chat_folder`, `chat_folder_in` в RU и EN.
+- CI: run **2064** (`e56608c`) и run **2065** (`df890ef`) — **success**; APK `/tmp/opencode/apk/app-hydra-beta-2065.apk` (62M) установлен на `emulator-5554`.
+- Smoke 2065: на Chats полоса папок скрыта (папок нет); long-press `bob` → меню с «Move to folder»; тап → «Choose a folder» («No folder», «New folder»); создание папки `Work` → полоса папок появилась (`All chats` [16,176][93,208], `Work` [101,176][159,208], `+ New folder` [167,176][267,208]); тап `Work` → в списке только `bob`; тап `All chats` → все чаты (`webe2e2726`, `bob`, `botfather_bot`, `hynews`); `+ New folder` открывает диалог создания; `logcat -b crash` пуст. Тестовый `chat_folders.xml` удалён после проверки. Дампы `/tmp/opencode/ui2065_*.xml`.
+- Остаточные риски итерации 6: папки локальные (SharedPreferences, без синхронизации), один чат — одна папка, счётчик непрочитанных локальный; topics/форум, видео/групповые звонки, FCM, debug-keystore, legacy Crypto fallback/static ECDH — без изменений.
+- Артефакты итерации 6: `.opencode/team/tasks/T12.md`, `/tmp/opencode/ui2065_*.xml`, `/tmp/opencode/apk/app-hydra-beta-2065.apk`.

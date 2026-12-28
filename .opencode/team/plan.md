@@ -89,3 +89,12 @@
 | Final5 | CI, APK, smoke, отчёт | done (build-2061 success, smoke: 6 чипов, /newbot в input, скрыты в обычном чате) |
 
 Примечание: дубль `botfather` (APP) в серверном каталоге уже устранён параллельной сессией — в `/api/v1/catalog` теперь `botfather_bot` (bot) и `botfather_app` (miniapp); клиентская дедупликация не потребовалась.
+
+## Итерация 6 (после «Продолжай» + «Доделай»)
+| ID | Тема | Статус |
+|----|------|--------|
+| T12 | Папки чатов в UI: полоса папок, фильтр, счётчик непрочитанных | done (`e56608c`) |
+| T13 | Пункт «В папку» в контекстном меню чата | done (`df890ef`) |
+| Final6 | CI, APK, smoke, отчёт | done (run 2064/2065 success, build-2065, smoke: создание папки Work, фильтр по папке, возврат All chats, «+ New folder») |
+
+Примечание: `showFolderPicker` существовал, но не был доступен из UI; T13 подключил его через пункт «Move to folder» в `chat_context_menu.xml`.
