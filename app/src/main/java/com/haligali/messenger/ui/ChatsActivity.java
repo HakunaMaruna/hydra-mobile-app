@@ -849,11 +849,11 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private void renderTypeFilters() {
         android.widget.LinearLayout chips = findViewById(R.id.typeChips);
         if (chips == null) return;
-        // Build the four chips once; a list refresh only repaints the selection.
+        // Build the filter chips once; a list refresh only repaints the selection.
         if (chips.getChildCount() == 0) {
-            String[] keys = {"all", "direct", "group", "channel", "archive"};
+            String[] keys = {"all", "direct", "group", "channel", "unread", "archive"};
             int[] labels = {R.string.filter_all_chats, R.string.filter_direct,
-                    R.string.filter_groups, R.string.filter_channels, R.string.filter_archive};
+                    R.string.filter_groups, R.string.filter_channels, R.string.filter_unread, R.string.filter_archive};
             for (int i = 0; i < keys.length; i++) {
                 final String key = keys[i];
                 TextView tv = new TextView(this);
@@ -897,6 +897,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     /** True when the conversation passes the selected type filter. */
     private boolean matchesTypeFilter(Conversation c) {
         if (c == null || "all".equals(typeFilter) || "archive".equals(typeFilter)) return true;
+        if ("unread".equals(typeFilter)) {
+            return com.haligali.messenger.data.ChatStore.unreadCount(c.peer) > 0;
+        }
         if ("direct".equals(typeFilter)) {
             return c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop
                     && !com.haligali.messenger.XmppManager.isConferenceJid(c.peer);
@@ -1001,13 +1004,45 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         }
         String signature = sig.toString();
         if (signature.equals(renderedSignature) && adapter.chatCount() == filtered.size()) {
-            empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+            updateEmptyState(filtered.isEmpty());
             return;
         }
         renderedSignature = signature;
         adapter.setItems(filtered);
         adapter.notifyDataSetChanged();
-        empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+        updateEmptyState(filtered.isEmpty());
+    }
+
+    /** Updates the empty state view based on the current filter. */
+    private void updateEmptyState(boolean isEmpty) {
+        if (empty == null) return;
+        empty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        if (!isEmpty) return;
+        // Customize empty state text for specific filters
+        TextView emptyTitle = empty.findViewById(R.id.emptyStateTitle);
+        TextView emptySubtitle = empty.findViewById(R.id.emptyStateSubtitle);
+        TextView emptyAction = empty.findViewById(R.id.emptyStateAction);
+        if ("unread".equals(typeFilter)) {
+            if (emptyTitle != null) emptyTitle.setText(R.string.no_unread_chats);
+            if (emptySubtitle != null) emptySubtitle.setVisibility(View.GONE);
+            if (emptyAction != null) emptyAction.setVisibility(View.GONE);
+            empty.setOnClickListener(null);
+        } else {
+            // Default chats empty state
+            if (emptyTitle != null) emptyTitle.setText(R.string.no_chats);
+            if (emptySubtitle != null) {
+                emptySubtitle.setText(R.string.chats_empty_subtitle);
+                emptySubtitle.setVisibility(View.VISIBLE);
+            }
+            if (emptyAction != null) {
+                emptyAction.setText(R.string.chats_empty_action);
+                emptyAction.setVisibility(View.VISIBLE);
+            }
+            empty.setOnClickListener(v -> {
+                View compose = findViewById(R.id.newChat);
+                if (compose != null) showNewChatMenu(compose);
+            });
+        }
     }
 
     /**

@@ -1041,6 +1041,7 @@ cache</string>
     <string name="have_account">Already have an account? Sign in</string>
     <string name="chats_title">Chats</string>
     <string name="no_chats">No chats yet</string>
+    <string name="no_unread_chats">All messages read</string>
     <string name="chats_empty_subtitle">Tap “+” or start a new chat</string>
     <string name="new_chat">New chat</string>
     <string name="new_chat_search_hint">Search by username</string>
@@ -1372,6 +1373,7 @@ cache</string>
     <string name="filter_direct">Direct</string>
     <string name="filter_groups">Groups</string>
     <string name="filter_channels">Channels</string>
+    <string name="filter_unread">Unread</string>
     <string name="filter_archive">Archive</string>
     <string name="search_filter_all">All</string>
     <string name="search_filter_text">Text</string>
