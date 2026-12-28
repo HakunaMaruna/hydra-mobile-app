@@ -70,8 +70,14 @@
 | ID | Тема | Статус |
 |----|------|--------|
 | T8 | Фильтр «Непрочитанные» в списке чатов | done (чип + пустое состояние + EN/RU) |
-| T9 | Swipe-действия в списке чатов | deferred (нужен перенос ListView → RecyclerView) |
+| T9 | Swipe-действия в списке чатов | done в итерации 4 (без переноса ListView → RecyclerView) |
 | T10 | Бейдж непрочитанных на кнопке «Вниз» в чате | done (FrameLayout + TextView, pendingUnread) |
 | Final3 | CI, APK, smoke, отчёт | done (run 2051 success, build-2051, smoke) |
 
 Примечание: pinned-панель (`pinnedBar`, `PinnedStore`, `showPinnedList`) уже реализована в коде до итерации 3 — повторно не делалась.
+
+## Итерация 4 (после «Доделывай»)
+| ID | Тема | Статус |
+|----|------|--------|
+| T9 | Swipe-действия в списке чатов | done (`ca7dcc1` + `30e9d89`), без переноса на RecyclerView |
+| Final4 | CI, APK, smoke, отчёт | done (run 2054 success, build-2054, smoke: swipe archive/mute, tap, long-press) |

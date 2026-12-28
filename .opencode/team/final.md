@@ -106,3 +106,15 @@ W4 выделил 15 паттернов P0–P2 и топ-5 следующих �
 - CI: run **2051** (`52234930053`, commit `a0c0b38`) — **success**; release `build-2051`, APK `/tmp/opencode/apk/app-hydra-beta-2051.apk` установлен на `emulator-5554`.
 - Smoke 2051: чипы `All/Direct/Groups/Channels/Unread/Archive` все помещаются на 480px ([302,138][370,170] и [378,138][448,170]); тап `Unread` → «All messages read» [159,565][321,595]; возврат `All` → чаты `bob`, `hynews`; открытие `bob` без crash (`logcat -b crash` пуст). Дампы: `/tmp/opencode/ui2051_*.xml`.
 - Остаточные риски итерации 3: swipe/папки с групповыми фильтрами, topics/форум, видео/групповые звонки, BotFather-дубли и меню команд (сервер), FCM, debug-keystore, legacy Crypto fallback/static ECDH.
+
+## Итерация 4 (по «Доделывай»): swipe-действия в списке чатов
+- Коммиты: `ca7dcc1 feat(chats): add swipe-to-archive and swipe-to-mute gestures`, `30e9d89 fix(chats): cancel pending long-press on swipe gestures`; отчёт задачи `.opencode/team/tasks/T9.md` обновлён.
+- Реализация без переноса `ListView` → `RecyclerView` (избежали большого рефакторинга `ConversationAdapter`):
+  - `item_chat.xml`: корень заменён на `FrameLayout`, добавлены `swipeBg` и `swipeIcon` под строкой чата.
+  - `ChatsActivity.java`: `setupSwipeGestures()` — `OnTouchListener` на списке перехватывает только горизонтальный жест (`|dx| > slop` и `|dx| > 1.5|dy|`), сдвигает строку через `translationX`, подложка/иконка по направлению; порог срабатывания 35% ширины строки, отмена возвращается анимацией в 0.
+  - влево: archive/unarchive через `ChatFolders.setArchived` + Toast `chat_archived`/`chat_unarchived` (синий `hg_tag_chat_text` / серый `hg_text_2`, `ic_archive`); вправо: `MuteStore.toggle` + Toast `chat_muted`/`chat_unmuted` (серый / зелёный `hg_primary`, `ic_volume_off`/`ic_volume_on`).
+  - Найден и исправлен на smoke баг: `AbsListView` взводит pending long-press на `ACTION_DOWN`, а при перехвате `MOVE/UP` его `onTouchEvent` не вызывается → после свайпа открывалось меню чата. Фикс: `list.cancelPendingInputEvents()` при начале свайпа + защита `swipeFinishedAt` (600 мс) в `setOnItemLongClickListener`.
+- CI: run **2053** (`52261604272`, `ca7dcc1`) и run **2054** (коммит `30e9d89`) — **success**; release `build-2054`, APK `/tmp/opencode/apk/app-hydra-beta-2054.apk` установлен на `emulator-5554`.
+- Smoke 2054: свайп влево по `bob` → `archived_json=["bob@localhost"]`, строка исчезла из All, меню не открылось; свайп вправо по `hynews` → `m_hynews@conference.localhost=true`, меню не открылось; tap по `webe2e2726` открыл `ChatKitChatActivity`; long-press (700 мс) открыл меню корректно; `logcat -b crash` пуст. Тестовые префы `chat_mute.xml`/`chat_folders.xml` очищены после проверки. Дампы: `/tmp/opencode/ui2054_*.xml`.
+- Остаточные риски итерации 4: папки/групповые фильтры, topics/форум, видео/групповые звонки, BotFather-дубли и меню команд (серверная часть), FCM, debug-keystore, legacy Crypto fallback/static ECDH.
+- Артефакты итерации 4: `.opencode/team/tasks/T9.md`, `/tmp/opencode/ui2054_*.xml`, `/tmp/opencode/apk/app-hydra-beta-2054.apk`.
