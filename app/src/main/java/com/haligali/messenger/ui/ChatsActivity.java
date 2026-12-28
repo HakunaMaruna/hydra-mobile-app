@@ -55,6 +55,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private View swipeRow;
     private boolean swiping;
     private boolean swipeLeft;
+    private long swipeFinishedAt;
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
     /** Signature of the pending-invites strip. */
@@ -165,6 +166,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             }
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
+            // A pending long-press from the initial DOWN of a swipe must not open the menu.
+            if (System.currentTimeMillis() - swipeFinishedAt < 600) return true;
             Conversation c = adapter.conversationAt(position);
             if (c == null) return true;
             com.haligali.messenger.util.UiHaptics.longPress(view);
@@ -262,6 +265,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     View row = list.getChildAt(swipeDownPos - list.getFirstVisiblePosition());
                     if (row == null || row.findViewById(R.id.swipeBg) == null) return false;
                     cancelVisibleSwipeAnimations();
+                    // The ListView's pending long-press callback was armed on DOWN;
+                    // since we consume MOVE/UP here, its onTouchEvent never cancels it.
+                    list.cancelPendingInputEvents();
                     swipeRow = row;
                     swipeLeft = dx < 0;
                     swiping = true;
@@ -274,6 +280,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
                 if (!swiping) return false;
                 swiping = false;
+                swipeFinishedAt = System.currentTimeMillis();
                 View row = swipeRow;
                 swipeRow = null;
                 if (row == null) return true;
