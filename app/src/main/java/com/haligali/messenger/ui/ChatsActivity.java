@@ -406,6 +406,21 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             refresh();
         });
 
+        View folderAction = menu.findViewById(R.id.actionFolder);
+        if (folderAction != null) {
+            String currentFolder = com.haligali.messenger.util.ChatFolders.folderOf(this, c.peer);
+            TextView tFolder = menu.findViewById(R.id.textFolder);
+            if (tFolder != null) {
+                tFolder.setText(currentFolder == null
+                        ? getString(R.string.chat_folder)
+                        : getString(R.string.chat_folder_in, currentFolder));
+            }
+            folderAction.setOnClickListener(v -> {
+                popup.dismiss();
+                showFolderPicker(c);
+            });
+        }
+
         menu.findViewById(R.id.actionArchive).setOnClickListener(v -> {
             popup.dismiss();
             com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, !archived);

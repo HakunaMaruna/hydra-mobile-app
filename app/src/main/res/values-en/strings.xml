@@ -1365,6 +1365,8 @@ cache</string>
     <string name="menu_settings">Settings</string>
     <string name="muted_chat">Muted</string>
     <string name="chat_pin">Pin chat</string>
+    <string name="chat_folder">Move to folder</string>
+    <string name="chat_folder_in">Folder: %1$s</string>
     <string name="chat_unpin">Unpin chat</string>
     <string name="chat_pinned">Chat pinned</string>
     <string name="chat_unpinned">Chat unpinned</string>
