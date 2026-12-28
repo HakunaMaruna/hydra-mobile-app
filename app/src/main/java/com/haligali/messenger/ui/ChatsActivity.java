@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -48,6 +49,12 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private final Runnable refreshSearch = this::refresh;
     /** Chat list type filter: all, direct, group or channel. */
     private String typeFilter = "all";
+    // Horizontal swipe on chat rows: left = archive, right = mute/unmute.
+    private float swipeStartX, swipeStartY;
+    private int swipeDownPos = ListView.INVALID_POSITION;
+    private View swipeRow;
+    private boolean swiping;
+    private boolean swipeLeft;
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
     /** Signature of the pending-invites strip. */
@@ -164,6 +171,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             showChatMenu(view, c);
             return true;
         });
+        setupSwipeGestures();
 
         View compose = findViewById(R.id.newChat);
         if (compose != null) compose.setOnClickListener(v -> {
@@ -223,6 +231,132 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    /**
+     * Telegram-style horizontal swipe on chat rows without replacing the ListView:
+     * swipe left to archive/restore, swipe right to mute/unmute. A vertical drag
+     * still scrolls the list normally because we only claim the touch once the
+     * horizontal delta clearly dominates.
+     */
+    private void setupSwipeGestures() {
+        final float slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        list.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                resetVisibleSwipeRows();
+                swipeStartX = event.getX();
+                swipeStartY = event.getY();
+                swipeDownPos = list.pointToPosition((int) event.getX(), (int) event.getY());
+                swipeRow = null;
+                swiping = false;
+                return false;
+            }
+            if (action == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - swipeStartX;
+                float dy = event.getY() - swipeStartY;
+                if (!swiping) {
+                    if (swipeDownPos == ListView.INVALID_POSITION) return false;
+                    if (Math.abs(dx) <= slop || Math.abs(dx) <= Math.abs(dy) * 1.5f) return false;
+                    Conversation c = adapter.conversationAt(swipeDownPos);
+                    if (c == null || com.haligali.messenger.data.RoomStatusStore.isDeleted(c.peer)) return false;
+                    View row = list.getChildAt(swipeDownPos - list.getFirstVisiblePosition());
+                    if (row == null || row.findViewById(R.id.swipeBg) == null) return false;
+                    cancelVisibleSwipeAnimations();
+                    swipeRow = row;
+                    swipeLeft = dx < 0;
+                    swiping = true;
+                    applySwipeAppearance(row, c, swipeLeft);
+                }
+                float maxDx = swipeRow.getWidth() * 0.78f;
+                swipeRow.setTranslationX(Math.max(-maxDx, Math.min(maxDx, dx)));
+                return true;
+            }
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                if (!swiping) return false;
+                swiping = false;
+                View row = swipeRow;
+                swipeRow = null;
+                if (row == null) return true;
+                float dx = row.getTranslationX();
+                boolean commit = action == android.view.MotionEvent.ACTION_UP
+                        && Math.abs(dx) > row.getWidth() * 0.35f;
+                if (commit) {
+                    int position = swipeDownPos;
+                    Conversation c = adapter.conversationAt(position);
+                    row.animate().translationX(swipeLeft ? -row.getWidth() : row.getWidth())
+                            .setDuration(160).withEndAction(() -> resetSwipeRow(row)).start();
+                    if (c != null) performSwipeAction(c, swipeLeft);
+                } else {
+                    row.animate().translationX(0f).setDuration(160)
+                            .withEndAction(() -> resetSwipeRow(row)).start();
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void applySwipeAppearance(View row, Conversation c, boolean left) {
+        View bg = row.findViewById(R.id.swipeBg);
+        ImageView icon = row.findViewById(R.id.swipeIcon);
+        if (bg == null || icon == null) return;
+        int color;
+        if (left) {
+            boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
+            color = archived ? R.color.hg_text_2 : R.color.hg_tag_chat_text;
+            icon.setImageResource(R.drawable.ic_archive);
+        } else {
+            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, c.peer);
+            color = muted ? R.color.hg_primary : R.color.hg_text_2;
+            icon.setImageResource(muted ? R.drawable.ic_volume_on : R.drawable.ic_volume_off);
+        }
+        bg.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, color));
+        bg.setVisibility(View.VISIBLE);
+        icon.setVisibility(View.VISIBLE);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) icon.getLayoutParams();
+        lp.gravity = left ? android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL
+                : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
+        lp.setMarginStart(left ? 0 : dp(28));
+        lp.setMarginEnd(left ? dp(28) : 0);
+        icon.setLayoutParams(lp);
+    }
+
+    private void performSwipeAction(Conversation c, boolean left) {
+        com.haligali.messenger.util.UiHaptics.tap(list);
+        if (left) {
+            boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
+            com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, !archived);
+            ui.post(() -> {
+                Toast.makeText(this, archived ? R.string.chat_unarchived : R.string.chat_archived, Toast.LENGTH_SHORT).show();
+                refresh();
+            });
+        } else {
+            boolean muted = com.haligali.messenger.util.MuteStore.toggle(this, c.peer);
+            ui.post(() -> {
+                Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
+                refresh();
+            });
+        }
+    }
+
+    private void resetSwipeRow(View row) {
+        if (row == null) return;
+        row.setTranslationX(0f);
+        View bg = row.findViewById(R.id.swipeBg);
+        if (bg != null) bg.setVisibility(View.GONE);
+        ImageView icon = row.findViewById(R.id.swipeIcon);
+        if (icon != null) icon.setVisibility(View.GONE);
+    }
+
+    private void resetVisibleSwipeRows() {
+        for (int i = 0; i < list.getChildCount(); i++) resetSwipeRow(list.getChildAt(i));
+    }
+
+    private void cancelVisibleSwipeAnimations() {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            list.getChildAt(i).animate().cancel();
+        }
+    }
 
     private void showChatMenu(View anchor, Conversation c) {
         View menu = getLayoutInflater().inflate(R.layout.chat_context_menu, null, false);
