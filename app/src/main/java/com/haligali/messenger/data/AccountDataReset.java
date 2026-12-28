@@ -87,10 +87,10 @@ public final class AccountDataReset {
                 File[] fs = dbDir.listFiles();
                 if (fs != null) for (File f : fs) deleteRecursively(f);
             }
-        } catch (Throwable ignored) {}
-        try { deleteRecursively(new File(app.getFilesDir(), "outgoing")); } catch (Throwable ignored) {}
-        try { deleteRecursively(app.getCacheDir()); } catch (Throwable ignored) {}
-        try { deleteRecursively(app.getFilesDir()); } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
+        try { deleteRecursively(new File(app.getFilesDir(), "outgoing")); } catch (Exception ignored) {}
+        try { deleteRecursively(app.getCacheDir()); } catch (Exception ignored) {}
+        try { deleteRecursively(app.getFilesDir()); } catch (Exception ignored) {}
     }
 
     private static void clearAccountPrefs(@NonNull Context app) {
@@ -103,14 +103,14 @@ public final class AccountDataReset {
                     if (f.endsWith(".xml")) names.add(f.substring(0, f.length() - 4));
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         for (String name : names) {
             if (name == null || name.isEmpty() || keepPref(name)) continue;
             try {
                 SharedPreferences sp = app.getSharedPreferences(name, Context.MODE_PRIVATE);
                 // commit() so an old in-flight write cannot land after the clear.
                 sp.edit().clear().commit();
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
     }
 

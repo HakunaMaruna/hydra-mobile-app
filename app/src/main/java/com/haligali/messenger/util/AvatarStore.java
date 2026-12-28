@@ -241,7 +241,7 @@ public final class AvatarStore {
     /** Drop decoded/initial bitmaps so a different account never sees old avatars. */
     public static void clearMemoryCache() {
         synchronized (INITIAL_CACHE) { INITIAL_CACHE.clear(); }
-        try { LOAD_CACHE.evictAll(); } catch (Throwable ignored) {}
+        try { LOAD_CACHE.evictAll(); } catch (Exception ignored) {}
     }
 
     /** Cached photo if present, else a generated round initial avatar. Never null. */

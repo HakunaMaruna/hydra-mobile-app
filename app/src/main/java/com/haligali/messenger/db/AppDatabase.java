@@ -101,7 +101,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public static void reset() {
         synchronized (AppDatabase.class) {
             if (INSTANCE != null) {
-                try { INSTANCE.close(); } catch (Throwable ignored) {}
+                try { INSTANCE.close(); } catch (Exception ignored) {}
                 INSTANCE = null;
             }
         }

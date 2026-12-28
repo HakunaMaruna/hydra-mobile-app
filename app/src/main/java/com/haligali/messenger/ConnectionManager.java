@@ -142,7 +142,7 @@ public final class ConnectionManager {
                 connection.connect();
                 connection.login();
                 if (!adoptConnection(attempt, connection)) {
-                    try { connection.disconnect(); } catch (Throwable ignored) {}
+                    try { connection.disconnect(); } catch (Exception ignored) {}
                     return;
                 }
                 com.haligali.messenger.util.DiagLog.i("XMPP", "login ok jid=" + xmpp.ownBareJid());
@@ -223,7 +223,7 @@ public final class ConnectionManager {
                 // login with the new account
                 connection.login();
                 if (!adoptConnection(attempt, connection)) {
-                    try { connection.disconnect(); } catch (Throwable ignored) {}
+                    try { connection.disconnect(); } catch (Exception ignored) {}
                     return;
                 }
                 attachMessageListener(connection);
@@ -620,10 +620,10 @@ public final class ConnectionManager {
             watchdog = null;
         }
         if (old != null) {
-            try { old.disconnect(); } catch (Throwable ignored) {}
+            try { old.disconnect(); } catch (Exception ignored) {}
         }
         if (svc != null) {
-            try { svc.shutdownNow(); } catch (Throwable ignored) {}
+            try { svc.shutdownNow(); } catch (Exception ignored) {}
         }
     }
 
@@ -709,7 +709,7 @@ public final class ConnectionManager {
                 } catch (Throwable t2) {
                     com.haligali.messenger.util.DiagLog.w("XMPP",
                             "ensureConnectedBlocking resume failed: " + xmpp.describe(t2));
-                    try { t.disconnect(); } catch (Throwable ignored) {}
+                    try { t.disconnect(); } catch (Exception ignored) {}
                     synchronized (connectLock) {
                         if (xmpp.conn == t) xmpp.conn = null;
                     }
@@ -745,7 +745,7 @@ public final class ConnectionManager {
             connection.connect();
             connection.login();
             if (!adoptConnection(attempt, connection)) {
-                try { connection.disconnect(); } catch (Throwable ignored) {}
+                try { connection.disconnect(); } catch (Exception ignored) {}
                 return;
             }
             attachMessageListener(connection);
@@ -809,7 +809,7 @@ public final class ConnectionManager {
                         t.connect();
                         if (!t.isAuthenticated()) t.login();
                         if (!adoptConnection(resumeAttempt, t)) {
-                            try { t.disconnect(); } catch (Throwable ignored) {}
+                            try { t.disconnect(); } catch (Exception ignored) {}
                             return;
                         }
                         attachMessageListener(t);
@@ -827,7 +827,7 @@ public final class ConnectionManager {
                         endConnect(resumeAttempt);
                         finishPendingConnect(resumeAttempt, ok, error);
                         if (!ok && isAttemptCurrent(resumeAttempt)) {
-                            try { t.disconnect(); } catch (Throwable ignored) {}
+                            try { t.disconnect(); } catch (Exception ignored) {}
                             synchronized (connectLock) {
                                 if (xmpp.conn == t) xmpp.conn = null;
                             }
