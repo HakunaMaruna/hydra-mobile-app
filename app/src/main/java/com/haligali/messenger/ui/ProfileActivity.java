@@ -295,6 +295,11 @@ public class ProfileActivity extends BaseActivity {
         View qrButton = findViewById(R.id.qrButton);
         if (qrButton != null) {
             final String qrJid = jid;
+            // The layout ships with the self label; a peer profile shows the
+            // OTHER person's code, so "my QR code" read wrong there.
+            if (!self && qrButton instanceof TextView) {
+                ((TextView) qrButton).setText(R.string.profile_qr_peer);
+            }
             qrButton.setOnClickListener(v -> showQrDialog(qrJid));
         }
 

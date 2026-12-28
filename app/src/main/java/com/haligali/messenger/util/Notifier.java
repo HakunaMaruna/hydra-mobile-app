@@ -212,6 +212,7 @@ public final class Notifier {
                 || text.startsWith("⚠️ [не удалось расшифровать")
                 || text.startsWith("⚠️ [не удалось расшифровать OMEMO")
                 || text.startsWith("⚠️ [OMEMO decryption failed")
+                || text.startsWith("⚠️ [could not decrypt")
                 || text.startsWith("⚠️ [decryption failed")
                 || text.startsWith("⚠️ [waiting for encryption key"))) {
             text = ctx.getString(R.string.notify_new_message);

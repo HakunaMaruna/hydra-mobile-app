@@ -36,7 +36,7 @@ class PublicRoomsTest(unittest.TestCase):
             patch.object(public_api.time, "time", side_effect=_now),
             # Bypass the shared TTL cache: every call reads the stub rows.
             patch.object(public_api, "cached", side_effect=lambda _k, _t, fn: fn()),
-            patch.object(public_api, "rooms", return_value=ROWS),
+            patch.object(public_api, "rooms_cached", return_value=ROWS),
             patch.object(public_api, "_room_tags_load", return_value={}),
             patch.object(public_api, "_room_versions_load",
                          side_effect=lambda: dict(self.versions)),
@@ -97,7 +97,7 @@ class PublicRoomsTest(unittest.TestCase):
 
     def test_changed_room_comes_back_after_since(self):
         first = public_api.public_rooms()
-        with patch.object(public_api, "rooms", return_value=[
+        with patch.object(public_api, "rooms_cached", return_value=[
                 dict(ROWS[0], description="new text")] + ROWS[1:]):
             changed = public_api.public_rooms(since=first["serverTime"])
         self.assertEqual(["a@conference.localhost"],
@@ -108,7 +108,7 @@ class PublicRoomsTest(unittest.TestCase):
                         "public": True, "description": "", "moderated": False, "membersOnly": False}
         not_comment = {"jid": "notcomments@conference.localhost", "name": "notcomments",
                        "public": True, "description": "", "moderated": False, "membersOnly": False}
-        with patch.object(public_api, "rooms", return_value=ROWS + [comment_room, not_comment]):
+        with patch.object(public_api, "rooms_cached", return_value=ROWS + [comment_room, not_comment]):
             res = public_api.public_rooms()
         self.assertEqual(["a@conference.localhost", "b@conference.localhost",
                           "c@conference.localhost", "notcomments@conference.localhost"],

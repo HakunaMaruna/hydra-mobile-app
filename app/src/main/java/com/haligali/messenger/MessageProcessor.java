@@ -1110,6 +1110,7 @@ public final class MessageProcessor {
     static boolean isHealableOmemoPlaceholder(String text) {
         return text != null && (text.startsWith("\u26a0\ufe0f [не удалось расшифровать")
                 || text.startsWith("\u26a0\ufe0f [OMEMO decryption failed")
+                || text.startsWith("\u26a0\ufe0f [could not decrypt")
                 || text.startsWith("\u26a0\ufe0f [decryption failed"));
     }
 }

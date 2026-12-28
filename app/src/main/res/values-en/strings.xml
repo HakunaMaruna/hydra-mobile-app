@@ -456,6 +456,7 @@
     <string name="auth_captcha_refresh">Refresh the picture code</string>
     <string name="auth_terms_agree_prefix">"I agree to the "</string>
     <string name="profile_qr">My QR code</string>
+    <string name="profile_qr_peer">Contact QR code</string>
     <string name="profile_qr_share">Share link</string>
     <string name="room_qr_group">Group QR code</string>
     <string name="room_qr_channel">Channel QR code</string>
@@ -531,7 +532,7 @@
     <string name="diag_log_empty">(log is empty)</string>
     <string name="diag_log_unreadable">(failed to read log: %1$s)</string>
     <string name="diag_log_truncated">...(truncated)...</string>
-    <string name="msg_omemo_decode_failed">⚠️ [OMEMO decryption failed (not for this device or session expired)]</string>
+    <string name="msg_omemo_decode_failed">⚠️ [could not decrypt: the sender key is unavailable]</string>
     <string name="msg_decode_retry_tap">⚠️ [decryption failed — tap to refresh the key]</string>
     <string name="msg_waiting_key">⚠️ [waiting for encryption key…]</string>
     <string name="msg_encrypted_undecodable">⚠️ [encrypted message — could not be decrypted]</string>

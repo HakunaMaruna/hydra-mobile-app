@@ -4805,6 +4805,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         String t = text.toLowerCase(java.util.Locale.ROOT);
         return t.contains("не удалось расшифровать")
                 || t.contains("ожидание ключа шифрования")
+                || t.contains("could not decrypt")
                 || t.contains("decryption failed")
                 || t.contains("waiting for encryption key");
     }

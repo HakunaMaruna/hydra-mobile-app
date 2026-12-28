@@ -1582,6 +1582,7 @@
     <string name="deeplink_join_confirm">Вступить в канал «%1$s»?</string>
     <string name="deeplink_join_button">Вступить</string>
     <string name="profile_qr">Мой QR-код</string>
+    <string name="profile_qr_peer">QR-код контакта</string>
     <string name="profile_qr_share">Поделиться ссылкой</string>
     <string name="room_qr_group">QR-код группы</string>
     <string name="room_qr_channel">QR-код канала</string>
@@ -1719,7 +1720,7 @@
     <string name="diag_log_empty">(лог пуст)</string>
     <string name="diag_log_unreadable">(не удалось прочитать лог: %1$s)</string>
     <string name="diag_log_truncated">...(обрезано)...</string>
-    <string name="msg_omemo_decode_failed">⚠️ [не удалось расшифровать OMEMO (не для этого устройства или сессия устарела)]</string>
+    <string name="msg_omemo_decode_failed">⚠️ [не удалось расшифровать: ключ отправителя недоступен]</string>
     <string name="msg_decode_retry_tap">⚠️ [не удалось расшифровать — нажмите, чтобы обновить ключ]</string>
     <string name="msg_waiting_key">⚠️ [ожидание ключа шифрования…]</string>
     <string name="msg_encrypted_undecodable">⚠️ [зашифрованное сообщение — не удалось расшифровать]</string>

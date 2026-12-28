@@ -5537,7 +5537,12 @@ public class XmppManager {
                 }
             }
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
-                com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId);
+                // Keep the bubble queued instead of deleting it: resendPendingNow()
+                // retries status==0 messages right after the next login, while a
+                // delete lost what the user typed and left a ghost bubble on
+                // screen until the next refresh.
+                com.haligali.messenger.util.DiagLog.w("SEND",
+                        "not connected, queued for resend id=" + stanzaId);
                 emitError("not connected");
                 return false;
             }

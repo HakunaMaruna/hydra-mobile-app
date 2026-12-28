@@ -74,6 +74,12 @@ public final class ConnectionManager {
     private volatile AbstractXMPPConnection connectionListenerAttachedFor;
     /** Did we announce our key this session. */
     private volatile boolean registeredSelfKey;
+    /** Last moment the server answered us; a dead socket never updates it. */
+    private volatile long lastInboundAt = System.currentTimeMillis();
+    /** Throttle for the liveness probe (at most one probe per 30 s). */
+    private volatile long lastLivenessProbeAt;
+    /** True while a probe thread runs, so probes never pile up. */
+    private volatile boolean livenessProbeRunning;
 
     ConnectionManager(XmppManager xmpp) {
         this.xmpp = xmpp;
@@ -365,6 +371,8 @@ public final class ConnectionManager {
                                             boolean resumed) {
             com.haligali.messenger.util.DiagLog.i("XMPP", "authenticated resumed=" + resumed
                     + " jid=" + (connection.getUser() == null ? "?" : connection.getUser()));
+            // Fresh proof of life: the liveness probe counts from here.
+            lastInboundAt = System.currentTimeMillis();
             if (connection instanceof AbstractXMPPConnection) {
                 AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
                 xmpp.conn = c;
@@ -666,7 +674,10 @@ public final class ConnectionManager {
                 try {
                     if (connecting) return;
                     AbstractXMPPConnection c = xmpp.conn;
-                    if (c != null && c.isConnected() && c.isAuthenticated()) return;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) {
+                        probeIfStale(c);
+                        return;
+                    }
                     if (!xmpp.hasSavedAccount()) return;
                     com.haligali.messenger.util.DiagLog.w("XMPP",
                             "watchdog: connection down, reconnecting");
@@ -675,6 +686,47 @@ public final class ConnectionManager {
             }, 15, 15, java.util.concurrent.TimeUnit.SECONDS);
             watchdog = svc;
         }
+    }
+
+    /**
+     * A TCP socket keeps reporting "connected" long after the network is gone:
+     * writes then sit in the kernel buffer, isConnected() stays true and the
+     * app looks online while nothing is delivered. Probe the server with an
+     * XMPP ping when it has been silent for a while, and drop the socket when
+     * the ping gets no answer so the watchdog opens a fresh one (XEP-0198
+     * resends the stanzas the server never acknowledged).
+     */
+    private void probeIfStale(AbstractXMPPConnection c) {
+        long now = System.currentTimeMillis();
+        if (now - lastInboundAt < 90_000L) return;
+        if (now - lastLivenessProbeAt < 30_000L) return;
+        if (livenessProbeRunning) return;
+        livenessProbeRunning = true;
+        lastLivenessProbeAt = now;
+        final AbstractXMPPConnection probeConn = c;
+        new Thread(() -> {
+            boolean alive = false;
+            try {
+                org.jivesoftware.smackx.ping.PingManager pm =
+                        org.jivesoftware.smackx.ping.PingManager.getInstanceFor(probeConn);
+                alive = pm.pingMyServer();
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("XMPP",
+                        "liveness ping failed: " + xmpp.describe(t));
+            } finally {
+                livenessProbeRunning = false;
+            }
+            if (alive) {
+                lastInboundAt = System.currentTimeMillis();
+                return;
+            }
+            // Another thread may have replaced the socket while we were probing.
+            if (xmpp.conn != probeConn) return;
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "socket is dead (no ping answer), reconnecting");
+            disconnectForFreshConnect();
+            ensureConnected();
+        }, "xmpp-liveness").start();
     }
 
     /** Best-effort wake-up: try to (re)connect and keep going. */
