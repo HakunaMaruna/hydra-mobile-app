@@ -65,3 +65,13 @@
 | Final2 | CI, APK, smoke, отчёт | boss | done (run 2048 success, build-2048, smoke: MainButton/BackButton/minimize/restore/close) |
 
 Ограничения итерации 2: файлы воркеров не пересекаются; `strings.xml` (default) не трогать; APK только CI; не трогать чужие изменения параллельной сессии.
+
+## Итерация 3 (после «Доделывай»)
+| ID | Тема | Статус |
+|----|------|--------|
+| T8 | Фильтр «Непрочитанные» в списке чатов | done (чип + пустое состояние + EN/RU) |
+| T9 | Swipe-действия в списке чатов | deferred (нужен перенос ListView → RecyclerView) |
+| T10 | Бейдж непрочитанных на кнопке «Вниз» в чате | done (FrameLayout + TextView, pendingUnread) |
+| Final3 | CI, APK, smoke, отчёт | done (run 2051 success, build-2051, smoke) |
+
+Примечание: pinned-панель (`pinnedBar`, `PinnedStore`, `showPinnedList`) уже реализована в коде до итерации 3 — повторно не делалась.
