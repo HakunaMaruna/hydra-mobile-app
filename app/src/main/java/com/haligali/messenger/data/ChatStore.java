@@ -2036,6 +2036,11 @@ public final class ChatStore {
         t.start();
     }
 
+    /** Current store generation. Background account work captures this and aborts after a reset. */
+    public static long currentGeneration() {
+        return generation.get();
+    }
+
     /** Read every stored message off the main thread, then merge it into memory. */
     private static void readAllFromRoom(long gen) {
         List<MessageEntity> all;

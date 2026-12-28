@@ -39,4 +39,11 @@ public class AccountDataResetTest {
         assertTrue(ChatStore.messagesFor("previous@localhost").isEmpty());
         assertTrue(ChatStore.conversations().isEmpty());
     }
+
+    @Test public void resetAdvancesGenerationForStaleSyncGuards() {
+        ChatStore.reset();
+        long before = ChatStore.currentGeneration();
+        ChatStore.reset();
+        assertTrue(ChatStore.currentGeneration() > before);
+    }
 }

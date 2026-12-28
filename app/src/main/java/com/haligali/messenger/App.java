@@ -17,21 +17,7 @@ public class App extends Application {
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
         com.haligali.messenger.util.ProfileNameStore.preload(this); // cached profile display names
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
-        // Security hardening (audit): block screenshots and screen recording of
-        // every app window — chats, media and OMEMO fingerprints are sensitive.
-        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
-            @Override public void onActivityCreated(android.app.Activity activity, android.os.Bundle savedInstanceState) {
-                try {
-                    activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                } catch (RuntimeException ignored) {}
-            }
-            @Override public void onActivityStarted(android.app.Activity activity) {}
-            @Override public void onActivityResumed(android.app.Activity activity) {}
-            @Override public void onActivityPaused(android.app.Activity activity) {}
-            @Override public void onActivityStopped(android.app.Activity activity) {}
-            @Override public void onActivitySaveInstanceState(android.app.Activity activity, android.os.Bundle outState) {}
-            @Override public void onActivityDestroyed(android.app.Activity activity) {}
-        });
+        // Screenshots and screen recording are allowed by user request.
         // FCM: ручная инициализация Firebase только для поддерживаемого flavor/package.
         try { com.haligali.messenger.push.HydraFirebase.init(this); } catch (Throwable t) { DiagLog.w("APP", "Firebase init failed: " + t); }
         // Smack on Android needs a Base64 encoder. Its own

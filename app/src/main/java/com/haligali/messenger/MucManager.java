@@ -109,6 +109,13 @@ public final class MucManager {
 
     void forgetRoom(String roomJid) { mucRooms.remove(roomJid); }
 
+    /** Drop MUC instances bound to the previous account/connection. */
+    void resetForAccountSwitch() {
+        MUC_LISTENER_BOUND.clear();
+        mucRooms.clear();
+        lastMucJoinError = "";
+    }
+
     /**
      * Checks whether an incoming MUC message is our own reflection.
      *

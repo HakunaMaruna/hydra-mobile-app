@@ -82,6 +82,19 @@ public final class ConnectionManager {
         resetStaleContactKeysOnce();
     }
 
+    /**
+     * Drop per-account connection state after AccountDataReset cleared the key
+     * preferences. Generates/loads a fresh own key so the next account never
+     * reuses the previous user's identity.
+     */
+    void resetAccountState() {
+        autoReconnectWiredFor = null;
+        invitationAttachedFor = null;
+        connectionListenerAttachedFor = null;
+        registeredSelfKey = false;
+        loadOrCreateOwnKey();
+    }
+
     // ---------------- connect / login / register ----------------
 
     public void connectAndLogin(@NonNull String localpart, @NonNull String password, @NonNull XmppManager.Result result) {

@@ -629,6 +629,7 @@ public class XmppManager {
     void syncBookmarks() {
         final AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
+        final long gen = ChatStore.currentGeneration();
         new Thread(() -> {
             try {
                 java.util.List<org.jivesoftware.smackx.bookmarks.BookmarkedConference> list;
@@ -638,8 +639,9 @@ public class XmppManager {
                     if (!bm.isSupported()) return;
                     list = bm.getBookmarkedConferences();
                 }
-                if (list == null) return;
+                if (list == null || ChatStore.currentGeneration() != gen) return;
                 for (org.jivesoftware.smackx.bookmarks.BookmarkedConference bc : list) {
+                    if (ChatStore.currentGeneration() != gen) return;
                     String roomJid = bc == null || bc.getJid() == null
                             ? null : bc.getJid().toString();
                     try {
@@ -687,11 +689,15 @@ public class XmppManager {
         }
         // A room the user only previews (not a member) is never joined on login.
         peers.removeIf(p -> !isRoomMember(p));
+        final long joinGen = ChatStore.currentGeneration();
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
         for (String peer : peers) {
             final String room = peer;
             pool.submit(() -> {
-                try { joinChannel(room); } catch (Throwable ignored) {}
+                try {
+                    if (ChatStore.currentGeneration() != joinGen) return;
+                    joinChannel(room);
+                } catch (Throwable ignored) {}
             });
         }
         pool.shutdown();
@@ -2538,15 +2544,20 @@ public class XmppManager {
             if (last != null && now - last < 15000L) return;
             lastPeerMamSyncByPeer.put(target, now);
         }
+        // Captured at scheduling time: if the account is reset while this sync
+        // runs, its results must not be written into the next user's store.
+        final long gen = ChatStore.currentGeneration();
         new Thread(() -> {
             synchronized (mamSyncLock) {
             try {
                 // Chat may open while the connection is still coming up:
                 // wait briefly for auth instead of giving up silently.
                 for (int w = 0; w < 20; w++) {
+                    if (ChatStore.currentGeneration() != gen) return;
                     if (conn != null && conn.isConnected() && conn.isAuthenticated()) break;
                     try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
                 }
+                if (ChatStore.currentGeneration() != gen) return;
                 if (conn == null || !conn.isAuthenticated()) return;
                 org.jivesoftware.smackx.mam.MamManager mam =
                         org.jivesoftware.smackx.mam.MamManager.getInstanceFor(conn);
@@ -2643,10 +2654,11 @@ public class XmppManager {
                     if (knownRun >= 2) break;
                     if (localOldest > 0L && pageNewest > 0L && pageNewest < localOldest - 120_000L) break;
                 }
+                if (ChatStore.currentGeneration() != gen) return;
                 long nowMs = System.currentTimeMillis();
                 long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
                 long cutoff = since <= 0L ? nowMs - 5 * 60 * 1000L : since;
-                insertArchiveBatch(target, ext, cutoff);
+                insertArchiveBatch(target, ext, cutoff, gen);
                 com.haligali.messenger.util.DiagLog.i("MAM", "peer sync peer=" + target + " fetched=" + ext.size());
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MAM", "peer sync failed peer=" + target + ": " + t);
@@ -2704,8 +2716,10 @@ public class XmppManager {
 
     private void insertArchiveBatch(final String target,
                                     java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext,
-                                    final long cutoff) {
+                                    final long cutoff,
+                                    final long expectedGen) {
         if (target == null || ext == null || ext.isEmpty()) return;
+        if (ChatStore.currentGeneration() != expectedGen) return;
         final long nowMs = System.currentTimeMillis();
         java.util.ArrayList<org.jivesoftware.smack.packet.Message> mm = new java.util.ArrayList<>();
         java.util.ArrayList<String> ids = new java.util.ArrayList<>();
@@ -2760,9 +2774,12 @@ public class XmppManager {
             int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
             tss.set(idx, t + off);
         }
+        if (ChatStore.currentGeneration() != expectedGen) return;
         com.haligali.messenger.data.ChatStore.beginBatch();
         try {
             for (int idx : order) {
+                // Account switched while this batch was being prepared.
+                if (ChatStore.currentGeneration() != expectedGen) break;
                 org.jivesoftware.smack.packet.Message msg = mm.get(idx);
                 long ts = tss.get(idx);
                 boolean archived = ts <= cutoff;
@@ -2792,15 +2809,18 @@ public class XmppManager {
             if (last != null && now - last < 15000L) return;
             lastPeerMamSyncByPeer.put(target, now);
         }
+        final long gen = ChatStore.currentGeneration();
         new Thread(() -> {
             synchronized (mamSyncLock) {
                 try {
                     // MUC archive needs an authenticated session; wait briefly
                     // instead of failing silently right after app start.
                     for (int w = 0; w < 20; w++) {
+                        if (ChatStore.currentGeneration() != gen) return;
                         if (conn != null && conn.isConnected() && conn.isAuthenticated()) break;
                         try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
                     }
+                    if (ChatStore.currentGeneration() != gen) return;
                     AbstractXMPPConnection c = conn;
                     if (c == null || !c.isAuthenticated()) return;
                     if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, target)) return;
@@ -2890,11 +2910,12 @@ public class XmppManager {
                         pages++;
                         if (knownRun >= 2) break;
                     }
+                    if (ChatStore.currentGeneration() != gen) return;
                     long nowMs = System.currentTimeMillis();
                     long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
                     long cutoff = since <= 0L ? nowMs - 5 * 60 * 1000L : since;
                     injectRoomRecipient(ext, target);
-                    insertArchiveBatch(target, ext, cutoff);
+                    insertArchiveBatch(target, ext, cutoff, gen);
                     com.haligali.messenger.util.DiagLog.i("MAM",
                             "room sync room=" + target + " fetched=" + ext.size() + " pages=" + (pages + 1));
                 } catch (Throwable t) {
@@ -4761,6 +4782,10 @@ public class XmppManager {
 
     StanzaListener messageListener = new StanzaListener() {
         @Override public void processStanza(Stanza stanza) {
+            // Listener callbacks from an old connection may still be queued
+            // after logout/account switch; conn is null until the new login.
+            AbstractXMPPConnection current = conn;
+            if (current == null || !current.isAuthenticated()) return;
             try {
                 handleIncoming(stanza);
             } catch (Throwable t) {
@@ -4890,6 +4915,8 @@ public class XmppManager {
     /** Listens for server-sent headline events about room lifecycle (destroy, ban, settings). */
     final StanzaListener roomEventsListener = stanza -> {
         try {
+            AbstractXMPPConnection current = conn;
+            if (current == null || !current.isAuthenticated()) return;
             if (!(stanza instanceof org.jivesoftware.smack.packet.Message)) return;
             org.jivesoftware.smack.packet.Message msg = (org.jivesoftware.smack.packet.Message) stanza;
             if (msg.getType() != org.jivesoftware.smack.packet.Message.Type.headline) return;
@@ -5036,9 +5063,12 @@ public class XmppManager {
         final long now = System.currentTimeMillis();
         if (com.haligali.messenger.util.MamCursorPolicy.shouldThrottleGlobalSync(now, lastMamSync)) return;
         lastMamSync = now;
+        // Captured at scheduling time so an old account's sync aborts after reset.
+        final long gen = ChatStore.currentGeneration();
         new Thread(() -> {
             synchronized (mamSyncLock) {
             try {
+                if (ChatStore.currentGeneration() != gen) return;
                 org.jivesoftware.smackx.mam.MamManager mam =
                         org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
                 boolean supported = false;
@@ -5047,6 +5077,7 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MAM", "not supported by server");
                     return;
                 }
+                if (ChatStore.currentGeneration() != gen) return;
 
                 final long nowMs = System.currentTimeMillis();
                 // A clock-skewed stamp must never push the sync cursor (and with it
@@ -5165,6 +5196,7 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MAM", "query failed: " + t);
                 }
 
+                if (ChatStore.currentGeneration() != gen) return;
                 int before = com.haligali.messenger.data.ChatStore.totalCount();
                 // On a fresh install/archive the whole tail is old history: it must
                 // be shown in the chat but must not create unread badges or
@@ -5244,9 +5276,12 @@ public class XmppManager {
                     }
                     // One batch for the whole tail: ChatStore sorts each thread once
                     // and writes the new rows in a single Room transaction.
+                    if (ChatStore.currentGeneration() != gen) return;
                     com.haligali.messenger.data.ChatStore.beginBatch();
                     try {
                         for (int idx : order) {
+                            // Account switched while this page was being prepared.
+                            if (ChatStore.currentGeneration() != gen) break;
                             org.jivesoftware.smack.packet.Message msg = mm.get(idx);
                             long ts = tss.get(idx);
                             String sid = ids.get(idx);
@@ -5260,6 +5295,8 @@ public class XmppManager {
                         com.haligali.messenger.data.ChatStore.endBatch();
                     }
                 }
+                // Never write the old account's cursor into the new account prefs.
+                if (ChatStore.currentGeneration() != gen) return;
                 maxTs = com.haligali.messenger.util.MamCursorPolicy.clampMaxTs(maxTs, nowMs);
                 if (gapMode) {
                     // Gap-window decision is pure (MamCursorPolicy); prefs writes stay here.
@@ -5337,7 +5374,10 @@ public class XmppManager {
                     if (!stale.isEmpty()) {
                         com.haligali.messenger.util.DiagLog.i("MAM", "auto-heal peers=" + stale.size());
                         new Thread(() -> {
-                            for (String p : stale) syncArchiveForChat(p);
+                            for (String p : stale) {
+                                if (ChatStore.currentGeneration() != gen) break;
+                                syncArchiveForChat(p);
+                            }
                         }, "mam-autoheal").start();
                     }
                 } catch (Throwable ignored) {}
@@ -7328,6 +7368,7 @@ public class XmppManager {
         // Keep device-wide preferences (theme/font) in haligali_theme.
         try { android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancelAll(); } catch (Exception ignored) {}
         com.haligali.messenger.data.AccountDataReset.reset(ctx);
+        resetAccountStateForSwitch();
     }
 
     /**
@@ -7338,7 +7379,25 @@ public class XmppManager {
     public void resetLocalAccountData() {
         connectionManager.cancelForLogout();
         conn = null;
+        try { android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancelAll(); } catch (Exception ignored) {}
         com.haligali.messenger.data.AccountDataReset.reset(ctx);
+        resetAccountStateForSwitch();
+    }
+
+    /** Drop in-memory account-scoped caches that AccountDataReset cannot reach. */
+    private void resetAccountStateForSwitch() {
+        lastMamSync = 0L;
+        mamGapChain = 0;
+        lastPeerMamSyncByPeer.clear();
+        keyAnnounceAt.clear();
+        if (mucManager != null) mucManager.resetForAccountSwitch();
+        connectionManager.resetAccountState();
+        synchronized (ROOM_REPAIR_INFLIGHT) { ROOM_REPAIR_INFLIGHT.clear(); }
+        synchronized (ROOM_AVATAR_INFLIGHT) { ROOM_AVATAR_INFLIGHT.clear(); }
+        ROOM_AVATAR_MISS.clear();
+        ROOM_AVATAR_LAST_FETCH.clear();
+        LAST_ADMINS_ONLY_CHANGE.clear();
+        synchronized (DISCUSSION_PROBE_INFLIGHT) { DISCUSSION_PROBE_INFLIGHT.clear(); }
     }
 
     // ---------------- user existence / search ----------------
