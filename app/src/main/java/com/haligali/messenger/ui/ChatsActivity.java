@@ -47,8 +47,10 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private String searchQuery = "";
     /** Debounces search re-renders so typing doesn't block the UI thread on every keystroke. */
     private final Runnable refreshSearch = this::refresh;
-    /** Chat list type filter: all, direct, group or channel. */
+    /** Chat list type filter: all, direct, group, channel, unread or archive. */
     private String typeFilter = "all";
+    /** Optional custom folder filter, combined with the type filter (null = all folders). */
+    private String folderFilter = null;
     // Horizontal swipe on chat rows: left = archive, right = mute/unmute.
     private float swipeStartX, swipeStartY;
     private int swipeDownPos = ListView.INVALID_POSITION;
@@ -987,6 +989,29 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     public void onStoreChanged() { ui.post(this::refresh); }
 
+    /** Builds one rounded filter chip with a ripple and the active/inactive palette. */
+    private TextView makeFilterChip(String label, boolean selected, View.OnClickListener onClick) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(13f);
+        tv.setPadding(dp(14), dp(7), dp(14), dp(7));
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(dp(8));
+        tv.setLayoutParams(lp);
+        tv.setTextColor(getResources().getColor(selected ? R.color.hg_on_primary : R.color.hg_primary_text));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(getResources().getColor(selected ? R.color.hg_primary : R.color.hg_surface_2));
+        // Обернуть заливку в ripple: нажатие подсвечивается, но форма/цвет чипа сохраняются.
+        android.content.res.ColorStateList rippleColor =
+                android.content.res.ColorStateList.valueOf(getResources().getColor(R.color.hg_ripple));
+        tv.setBackground(new android.graphics.drawable.RippleDrawable(rippleColor, bg, null));
+        tv.setOnClickListener(onClick);
+        return tv;
+    }
+
     private void renderTypeFilters() {
         android.widget.LinearLayout chips = findViewById(R.id.typeChips);
         if (chips == null) return;
@@ -997,17 +1022,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     R.string.filter_groups, R.string.filter_channels, R.string.filter_unread, R.string.filter_archive};
             for (int i = 0; i < keys.length; i++) {
                 final String key = keys[i];
-                TextView tv = new TextView(this);
-                tv.setText(labels[i]);
-                tv.setTextSize(13f);
-                tv.setPadding(dp(14), dp(7), dp(14), dp(7));
+                TextView tv = makeFilterChip(getString(labels[i]), key.equals(typeFilter),
+                        v -> { typeFilter = key; refresh(); crossFadeList(); });
                 tv.setTag(key);
-                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-                lp.setMarginEnd(dp(8));
-                tv.setLayoutParams(lp);
-                tv.setOnClickListener(v -> { typeFilter = key; refresh(); crossFadeList(); });
                 chips.addView(tv);
             }
         }
@@ -1020,11 +1037,46 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));
             bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
-            // Обернуть заливку в ripple: нажатие подсвечивается, но форма/цвет чипа сохраняются.
             android.content.res.ColorStateList rippleColor =
                     android.content.res.ColorStateList.valueOf(getResources().getColor(R.color.hg_ripple));
             tv.setBackground(new android.graphics.drawable.RippleDrawable(rippleColor, bg, null));
         }
+    }
+
+    /** Custom folders strip: "All folders", each folder with its unread count, and a "+" button. */
+    private void renderFolderFilters() {
+        android.widget.HorizontalScrollView strip = findViewById(R.id.folderFilters);
+        android.widget.LinearLayout chips = findViewById(R.id.folderChips);
+        if (strip == null || chips == null) return;
+        java.util.List<String> folders = com.haligali.messenger.util.ChatFolders.folders(this);
+        if (folders.isEmpty() && folderFilter == null) {
+            strip.setVisibility(View.GONE);
+            return;
+        }
+        strip.setVisibility(View.VISIBLE);
+        chips.removeAllViews();
+        chips.addView(makeFilterChip(getString(R.string.folder_all), folderFilter == null,
+                v -> { folderFilter = null; refresh(); crossFadeList(); }));
+        for (String name : folders) {
+            int unread = 0;
+            for (Conversation c : ChatStore.conversations()) {
+                if (name.equals(com.haligali.messenger.util.ChatFolders.folderOf(this, c.peer))) {
+                    unread += ChatStore.unreadCount(c.peer);
+                }
+            }
+            String label = unread > 0 ? name + "  " + (unread > 99 ? "99+" : unread) : name;
+            final String folder = name;
+            chips.addView(makeFilterChip(label, folder.equals(folderFilter),
+                    v -> {
+                        folderFilter = folder.equals(folderFilter) ? null : folder;
+                        refresh();
+                        crossFadeList();
+                    }));
+        }
+        TextView add = makeFilterChip("+ " + getString(R.string.folder_new), false,
+                v -> promptCreateFolder(null));
+        add.setContentDescription(getString(R.string.folder_new));
+        chips.addView(add);
     }
 
     /** Мягкий cross-fade списка при смене фильтра — список не «мигает» и не перерисовывается резко. */
@@ -1067,6 +1119,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private void refresh() {
         bindOwnStatus();
         renderTypeFilters();
+        renderFolderFilters();
         renderInvites();
         List<Conversation> convs = ChatStore.conversations();
         BottomIsland.updateBadges(this);
@@ -1088,6 +1141,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 if (archived) continue;
                 if (!matchesTypeFilter(c)) continue;
             }
+            if (folderFilter != null
+                    && !folderFilter.equals(com.haligali.messenger.util.ChatFolders.folderOf(this, c.peer))) continue;
             if (q.isEmpty()) { filtered.add(c); continue; }
             String local = com.haligali.messenger.util.Usernames.localpart(c.peer);
             java.util.List<String> peerTags = com.haligali.messenger.util.SearchTokens.noTags();
@@ -1163,7 +1218,12 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         TextView emptyTitle = empty.findViewById(R.id.emptyStateTitle);
         TextView emptySubtitle = empty.findViewById(R.id.emptyStateSubtitle);
         TextView emptyAction = empty.findViewById(R.id.emptyStateAction);
-        if ("unread".equals(typeFilter)) {
+        if (folderFilter != null) {
+            if (emptyTitle != null) emptyTitle.setText(R.string.no_chats_in_folder);
+            if (emptySubtitle != null) emptySubtitle.setVisibility(View.GONE);
+            if (emptyAction != null) emptyAction.setVisibility(View.GONE);
+            empty.setOnClickListener(null);
+        } else if ("unread".equals(typeFilter)) {
             if (emptyTitle != null) emptyTitle.setText(R.string.no_unread_chats);
             if (emptySubtitle != null) emptySubtitle.setVisibility(View.GONE);
             if (emptyAction != null) emptyAction.setVisibility(View.GONE);

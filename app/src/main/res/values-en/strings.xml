@@ -1044,6 +1044,7 @@ cache</string>
     <string name="chats_title">Chats</string>
     <string name="no_chats">No chats yet</string>
     <string name="no_unread_chats">All messages read</string>
+    <string name="no_chats_in_folder">No chats in this folder</string>
     <string name="chats_empty_subtitle">Tap “+” or start a new chat</string>
     <string name="new_chat">New chat</string>
     <string name="new_chat_search_hint">Search by username</string>

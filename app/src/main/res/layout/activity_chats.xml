@@ -136,12 +136,21 @@
                 android:orientation="horizontal" android:clipChildren="false" android:clipToPadding="false" />
         </HorizontalScrollView>
 
-        <!-- Chat type filters: all, direct, groups, channels. -->
+        <!-- Chat type filters: all, direct, groups, channels, unread, archive. -->
         <HorizontalScrollView android:id="@+id/typeFilters"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:scrollbars="none" android:paddingStart="16dp" android:paddingEnd="16dp"
             android:layout_marginBottom="6dp">
             <LinearLayout android:id="@+id/typeChips" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+
+        <!-- Custom folders strip (Telegram-style): shown only when the user has folders. -->
+        <HorizontalScrollView android:id="@+id/folderFilters"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:scrollbars="none" android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:layout_marginBottom="6dp" android:visibility="gone">
+            <LinearLayout android:id="@+id/folderChips" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:orientation="horizontal"/>
         </HorizontalScrollView>
 
