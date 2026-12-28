@@ -136,7 +136,7 @@
   }
   function recordOwnAvatarHistory(bytes, mime) {
     try {
-      if (!bytes || !bytes.length || bytes.length > 900 * 1024) return;
+      if (!bytes || !bytes.length || bytes.length > 2500 * 1024) return;
       const url = 'data:' + (mime || 'image/jpeg') + ';base64,' + bytesToB64(bytes);
       const list = loadAvatarHistory().filter((x) => x.url !== url);
       list.unshift({ url, ts: Date.now(), mime: mime || 'image/jpeg' });
@@ -145,7 +145,7 @@
   }
   async function fetchAvatarFor(jid, force = false) {
     const j = bare(jid);
-    if (!j || isMucJid(j) && !j) return;
+    if (!j) return;
     if (!force && (avatarCache.has(j) || avatarLoading.has(j) || xmpp.status !== 'online')) return;
     const tried = avatarTried.get(j) || 0;
     if (!force && Date.now() - tried < 5 * 60 * 1000) return;
@@ -1260,8 +1260,10 @@
             throw new Error('Не удалось зашифровать сообщение');
           }
         } else {
-          // Ключа ещё нет: как Android, отправляем открыто и просим ключ.
+          // Ключа ещё нет: fail-closed — не отправляем открытый текст,
+          // запрашиваем ключ и просим повторить отправку.
           this.announceKey(peer, true, false).catch(() => {});
+          throw new Error('Ключ собеседника ещё не получен — ключ запрошен, повторите отправку');
         }
       }
       let extras = '';
@@ -2696,6 +2698,16 @@
     outgoingRequests.clear();
     incomingRequests.clear();
     peerPrivacyCache.clear();
+    try {
+      for (const a of avatarCache.values()) {
+        if (a && a.url && a.url.startsWith('blob:')) URL.revokeObjectURL(a.url);
+      }
+    } catch (_) {}
+    avatarCache.clear();
+    avatarTried.clear();
+    avatarLoading.clear();
+    closeAvatarCrop();
+    closeAvatarGallery();
     state.msgPrivacy = 'all';
     state.chatId = null;
     state.replyTo = null;
@@ -3155,7 +3167,274 @@
   }
 
   // ---------- События DOM ----------
+  // ---------- Фото профиля: выбор файла, кроп в круге, GIF, история ----------
+  let avatarCropState = null;
+  let avatarGalleryItems = [];
+  let avatarGalleryIndex = 0;
+
+  function openAvatarPicker() {
+    if (xmpp.status !== 'online') { toast('Нет подключения к серверу'); return; }
+    const input = $('#avatar-file-input');
+    if (input) { input.value = ''; input.click(); }
+  }
+
+  async function handleAvatarFile(file) {
+    if (!file) return;
+    if (!/^image\//i.test(file.type || '')) { toast('Выберите изображение'); return; }
+    if (file.size > 12 * 1024 * 1024) { toast('Файл слишком большой'); return; }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (isGifBytes(bytes)) {
+        if (bytes.length > 4 * 1024 * 1024) { toast('GIF-аватар слишком большой (до 4 МБ)'); return; }
+        await publishOwnAvatar(bytes, 'image/gif');
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => openAvatarCrop(img, url);
+      img.onerror = () => { URL.revokeObjectURL(url); toast('Не удалось открыть изображение'); };
+      img.src = url;
+    } catch (_) { toast('Не удалось прочитать файл'); }
+  }
+
+  function openAvatarCrop(img, objectUrl) {
+    const canvas = $('#avatar-crop-canvas');
+    const zoomInput = $('#avatar-crop-zoom');
+    if (!canvas) { URL.revokeObjectURL(objectUrl); return; }
+    const size = canvas.width;
+    const state = { img, url: objectUrl, zoom: 1, ox: 0, oy: 0, dragging: false, lx: 0, ly: 0 };
+    avatarCropState = state;
+    if (zoomInput) zoomInput.value = '1';
+    $('#avatar-crop-sheet').hidden = false;
+    const ctx = canvas.getContext('2d');
+    const baseScale = () => Math.max(size / Math.max(1, img.naturalWidth), size / Math.max(1, img.naturalHeight));
+    const clampOffset = () => {
+      const s = baseScale() * state.zoom;
+      const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+      const maxX = Math.max(0, (dw - size) / 2), maxY = Math.max(0, (dh - size) / 2);
+      state.ox = Math.max(-maxX, Math.min(maxX, state.ox));
+      state.oy = Math.max(-maxY, Math.min(maxY, state.oy));
+    };
+    state.draw = () => {
+      clampOffset();
+      const s = baseScale() * state.zoom;
+      const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+      const dx = size / 2 - dw / 2 + state.ox;
+      const dy = size / 2 - dh / 2 + state.oy;
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, dx, dy, dw, dh);
+      // Затемняем всё вне круга — ровно та область, которая попадёт в аватар.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, size, size);
+      const r = size / 2 - 8;
+      ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2, true);
+      ctx.fillStyle = 'rgba(0,0,0,0.58)';
+      ctx.fill('evenodd');
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    };
+    state.draw();
+  }
+
+  function closeAvatarCrop() {
+    const sheet = $('#avatar-crop-sheet');
+    if (sheet) sheet.hidden = true;
+    if (avatarCropState && avatarCropState.url) {
+      try { URL.revokeObjectURL(avatarCropState.url); } catch (_) {}
+    }
+    avatarCropState = null;
+  }
+
+  async function confirmAvatarCrop() {
+    const state = avatarCropState;
+    const canvas = $('#avatar-crop-canvas');
+    if (!state || !canvas) return;
+    const img = state.img;
+    const size = canvas.width;
+    const base = Math.max(size / Math.max(1, img.naturalWidth), size / Math.max(1, img.naturalHeight));
+    const scale = base * state.zoom;
+    const dispW = img.naturalWidth * scale, dispH = img.naturalHeight * scale;
+    const dx = size / 2 - dispW / 2 + state.ox;
+    const dy = size / 2 - dispH / 2 + state.oy;
+    const sx = (0 - dx) / scale;
+    const sy = (0 - dy) / scale;
+    const sw = size / scale;
+    const sh = size / scale;
+    const out = document.createElement('canvas');
+    out.width = 512; out.height = 512;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#fff';
+    octx.fillRect(0, 0, 512, 512);
+    octx.drawImage(img, sx, sy, sw, sh, 0, 0, 512, 512);
+    closeAvatarCrop();
+    const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/jpeg', 0.9));
+    if (!blob) { toast('Не удалось подготовить фото'); return; }
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    await publishOwnAvatar(bytes, 'image/jpeg');
+  }
+
+  async function publishOwnAvatar(bytes, mime) {
+    if (xmpp.status !== 'online') { toast('Нет подключения к серверу'); return; }
+    try {
+      await xmpp.publishAvatarPhoto(bytes, mime);
+      setAvatarCache(myJid(), bytes, isGifBytes(bytes) ? 'image/gif' : (mime || 'image/jpeg'));
+      recordOwnAvatarHistory(bytes, isGifBytes(bytes) ? 'image/gif' : (mime || 'image/jpeg'));
+      renderProfile();
+      try { renderChats(); if (state.chatId) renderMessages(); } catch (_) {}
+      toast(isGifBytes(bytes) ? 'GIF-аватар установлен' : 'Фото профиля обновлено');
+    } catch (_) {
+      toast('Не удалось сохранить фото профиля');
+    }
+  }
+
+  async function removeOwnAvatar() {
+    if (xmpp.status !== 'online') { toast('Нет подключения к серверу'); return; }
+    if (!window.confirm('Удалить фото профиля?')) return;
+    try {
+      await xmpp.removeAvatarPhoto();
+      const j = bare(myJid());
+      const old = avatarCache.get(j);
+      if (old && old.url && old.url.startsWith('blob:')) { try { URL.revokeObjectURL(old.url); } catch (_) {} }
+      avatarCache.delete(j);
+      renderProfile();
+      try { renderChats(); if (state.chatId) renderMessages(); } catch (_) {}
+      toast('Фото профиля удалено');
+    } catch (_) { toast('Не удалось удалить фото'); }
+  }
+
+  function renderAvatarGallery() {
+    const items = avatarGalleryItems;
+    const img = $('#avatar-gallery-img');
+    if (!img || !items.length) return;
+    avatarGalleryIndex = Math.max(0, Math.min(avatarGalleryIndex, items.length - 1));
+    img.src = items[avatarGalleryIndex].url || items[avatarGalleryIndex];
+    const counter = $('#avatar-gallery-counter');
+    if (counter) counter.textContent = (avatarGalleryIndex + 1) + ' / ' + items.length;
+    const prev = $('#avatar-gallery-prev'), next = $('#avatar-gallery-next');
+    if (prev) prev.hidden = items.length <= 1;
+    if (next) next.hidden = items.length <= 1;
+  }
+
+  function openAvatarGallery() {
+    const items = loadAvatarHistory().slice();
+    const own = avatarCache.get(bare(myJid()));
+    if (own) {
+      const url = own.dataUrl || own.url;
+      if (url && !items.some((x) => (x.url || x) === url)) items.unshift({ url, ts: Date.now(), mime: own.mime });
+    }
+    if (!items.length) { toast('Вы ещё не меняли аватар'); return; }
+    avatarGalleryItems = items;
+    avatarGalleryIndex = 0;
+    const title = $('#avatar-gallery-title');
+    if (title) title.textContent = 'История аватаров';
+    const modal = $('#avatar-gallery');
+    if (modal) modal.hidden = false;
+    renderAvatarGallery();
+  }
+
+  function closeAvatarGallery() {
+    const modal = $('#avatar-gallery');
+    if (modal) modal.hidden = true;
+  }
+
   function bindEvents() {
+    // Аватары: выбор/кроп/история/удаление
+    const avatarFileInput = $('#avatar-file-input');
+    const openPicker = () => openAvatarPicker();
+    const profileAvatar = $('#profile-avatar');
+    if (profileAvatar) {
+      profileAvatar.addEventListener('click', openPicker);
+      profileAvatar.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); }
+      });
+    }
+    const avatarUploadBtn = $('#avatar-upload-btn');
+    if (avatarUploadBtn) avatarUploadBtn.addEventListener('click', openPicker);
+    if (avatarFileInput) avatarFileInput.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) handleAvatarFile(f);
+    });
+    const avatarHistoryBtn = $('#avatar-history-btn');
+    if (avatarHistoryBtn) avatarHistoryBtn.addEventListener('click', openAvatarGallery);
+    const avatarRemoveBtn = $('#avatar-remove-btn');
+    if (avatarRemoveBtn) avatarRemoveBtn.addEventListener('click', removeOwnAvatar);
+    const cropCanvas = $('#avatar-crop-canvas');
+    if (cropCanvas) {
+      const canvasPoint = (e) => {
+        const r = cropCanvas.getBoundingClientRect();
+        return {
+          x: (e.clientX - r.left) * cropCanvas.width / Math.max(1, r.width),
+          y: (e.clientY - r.top) * cropCanvas.height / Math.max(1, r.height)
+        };
+      };
+      cropCanvas.addEventListener('pointerdown', (e) => {
+        if (!avatarCropState) return;
+        e.preventDefault();
+        try { cropCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        const p = canvasPoint(e);
+        avatarCropState.dragging = true;
+        avatarCropState.lx = p.x; avatarCropState.ly = p.y;
+      });
+      cropCanvas.addEventListener('pointermove', (e) => {
+        if (!avatarCropState || !avatarCropState.dragging) return;
+        const p = canvasPoint(e);
+        avatarCropState.ox += p.x - avatarCropState.lx;
+        avatarCropState.oy += p.y - avatarCropState.ly;
+        avatarCropState.lx = p.x; avatarCropState.ly = p.y;
+        avatarCropState.draw();
+      });
+      const endDrag = () => { if (avatarCropState) avatarCropState.dragging = false; };
+      cropCanvas.addEventListener('pointerup', endDrag);
+      cropCanvas.addEventListener('pointercancel', endDrag);
+    }
+    const zoomInput = $('#avatar-crop-zoom');
+    if (zoomInput) zoomInput.addEventListener('input', () => {
+      if (!avatarCropState) return;
+      const v = parseFloat(zoomInput.value);
+      avatarCropState.zoom = Number.isFinite(v) ? Math.max(1, Math.min(3, v)) : 1;
+      avatarCropState.draw();
+    });
+    const cropDone = $('#avatar-crop-done');
+    if (cropDone) cropDone.addEventListener('click', () => { confirmAvatarCrop(); });
+    const cropCancel = $('#avatar-crop-cancel');
+    if (cropCancel) cropCancel.addEventListener('click', closeAvatarCrop);
+    const cropSheet = $('#avatar-crop-sheet');
+    if (cropSheet) cropSheet.addEventListener('click', (e) => { if (e.target === cropSheet) closeAvatarCrop(); });
+    const galleryClose = $('#avatar-gallery-close');
+    if (galleryClose) galleryClose.addEventListener('click', closeAvatarGallery);
+    const galleryPrev = $('#avatar-gallery-prev');
+    if (galleryPrev) galleryPrev.addEventListener('click', () => {
+      if (!avatarGalleryItems.length) return;
+      avatarGalleryIndex = (avatarGalleryIndex - 1 + avatarGalleryItems.length) % avatarGalleryItems.length;
+      renderAvatarGallery();
+    });
+    const galleryNext = $('#avatar-gallery-next');
+    if (galleryNext) galleryNext.addEventListener('click', () => {
+      if (!avatarGalleryItems.length) return;
+      avatarGalleryIndex = (avatarGalleryIndex + 1) % avatarGalleryItems.length;
+      renderAvatarGallery();
+    });
+    const galleryModal = $('#avatar-gallery');
+    if (galleryModal) galleryModal.addEventListener('click', (e) => {
+      if (e.target === galleryModal) closeAvatarGallery();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (galleryModal && !galleryModal.hidden) {
+        if (e.key === 'Escape') closeAvatarGallery();
+        else if (e.key === 'ArrowLeft' && galleryPrev) galleryPrev.click();
+        else if (e.key === 'ArrowRight' && galleryNext) galleryNext.click();
+      } else if (cropSheet && !cropSheet.hidden && e.key === 'Escape') {
+        closeAvatarCrop();
+      }
+    });
+
     // Табы auth
     $('#auth-tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-auth-tab]');
@@ -3384,7 +3663,7 @@
           await xmpp.sendChatMessage(peer, text, opts);
         } catch (err) {
           setMessageStatus(peer, localId, -1);
-          toast('Не удалось отправить сообщение');
+          toast((err && err.message) ? err.message : 'Не удалось отправить сообщение');
         }
       } catch (err) {
         toast('Не удалось отправить сообщение');
@@ -3746,6 +4025,11 @@
       try {
         await xmpp.connect({ jid: userJid(session.user), password: session.pass });
         setStatus('Подключено', false);
+        // После реального подключения догружаем аватары (в т.ч. свой
+        // серверный/дефолтный) и перерисовываем профиль/список чатов.
+        renderProfile();
+        renderChats();
+        if (state.chatId) renderMessages();
       } catch (e) {
         setStatus((e && e.message) || 'Ошибка подключения', true);
         // не выкидываем сессию автоматически, чтобы пользователь видел ошибку и мог выйти/повторить

@@ -184,12 +184,18 @@
 
       <div class="settings-body">
         <div class="profile-card">
-          <div class="avatar avatar-lg" id="profile-avatar" style="--avatar:#15803D">HY</div>
+          <div class="avatar avatar-lg avatar-editable" id="profile-avatar" style="--avatar:#15803D" role="button" tabindex="0" title="Сменить фото профиля" aria-label="Сменить фото профиля">HY</div>
           <div class="profile-info">
             <div class="profile-name" id="profile-name">—</div>
             <div class="profile-jid" id="profile-jid">—</div>
             <div class="profile-status"><span class="presence-dot" id="profile-presence-dot"></span><span id="profile-status-text">Не подключено</span></div>
           </div>
+        </div>
+        <div class="avatar-actions">
+          <button class="btn-ghost" type="button" id="avatar-upload-btn">Сменить фото</button>
+          <button class="btn-ghost" type="button" id="avatar-history-btn">История аватаров</button>
+          <button class="btn-ghost avatar-remove-btn" type="button" id="avatar-remove-btn" hidden>Удалить фото</button>
+          <input id="avatar-file-input" type="file" accept="image/*" hidden>
         </div>
 
         <button class="install-card" type="button" id="install-card-btn">
@@ -255,7 +261,7 @@
         </div>
 
         <button class="btn-danger" type="button" id="logout-btn">Выйти из аккаунта</button>
-        <p class="settings-footnote">Веб-версия Hydra. Сообщения синхронизируются через ваш XMPP-аккаунт. Личные чаты с друзьями шифруются автоматически (E2E, совместимо с приложением Hydra).</p>
+        <p class="settings-footnote">Веб-версия Hydra. Сообщения синхронизируются через ваш аккаунт Hydra. Личные чаты с друзьями шифруются автоматически (E2E, совместимо с приложением Hydra).</p>
       </div>
     </section>
 
@@ -268,8 +274,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
         </button>
         <div class="chat-header-pill">
-          <span class="chat-header-name" id="chat-title">Чат</span>
-          <span class="chat-header-sub" id="chat-sub"></span>
+          <span class="avatar avatar-sm chat-header-avatar" id="chat-avatar"></span>
+          <span class="chat-header-text">
+            <span class="chat-header-name" id="chat-title">Чат</span>
+            <span class="chat-header-sub" id="chat-sub"></span>
+          </span>
         </div>
       </header>
 
@@ -500,6 +509,35 @@
         <a class="btn-primary donate-more" href="https://hydrachat.online/donate.html" target="_blank" rel="noopener">Открыть страницу пожертвований</a>
         <button class="btn-ghost" type="button" id="donate-close-btn">Закрыть</button>
       </div>
+    </div>
+
+    <!-- ===================== Выбор области фото (круглая рамка) ===================== -->
+    <div class="sheet-backdrop" id="avatar-crop-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title">
+      <div class="sheet avatar-crop-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <h2 class="sheet-title" id="avatar-crop-title">Фото профиля</h2>
+        <p class="sheet-subtitle">Перетащите фото и выберите масштаб — в рамке видно, как аватар выглядит в круге.</p>
+        <div class="avatar-crop-stage">
+          <canvas id="avatar-crop-canvas" width="560" height="560" aria-label="Выбор области фото"></canvas>
+        </div>
+        <input id="avatar-crop-zoom" class="avatar-crop-zoom" type="range" min="1" max="3" step="0.01" value="1" aria-label="Масштаб">
+        <button class="btn-primary" type="button" id="avatar-crop-done">Готово</button>
+        <button class="btn-ghost" type="button" id="avatar-crop-cancel">Отмена</button>
+      </div>
+    </div>
+
+    <!-- ===================== Просмотр всех аватаров ===================== -->
+    <div class="avatar-gallery" id="avatar-gallery" hidden role="dialog" aria-modal="true" aria-label="История аватаров">
+      <div class="avatar-gallery-top">
+        <span id="avatar-gallery-counter"></span>
+        <button type="button" id="avatar-gallery-close" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="avatar-gallery-stage">
+        <button type="button" id="avatar-gallery-prev" aria-label="Предыдущий аватар">‹</button>
+        <img id="avatar-gallery-img" alt="Аватар">
+        <button type="button" id="avatar-gallery-next" aria-label="Следующий аватар">›</button>
+      </div>
+      <div class="avatar-gallery-title" id="avatar-gallery-title">История аватаров</div>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
