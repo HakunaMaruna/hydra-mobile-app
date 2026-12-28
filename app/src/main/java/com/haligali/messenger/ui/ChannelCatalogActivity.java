@@ -428,19 +428,6 @@ public class ChannelCatalogActivity extends BaseActivity {
             TextView desc = v.findViewById(R.id.description);
             TextView tagsView = v.findViewById(R.id.tags);
             TextView members = v.findViewById(R.id.members);
-            TextView join = v.findViewById(R.id.join);
-            if (join != null) {
-                // Для подписанных каналов кнопка не нужна: открытие по тапу на строку.
-                // Так описание получает больше места (запрос UX каталога).
-                if (ch.subscribed) {
-                    join.setVisibility(View.GONE);
-                    join.setOnClickListener(null);
-                } else {
-                    join.setVisibility(View.VISIBLE);
-                    join.setText(R.string.channel_join);
-                    join.setOnClickListener(b -> joinByAddress(ch.jid));
-                }
-            }
 
             String title = (ch.name == null || ch.name.isEmpty())
                     ? XmppManager.displayName(ch.jid) : ch.name;

@@ -147,80 +147,63 @@
             android:background="@android:color/transparent"
             android:visibility="gone"/>
 
-        <!-- Shown only when the user is not a member of a channel/group. -->
+        <!-- Telegram-style full-width Join/Subscribe button at the bottom of the
+             room preview; hidden for members and declined private rooms. -->
         <LinearLayout android:id="@+id/channelJoinBar"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom" android:orientation="horizontal"
-            android:gravity="center_vertical"
+            android:layout_gravity="bottom" android:orientation="vertical"
             android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
             android:layout_marginBottom="14dp"
-            android:background="@drawable/bg_chats_action_pill"
-            android:elevation="10dp"
-            android:paddingStart="12dp" android:paddingEnd="12dp"
-            android:paddingTop="12dp" android:paddingBottom="12dp"
+            android:background="@android:color/transparent"
             android:visibility="gone">
-            <ImageView android:id="@+id/joinChannelIcon"
-                android:layout_width="44dp" android:layout_height="44dp"
-                android:background="@drawable/bg_chats_action_icon"
-                android:padding="11dp"
-                android:src="@drawable/ic_channel"
-                android:tint="@color/chats_accent"
-                android:scaleType="centerInside"
-                android:importantForAccessibility="no" android:contentDescription="@null"/>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="12dp"
-                android:orientation="vertical">
-                <TextView android:id="@+id/joinChannelTitle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:fontFamily="@font/inter_semibold"
-                    android:text="@string/join_channel"
-                    android:textColor="@color/chats_text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
-                    android:singleLine="true" android:ellipsize="end"/>
-                <TextView android:id="@+id/joinChannelHint"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:fontFamily="@font/inter_regular"
-                    android:text="@string/join_channel_hint"
-                    android:textColor="@color/chats_text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption"
-                    android:maxLines="2" android:ellipsize="end"/>
-            </LinearLayout>
             <TextView android:id="@+id/joinChannelBtn"
-                android:layout_width="wrap_content" android:layout_height="42dp"
-                android:layout_marginStart="10dp"
-                android:minWidth="96dp"
+                android:layout_width="match_parent" android:layout_height="50dp"
                 android:gravity="center"
-                android:paddingStart="16dp" android:paddingEnd="16dp"
-                android:background="@drawable/bg_chats_action_pill"
+                android:paddingStart="20dp" android:paddingEnd="20dp"
+                android:background="@drawable/bg_join_channel_button"
+                android:elevation="8dp"
                 android:fontFamily="@font/inter_semibold"
-                android:text="@string/join_channel_btn"
-                android:textColor="@color/chats_text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
-                android:singleLine="true"
+                android:text="@string/join_channel"
+                android:textSize="16sp"
+                android:textColor="@color/hg_on_primary"
+                android:singleLine="true" android:ellipsize="end"
                 android:clickable="true" android:focusable="true"/>
         </LinearLayout>
 
-        <!-- Channel subscribers: one pill with a search button. Search runs only
+        <!-- Channel subscribers: one centered search pill. Search runs only
              inside this channel (local posts of the room). -->
         <LinearLayout android:id="@+id/channelMuteBar"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom" android:orientation="vertical"
             android:background="@android:color/transparent"
             android:visibility="gone">
-            <TextView android:id="@+id/channelSearchButton"
-                android:layout_width="match_parent" android:layout_height="52dp"
-                android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+            <LinearLayout android:id="@+id/channelSearchButton"
+                android:layout_width="match_parent" android:layout_height="48dp"
+                android:layout_marginStart="20dp" android:layout_marginEnd="20dp"
                 android:layout_marginBottom="14dp"
-                android:gravity="center"
+                android:orientation="horizontal" android:gravity="center"
                 android:background="@drawable/bg_chats_action_pill"
-                android:elevation="10dp"
-                android:drawableStart="@drawable/ic_search"
-                android:drawablePadding="10dp"
-                android:drawableTint="@color/chats_accent"
-                android:fontFamily="@font/inter_medium"
-                android:text="@string/menu_channel_search"
-                android:textColor="@color/chats_text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
-                android:singleLine="true"
+                android:elevation="8dp"
+                android:paddingStart="16dp" android:paddingEnd="16dp"
                 android:clickable="true" android:focusable="true"
-                android:contentDescription="@string/menu_channel_search"/>
+                android:contentDescription="@string/menu_channel_search">
+                <ImageView
+                    android:layout_width="18dp" android:layout_height="18dp"
+                    android:src="@drawable/ic_search"
+                    android:tint="@color/chats_accent"
+                    android:scaleType="centerInside"
+                    android:importantForAccessibility="no"
+                    android:contentDescription="@null"/>
+                <TextView
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="@font/inter_semibold"
+                    android:textSize="15sp"
+                    android:text="@string/menu_channel_search"
+                    android:textColor="@color/chats_text_primary"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"/>
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Channel dock: attached mini-apps and widgets, one tap away.

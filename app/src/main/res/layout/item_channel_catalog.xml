@@ -106,22 +106,4 @@
             android:textColor="@color/text_secondary"
             android:textAppearance="@style/TextAppearance.HG.BodySmall" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/join"
-        android:layout_width="wrap_content"
-        android:layout_height="42dp"
-        android:layout_marginStart="10dp"
-        android:background="@drawable/bg_chats_action_pill"
-        android:clickable="true"
-        android:focusable="false"
-        android:gravity="center"
-        android:minWidth="92dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:fontFamily="@font/inter_semibold"
-        android:singleLine="true"
-        android:text="@string/channel_join"
-        android:textColor="@color/chats_text_primary"
-        android:textAppearance="@style/TextAppearance.HG.Body" />
 </LinearLayout>

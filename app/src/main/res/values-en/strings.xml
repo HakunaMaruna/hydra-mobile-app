@@ -1404,6 +1404,7 @@ cache</string>
     <string name="schedule_3h">In 3 hours</string>
     <string name="schedule_tomorrow">Tomorrow at 9:00</string>
     <string name="search_no_results">Nothing found</string>
+    <string name="search_start_hint">Type a query or choose a filter</string>
     <string name="search_results_count">Matches: %1$d</string>
     <string name="jump_to_latest">Jump to latest message</string>
     <string name="favorite_message">Favorite message</string>

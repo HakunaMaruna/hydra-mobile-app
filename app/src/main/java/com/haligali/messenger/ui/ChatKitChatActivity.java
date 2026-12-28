@@ -726,6 +726,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         if (joinBtn != null) joinBtn.setOnClickListener(v -> {
             // User tapped "Join": join the room and remember the membership.
             joinBtn.setEnabled(false);
+            joinBtn.setAlpha(0.6f);
             new Thread(() -> {
                 boolean joined = false;
                 try {
@@ -758,6 +759,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 final boolean ok = joined;
                 runOnUiThread(() -> {
                     joinBtn.setEnabled(true);
+                    joinBtn.setAlpha(1f);
                     if (ok) {
                         View blur = findViewById(R.id.inviteBlurOverlay);
                         if (blur != null) blur.setVisibility(View.GONE);
@@ -5105,14 +5107,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (readOnly != null) readOnly.setVisibility(View.GONE);
                     if (joinBar != null) {
                         joinBar.setVisibility(View.VISIBLE);
-                        View jl = findViewById(R.id.joinChannelTitle);
-                        if (jl instanceof TextView) {
-                            ((TextView) jl).setText(channelType ? R.string.join_channel : R.string.join_group);
-                        }
-                        View jh = findViewById(R.id.joinChannelHint);
-                        if (jh instanceof TextView) {
-                            ((TextView) jh).setText(channelType
-                                    ? R.string.join_channel_hint : R.string.join_group_hint);
+                        View jb = findViewById(R.id.joinChannelBtn);
+                        if (jb instanceof TextView) {
+                            ((TextView) jb).setText(channelType ? R.string.join_channel : R.string.join_group);
                         }
                     }
                 } else {
@@ -5232,14 +5229,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             joinBarShown = true;
                             boolean channelType = ChatStore.typeOf(peer)
                                     == com.haligali.messenger.model.ChatType.CHANNEL;
-                            View jl = findViewById(R.id.joinChannelTitle);
-                            if (jl instanceof TextView) {
-                                ((TextView) jl).setText(channelType ? R.string.join_channel : R.string.join_group);
-                            }
-                            View jh = findViewById(R.id.joinChannelHint);
-                            if (jh instanceof TextView) {
-                                ((TextView) jh).setText(channelType
-                                        ? R.string.join_channel_hint : R.string.join_group_hint);
+                            View jb = findViewById(R.id.joinChannelBtn);
+                            if (jb instanceof TextView) {
+                                ((TextView) jb).setText(channelType ? R.string.join_channel : R.string.join_group);
                             }
                         }
                         // Private (invite-only) room: dim messages until the user joins.
@@ -5524,6 +5516,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         @Override
         public void onBackPressed() {
+            if (findViewById(R.id.chatSearchOverlay) != null) {
+                closeSearchOverlay();
+                return;
+            }
             if (pickerOpen) {
                 hideEmojiPicker();
                 return;
@@ -6233,55 +6229,116 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             return v;
         }
 
+        private void closeSearchOverlay() {
+            View chatRoot = findViewById(R.id.chatRoot);
+            if (!(chatRoot instanceof ViewGroup)) return;
+            View overlay = chatRoot.findViewById(R.id.chatSearchOverlay);
+            if (overlay == null) return;
+            View field = overlay.findViewById(R.id.searchField);
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null && field != null) {
+                    imm.hideSoftInputFromWindow(field.getWindowToken(), 0);
+                }
+            } catch (Throwable ignored) {}
+            ((ViewGroup) chatRoot).removeView(overlay);
+        }
+
+        /** One search result: snippet plus sender/time line. */
+        private View searchResultRow(Msg m, View.OnClickListener l) {
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.VERTICAL);
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView text = new TextView(this);
+            String preview = msgPreview(m);
+            text.setText(preview == null ? "" : preview);
+            text.setTextSize(15f);
+            text.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            text.setMaxLines(3);
+            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(text);
+
+            String who = m.outgoing ? getString(R.string.search_author_me)
+                    : (m.author != null && !m.author.trim().isEmpty()
+                            ? XmppManager.displayName(m.author.trim()) : "");
+            if (who == null) who = "";
+            String when = new java.text.SimpleDateFormat("dd.MM.yyyy · HH:mm",
+                    Locale.getDefault()).format(new java.util.Date(m.timestamp));
+            String sub = who.isEmpty() ? when : (who + " · " + when);
+            TextView meta = new TextView(this);
+            meta.setText(sub);
+            meta.setTextSize(12f);
+            meta.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            meta.setPadding(0, dp(3), 0, 0);
+            meta.setSingleLine(true);
+            meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(meta);
+
+            row.setOnClickListener(l);
+            return row;
+        }
+
         private void showSearchInChat() {
+            if (peer == null) return;
             final java.util.List<Msg> msgs = ChatStore.messagesFor(peer);
-            View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
-            final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            popup.setOutsideTouchable(false);
-            popup.setElevation(dp(12));
-            popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-            PopupKit.close(root, popup::dismiss);
-            TextView title = root.findViewById(R.id.menuTitle);
-            boolean channelRoom = ChatStore.isChannel(peer)
-                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
-            if (title != null) title.setText(channelRoom
-                    ? R.string.menu_channel_search : R.string.menu_search);
-            android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
-            if (items == null) return;
-            final EditText field = new EditText(this);
-            field.setHint(R.string.search_in_chat_hint);
-            field.setSingleLine(true);
-            field.setTextSize(15f);
-            field.setBackgroundResource(R.drawable.bg_input);
-            field.setPadding(dp(12), dp(10), dp(12), dp(10));
-            items.addView(field, new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            final ViewGroup chatRoot = findViewById(R.id.chatRoot);
+            if (chatRoot == null) return;
+            View stale = chatRoot.findViewById(R.id.chatSearchOverlay);
+            if (stale != null) chatRoot.removeView(stale);
+            final View overlay = getLayoutInflater().inflate(R.layout.overlay_chat_search, chatRoot, false);
+            chatRoot.addView(overlay, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(overlay, (v, insets) -> {
+                androidx.core.graphics.Insets safe = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                androidx.core.graphics.Insets nav = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                androidx.core.graphics.Insets ime = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.ime());
+                v.setPadding(0, safe.top + dp(4), 0, Math.max(nav.bottom, ime.bottom));
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(overlay);
+
+            final EditText field = overlay.findViewById(R.id.searchField);
+            final View clear = overlay.findViewById(R.id.searchClear);
+            final View back = overlay.findViewById(R.id.searchBack);
+            final android.widget.LinearLayout fRow = overlay.findViewById(R.id.searchFilterRow);
+            final android.widget.LinearLayout dRow = overlay.findViewById(R.id.searchDateRow);
+            final android.widget.LinearLayout results = overlay.findViewById(R.id.searchResults);
+            final android.widget.ScrollView resultsScroll = overlay.findViewById(R.id.searchResultsScroll);
+            final TextView meta = overlay.findViewById(R.id.searchMeta);
+            if (field == null || fRow == null || dRow == null || results == null) {
+                chatRoot.removeView(overlay);
+                return;
+            }
+            if (back != null) back.setOnClickListener(v -> closeSearchOverlay());
+            if (clear != null) clear.setOnClickListener(v -> { field.setText(""); field.requestFocus(); });
+            field.setHint(ChatStore.isChannel(peer)
+                    ? R.string.menu_channel_search : R.string.search_in_chat_hint);
+
             // Content filters: all, text only, photos, other files, links.
             final String[] filter = {"all"};
             final String[] fKeys = {"all", "text", "photo", "file", "link"};
             final int[] fLabels = {R.string.search_filter_all, R.string.search_filter_text,
                     R.string.search_filter_photo, R.string.search_filter_files, R.string.search_filter_links};
             final TextView[] fChips = new TextView[fKeys.length];
-            android.widget.LinearLayout fRow = new android.widget.LinearLayout(this);
-            fRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            fRow.setPadding(0, dp(8), 0, 0);
-            items.addView(fRow);
             // Date chips: any date, today, last 7 days, last 30 days.
             final String[] dateKey = {"any"};
             final String[] dKeys = {"any", "today", "7", "30"};
             final int[] dLabels = {R.string.search_date_any, R.string.search_date_today,
                     R.string.search_date_week, R.string.search_date_month};
             final TextView[] dChips = new TextView[dKeys.length];
-            android.widget.HorizontalScrollView dScroll = new android.widget.HorizontalScrollView(this);
-            dScroll.setHorizontalScrollBarEnabled(false);
-            android.widget.LinearLayout dRow = new android.widget.LinearLayout(this);
-            dRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            dRow.setPadding(0, dp(6), 0, 0);
-            dScroll.addView(dRow);
-            items.addView(dScroll);
             // Author chip: any author, you, or one of the senders in this chat.
             final String[] authorKey = {""};
             final java.util.LinkedHashMap<String, String> authors = new java.util.LinkedHashMap<>();
@@ -6296,18 +6353,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             final TextView authorChip = new TextView(this);
             authorChip.setTextSize(12f);
             authorChip.setPadding(dp(12), dp(6), dp(12), dp(6));
-            android.widget.LinearLayout.LayoutParams alp = new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-            alp.setMarginEnd(dp(6));
-            alp.topMargin = dp(6);
-            authorChip.setLayoutParams(alp);
-            items.addView(authorChip);
-            final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
-            results.setOrientation(android.widget.LinearLayout.VERTICAL);
-            results.setPadding(0, dp(6), 0, 0);
-            items.addView(results);
-            final android.widget.EditText queryField = field;
+
             final Runnable render = () -> {
                 results.removeAllViews();
                 for (int k = 0; k < fKeys.length; k++) {
@@ -6322,7 +6368,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             sel ? R.color.hg_primary : R.color.hg_surface_2));
                     tv.setBackground(bg);
                 }
-                // Author chip repaint.
                 boolean authorOn = !authorKey[0].isEmpty();
                 authorChip.setText(authorOn ? authors.get(authorKey[0]) : getString(R.string.search_author_any));
                 authorChip.setTextColor(ContextCompat.getColor(ChatKitChatActivity.this,
@@ -6346,10 +6391,26 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             sel ? R.color.hg_primary : R.color.hg_surface_2));
                     tv.setBackground(bg);
                 }
-                String q = queryField.getText() == null ? ""
-                        : queryField.getText().toString().trim().toLowerCase(Locale.getDefault());
-                if (q.isEmpty() && "all".equals(filter[0])
-                        && "any".equals(dateKey[0]) && authorKey[0].isEmpty()) return;
+                String q = field.getText() == null ? ""
+                        : field.getText().toString().trim().toLowerCase(Locale.getDefault());
+                if (clear != null) clear.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                boolean idle = q.isEmpty() && "all".equals(filter[0])
+                        && "any".equals(dateKey[0]) && authorKey[0].isEmpty();
+                if (meta != null) meta.setVisibility(View.GONE);
+                if (idle) {
+                    TextView hint = new TextView(ChatKitChatActivity.this);
+                    hint.setText(R.string.search_start_hint);
+                    hint.setTextSize(14f);
+                    hint.setTextColor(ContextCompat.getColor(ChatKitChatActivity.this, R.color.text_secondary));
+                    hint.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                    hint.setPadding(dp(16), dp(56), dp(16), dp(16));
+                    hint.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+                    results.addView(hint);
+                    if (resultsScroll != null) resultsScroll.scrollTo(0, 0);
+                    return;
+                }
                 int shown = 0;
                 for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
                     final Msg m = msgs.get(i);
@@ -6361,13 +6422,30 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                 : (m.author != null && !m.author.trim().isEmpty() ? m.author.trim() : peer);
                         if (!authorKey[0].equals(mk)) continue;
                     }
-                    String text = msgPreview(m);
-                    if (text == null) text = "";
                     shown++;
-                    results.addView(chatMenuItem(text, v -> { popup.dismiss(); jumpToMessage(m.id); }));
+                    results.addView(searchResultRow(m, v -> {
+                        closeSearchOverlay();
+                        jumpToMessage(m.id);
+                    }));
                 }
-                if (shown == 0) results.addView(chatMenuItem(getString(R.string.search_no_results), v -> {}));
+                if (shown == 0) {
+                    TextView none = new TextView(ChatKitChatActivity.this);
+                    none.setText(R.string.search_no_results);
+                    none.setTextSize(14f);
+                    none.setTextColor(ContextCompat.getColor(ChatKitChatActivity.this, R.color.text_secondary));
+                    none.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                    none.setPadding(dp(16), dp(48), dp(16), dp(16));
+                    none.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+                    results.addView(none);
+                } else if (meta != null) {
+                    meta.setText(getString(R.string.search_results_count, shown));
+                    meta.setVisibility(View.VISIBLE);
+                }
+                if (resultsScroll != null) resultsScroll.scrollTo(0, 0);
             };
+
             for (int k = 0; k < fKeys.length; k++) {
                 final String key = fKeys[k];
                 TextView tv = new TextView(this);
@@ -6398,6 +6476,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 dChips[k] = tv;
                 dRow.addView(tv);
             }
+            android.widget.LinearLayout.LayoutParams alp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp.setMarginStart(dp(2));
+            alp.setMarginEnd(dp(6));
+            authorChip.setLayoutParams(alp);
             authorChip.setOnClickListener(v -> {
                 java.util.List<String> labels = new java.util.ArrayList<>();
                 final java.util.List<String> keys = new java.util.ArrayList<>();
@@ -6408,11 +6492,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     keys.add(e.getKey());
                 }
                 com.haligali.messenger.ui.modal.ModalUi.showListPicker(ChatKitChatActivity.this,
-                        list != null ? list : root, getString(R.string.search_author_any), labels, which -> {
+                        overlay, getString(R.string.search_author_any), labels, which -> {
                             authorKey[0] = which >= 0 && which < keys.size() ? keys.get(which) : "";
                             render.run();
                         });
             });
+            dRow.addView(authorChip);
             field.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void afterTextChanged(Editable s) {}
@@ -6421,10 +6506,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 }
             });
             render.run();
-            // Top-anchored so the keyboard (opened right away) never covers the field.
-            popup.showAtLocation(list != null ? list : root,
-                    android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
             field.requestFocus();
+            field.post(() -> {
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    }
+                } catch (Throwable ignored) {}
+            });
         }
 
         /** True when a message falls inside the chosen date window. */
