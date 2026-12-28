@@ -36,9 +36,12 @@ object MiniAppHost {
     )
 
     private const val MAX_MINIMIZED = 5
+    private const val TAG_MAIN_BAR = "hg_main_button_bar"
+    private const val TAG_MAIN_BUTTON = "hg_main_button"
     private val minimizedSessions = mutableListOf<MinimizedSession>()
     private var activeContainer: View? = null
     private var activeCallback: OnBackPressedCallback? = null
+    private var activeApp: MiniApp? = null
     private var dockView: View? = null
     private var dockHost: Activity? = null
 
@@ -120,7 +123,9 @@ object MiniAppHost {
         back.setPadding(dp(activity, 13), dp(activity, 13), dp(activity, 13), dp(activity, 13))
         back.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         back.elevation = dp(activity, 6).toFloat()
-        back.setOnClickListener { closeActive(hostOf(container) ?: activity) }
+        // Шапочный back ведёт себя как системный: сначала отдаём событие в JS,
+        // если мини-приложение включило перехват (backButtonShow) и подписано.
+        back.setOnClickListener { handleBack(app, container, activity) }
         val backLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
         back.layoutParams = backLp
         header.addView(back)
@@ -365,6 +370,60 @@ object MiniAppHost {
         contentFrame.addView(errorView)
         column.addView(contentFrame)
 
+        // Нативная нижняя кнопка MainButton (Telegram WebApp-паттерн):
+        // показывается/прячется и меняет текст по вызовам из JS-моста.
+        val mainButtonBar = FrameLayout(activity)
+        mainButtonBar.tag = TAG_MAIN_BAR
+        mainButtonBar.visibility = View.GONE
+        // Фон как у контента, чтобы кнопка не накладывалась на страницу.
+        mainButtonBar.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        val mainPadH = dp(activity, 16)
+        val mainPadV = dp(activity, 8)
+        mainButtonBar.setPadding(mainPadH, mainPadV, mainPadH, mainPadV)
+        // Учитываем системную навигацию, иначе кнопка уезжает под жестовую полоску.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(mainButtonBar) { v, insets ->
+            val navBottom = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+            ).bottom
+            v.setPadding(mainPadH, mainPadV, mainPadH, mainPadV + navBottom)
+            insets
+        }
+        val mainButton = android.widget.Button(activity)
+        mainButton.tag = TAG_MAIN_BUTTON
+        mainButton.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_btn_primary)
+        mainButton.setTextColor(
+            activity.getColor(com.haligali.messenger.R.color.hg_on_primary_container)
+        )
+        mainButton.textSize = 15f
+        com.haligali.messenger.util.FontPrefs.applyStyle(
+            mainButton, android.graphics.Typeface.BOLD
+        )
+        mainButton.setAllCaps(false)
+        mainButton.maxLines = 1
+        mainButton.ellipsize = android.text.TextUtils.TruncateAt.END
+        mainButton.gravity = android.view.Gravity.CENTER
+        mainButton.setPadding(dp(activity, 16), 0, dp(activity, 16), 0)
+        mainButton.stateListAnimator = null
+        mainButton.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(activity, 52)
+        )
+        val webApp = app as? WebMiniApp
+        mainButton.setOnClickListener {
+            com.haligali.messenger.util.UiHaptics.tap(mainButton)
+            webApp?.dispatchMainButtonClick()
+        }
+        mainButtonBar.addView(mainButton)
+        column.addView(
+            mainButtonBar,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        // Chrome не захватывает Activity: только bar/button, которые отцепляются
+        // при сворачивании/уничтожении и переатачиваются при восстановлении.
+        attachMainButtonChrome(webApp, mainButtonBar, mainButton)
+
         val appUrl = (app as? WebMiniApp)?.manifest?.url.orEmpty()
         if (webView is android.webkit.WebView) {
             val wv = webView
@@ -442,12 +501,13 @@ object MiniAppHost {
         backCallback = object : OnBackPressedCallback(true) {
             // После разворачивания поверх другого экрана закрывать нужно текущий хост,
             // а не исходную Activity, иначе оверлей останется в чужом content.
-            override fun handleOnBackPressed() { closeActive(hostOf(container) ?: callbackHost) }
+            override fun handleOnBackPressed() { handleBack(app, container, callbackHost) }
         }
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
         container.tag = TAG to backCallback
         activeContainer = container
         activeCallback = backCallback
+        activeApp = app
     }
 
     /** Прячет окно мини-приложения, сохраняя WebView и добавляя плашку в ленту. */
@@ -468,10 +528,14 @@ object MiniAppHost {
             callbackHost = host,
         )
         minimizedSessions.add(session)
+        // Свёрнутая сессия не должна держать chrome/Activity через ссылки:
+        // при восстановлении chrome будет создан заново по bar/button контейнера.
+        (app as? WebMiniApp)?.attachChrome(null)
         // Держим не больше MAX_MINIMIZED сессий: самое старое приложение
         // закрываем вместе с WebView, чтобы освободить память.
         while (minimizedSessions.size > MAX_MINIMIZED) {
             val old = minimizedSessions.removeAt(0)
+            (old.app as? WebMiniApp)?.attachChrome(null)
             old.callback.remove()
             (old.container.parent as? ViewGroup)?.removeView(old.container)
             destroyWebView(old.container)
@@ -480,6 +544,7 @@ object MiniAppHost {
         if (activeContainer === container) {
             activeContainer = null
             activeCallback = null
+            activeApp = null
         }
         detachDock()
         container.animate().cancel()
@@ -537,6 +602,12 @@ object MiniAppHost {
         session.callbackHost = activity
         activeContainer = container
         activeCallback = session.callback
+        activeApp = session.app
+        val restoredBar = container.findViewWithTag<FrameLayout>(TAG_MAIN_BAR)
+        val restoredButton = container.findViewWithTag<android.widget.Button>(TAG_MAIN_BUTTON)
+        if (restoredBar != null && restoredButton != null) {
+            attachMainButtonChrome(session.app as? WebMiniApp, restoredBar, restoredButton)
+        }
         container.tag = TAG to session.callback
         container.animate().cancel()
         container.animate()
@@ -683,6 +754,7 @@ object MiniAppHost {
     private fun dismissSession(session: MinimizedSession, activity: Activity) {
         if (!minimizedSessions.remove(session)) return
         session.callback.remove()
+        (session.app as? WebMiniApp)?.attachChrome(null)
         (session.container.parent as? ViewGroup)?.removeView(session.container)
         destroyWebView(session.container)
         if (minimizedSessions.isEmpty()) {
@@ -698,6 +770,7 @@ object MiniAppHost {
         minimizedSessions.clear()
         for (session in sessions) {
             session.callback.remove()
+            (session.app as? WebMiniApp)?.attachChrome(null)
             (session.container.parent as? ViewGroup)?.removeView(session.container)
             destroyWebView(session.container)
         }
@@ -710,10 +783,27 @@ object MiniAppHost {
         activeCallback = null
         val container = activeContainer
         activeContainer = null
+        val app = activeApp
+        activeApp = null
+        (app as? WebMiniApp)?.attachChrome(null)
         if (container != null) {
             (container.parent as? ViewGroup)?.removeView(container)
             destroyWebView(container)
         }
+    }
+
+    /** Back: JS-перехват (если включён и есть подписчик) либо обычное закрытие. */
+    private fun handleBack(app: MiniApp, container: View, fallback: Activity) {
+        val host = hostOf(container) ?: fallback
+        // Колбэк мог пережить пересоздание Activity: не шлём событие в мёртвый
+        // WebView и не пытаемся вешать док на завершающийся экран.
+        if (host.isFinishing || host.isDestroyed) {
+            closeActiveOnly()
+            return
+        }
+        val webApp = app as? WebMiniApp
+        if (webApp != null && webApp.handleBackPressed()) return
+        closeActive(host)
     }
 
     /** Закрывает активный оверлей и возвращает ленту свёрнутых на текущий экран. */
@@ -786,14 +876,27 @@ object MiniAppHost {
             closeActiveOnly()
         }
         if (dockHost === activity) detachDock()
-        for (session in minimizedSessions) {
-            if (session.originActivity === activity) session.originActivity = null
-            if (session.host === activity) session.host = session.originActivity ?: activity
+        val it = minimizedSessions.iterator()
+        while (it.hasNext()) {
+            val session = it.next()
+            // Исходный экран закрыт: свёрнутый WebView больше некому показать,
+            // а контейнер/контекст уничтоженной Activity нельзя держать в статике.
+            if (session.originActivity === activity || session.originActivity == null) {
+                it.remove()
+                (session.app as? WebMiniApp)?.attachChrome(null)
+                session.callback.remove()
+                (session.container.parent as? ViewGroup)?.removeView(session.container)
+                destroyWebView(session.container)
+                continue
+            }
+            if (session.host === activity) session.host = session.originActivity ?: session.host
             if (session.container.parent === content) {
                 (session.container.parent as? ViewGroup)?.removeView(session.container)
+                session.callback.remove()
+                (session.app as? WebMiniApp)?.attachChrome(null)
             }
-            session.callback.remove()
         }
+        if (minimizedSessions.isEmpty()) detachDock()
     }
 
     fun close(activity: Activity) {
@@ -813,6 +916,27 @@ object MiniAppHost {
                 }
             }
         }
+    }
+
+    /** Привязывает нативную кнопку к WebMiniApp без захвата Activity в chrome. */
+    private fun attachMainButtonChrome(
+        webApp: WebMiniApp?,
+        bar: FrameLayout,
+        button: android.widget.Button,
+    ) {
+        if (webApp == null) return
+        webApp.attachChrome(object : MiniAppChrome {
+            override fun applyMainButton(visible: Boolean, text: String) {
+                if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                    bar.post { applyMainButton(visible, text) }
+                    return
+                }
+                bar.visibility = if (visible) View.VISIBLE else View.GONE
+                button.text = text.ifBlank {
+                    button.context.getString(com.haligali.messenger.R.string.record_resume)
+                }
+            }
+        })
     }
 
     private fun dp(activity: Activity, v: Int): Int =

@@ -53,12 +53,86 @@ internal fun isTrustedWidgetUrl(url: String): Boolean {
     return trusted.any { host == it || host.endsWith(".$it") }
 }
 
+/** Имена JS-событий, которые нативный хост отправляет в страницу мини-приложения. */
+internal const val JS_EVENT_MAIN_BUTTON_CLICK = "mainButtonClicked"
+internal const val JS_EVENT_BACK_BUTTON_CLICK = "backButtonClicked"
+
+/** Максимальная длина подписи нативной MainButton (защита от гигантских строк из JS). */
+private const val MAX_MAIN_BUTTON_TEXT_LENGTH = 200
+
+/**
+ * Нативные элементы управления, которые хост мини-приложения (MiniAppHost)
+ * предоставляет WebMiniApp: нижняя кнопка MainButton.
+ */
+internal interface MiniAppChrome {
+    fun applyMainButton(visible: Boolean, text: String)
+}
+
 /**
  * Веб-мини-приложение: HTML/JS, загружаемый по URL.
  * Работает внутри WebView с JS-мостом Hydra (аналог Telegram.WebApp).
  */
 class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override val id: String = manifest.id
+
+    // Состояние MainButton/BackButton. Пишется из UI-потока (мост переносит
+    // вызовы JS в UI-поток), volatile — для безопасного чтения из JS-потока/при attach.
+    @Volatile
+    internal var mainButtonVisible: Boolean = false
+    @Volatile
+    internal var mainButtonText: String = ""
+    // Перехват системного back включается только через backButtonShow и
+    // снимается через backButtonHide.
+    @Volatile
+    internal var backInterceptEnabled: Boolean = false
+    // true, если JS-обёртка подписана на backButtonClicked (backButtonSetListener).
+    @Volatile
+    internal var backSubscribed: Boolean = false
+    // Поколение страницы: растёт в onPageStarted. Отложенные JS-вызовы старой
+    // страницы не должны применять состояние к уже загружающейся новой.
+    @Volatile
+    internal var pageGeneration: Int = 0
+
+    @Volatile
+    private var chrome: MiniAppChrome? = null
+
+    /** Хост регистрирует колбэк нативной кнопки; null — отцепить при закрытии. */
+    internal fun attachChrome(chrome: MiniAppChrome?) {
+        this.chrome = chrome
+        chrome?.applyMainButton(mainButtonVisible, mainButtonText)
+    }
+
+    /** Применяет текущее состояние MainButton к нативному хосту (UI-поток). */
+    internal fun applyMainButtonState() {
+        chrome?.applyMainButton(mainButtonVisible, mainButtonText)
+    }
+
+    /** Сброс кнопок при переходе/перезагрузке страницы. */
+    internal fun resetMiniAppUi() {
+        mainButtonVisible = false
+        mainButtonText = ""
+        backInterceptEnabled = false
+        backSubscribed = false
+        chrome?.applyMainButton(false, "")
+    }
+
+    /** Клик по нативной кнопке -> событие mainButtonClicked в JS. */
+    internal fun dispatchMainButtonClick() {
+        bridge?.dispatchJsEvent(JS_EVENT_MAIN_BUTTON_CLICK)
+    }
+
+    /**
+     * Обработка системного/шапочного back: если перехват включён и JS подписан
+     * на событие — отправляем backButtonClicked и не закрываем хост; иначе
+     * возвращаем false, чтобы хост выполнил обычное закрытие.
+     */
+    internal fun handleBackPressed(): Boolean {
+        if (!backInterceptEnabled || !backSubscribed) return false
+        val b = bridge ?: return false
+        if (!b.isTrustedOrigin()) return false
+        b.dispatchJsEvent(JS_EVENT_BACK_BUTTON_CLICK)
+        return true
+    }
 
     // Подписанный сервером initData (см. Bridge.initData()). null — ещё не получен,
     // тогда мост отдаёт прежнюю неподписанную строку (dev-фолбэк). volatile: пишется
@@ -178,7 +252,12 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                // Новая страница — новое поколение: отложенные вызовы прошлой
+                // страницы не должны менять кнопки уже загружающейся.
+                pageGeneration++
                 bridge?.refreshTrust()
+                // Новая страница — сбрасываем кнопки, пока её JS не попросит обратно.
+                resetMiniAppUi()
                 activity.runOnUiThread {
                     progress.visibility = View.VISIBLE
                     progress.progress = 0
@@ -552,34 +631,85 @@ class WebMiniAppBridge(
 
     // ---------- MainButton / BackButton ----------
 
+    /**
+     * Выполняет действие в UI-потоке только для доверенного origin.
+     * Повторная refreshTrust() на UI-потоке защищает от гонки при редиректе.
+     */
+    private fun onUiIfTrusted(action: () -> Unit) {
+        // Захватываем поколение до перехода в UI-поток: если за это время
+        // страница сменилась, устаревший вызов не должен повлиять на новую.
+        val generation = app.pageGeneration
+        activity.runOnUiThread {
+            refreshTrust()
+            if (app.pageGeneration == generation && isTrustedOrigin()) action()
+        }
+    }
+
     @JavascriptInterface
     fun mainButtonSetText(text: String) {
         if (!isTrustedOrigin()) return
-        // Нативная MainButton пока не реализована; side-effect убран.
+        val safe = text.take(MAX_MAIN_BUTTON_TEXT_LENGTH)
+        onUiIfTrusted {
+            app.mainButtonText = safe
+            app.applyMainButtonState()
+        }
     }
 
     @JavascriptInterface
     fun mainButtonShow() {
         if (!isTrustedOrigin()) return
-        // Заглушка: в будущем показать нативную кнопку.
+        onUiIfTrusted {
+            app.mainButtonVisible = true
+            app.applyMainButtonState()
+        }
     }
 
     @JavascriptInterface
     fun mainButtonHide() {
         if (!isTrustedOrigin()) return
-        // Заглушка.
+        onUiIfTrusted {
+            app.mainButtonVisible = false
+            app.applyMainButtonState()
+        }
     }
 
     @JavascriptInterface
     fun backButtonShow() {
         if (!isTrustedOrigin()) return
-        // Нативный header уже имеет кнопку «Назад».
+        onUiIfTrusted { app.backInterceptEnabled = true }
     }
 
     @JavascriptInterface
     fun backButtonHide() {
         if (!isTrustedOrigin()) return
-        // Заглушка.
+        onUiIfTrusted { app.backInterceptEnabled = false }
+    }
+
+    /** JS-обёртка сообщает, есть ли подписчик на событие backButtonClicked. */
+    @JavascriptInterface
+    fun backButtonSetListener(enabled: Boolean) {
+        if (!isTrustedOrigin()) return
+        onUiIfTrusted { app.backSubscribed = enabled }
+    }
+
+    /**
+     * Отправляет нативное событие в JS-страницу (fail-closed по origin, UI-поток).
+     * Страница подписана через window.__hydraNativeEvent (hydra-gate.js).
+     */
+    internal fun dispatchJsEvent(name: String) {
+        val wv = webView ?: return
+        val jsName = JSONObject.quote(name)
+        val domEvent = JSONObject.quote("hydra:$name")
+        val js = "(function(){try{" +
+            "if(typeof window.__hydraNativeEvent==='function'){window.__hydraNativeEvent($jsName,{});}" +
+            "else if(typeof window.dispatchEvent==='function'){window.dispatchEvent(new CustomEvent($domEvent,{detail:{}}));}" +
+            "}catch(e){}})();"
+        onUiIfTrusted {
+            try {
+                wv.evaluateJavascript(js, null)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     // ---------- HapticFeedback ----------
