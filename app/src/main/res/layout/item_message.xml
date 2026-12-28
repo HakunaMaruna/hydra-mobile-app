@@ -48,6 +48,14 @@
             android:paddingStart="8dp" android:paddingEnd="12dp"
             android:paddingTop="8dp" android:paddingBottom="2dp"
             android:visibility="gone">
+            <ImageView android:id="@+id/authorAvatar"
+                android:layout_width="26dp" android:layout_height="26dp"
+                android:layout_marginEnd="6dp"
+                android:layout_gravity="start|center_vertical"
+                android:scaleType="centerCrop"
+                android:clipToOutline="true"
+                android:background="@drawable/avatar_bg"
+                android:contentDescription="@null"/>
             <TextView android:id="@+id/authorName" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="start|center_vertical"
                 android:maxWidth="240dp"

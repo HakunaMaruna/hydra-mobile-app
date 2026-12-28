@@ -19,8 +19,10 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.GifDrawable;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.util.List;
 
 /**
@@ -102,8 +104,20 @@ public class ProfilePhotoViewerActivity extends BaseActivity {
         if (n == 0) return;
         index = Math.max(0, Math.min(i, n - 1));
         if (files != null && !files.isEmpty()) {
-            Bitmap bmp = decodeSampled(files.get(index));
-            if (bmp != null) photoView.setImageBitmap(bmp);
+            File f = files.get(index);
+            byte[] raw = readFile(f);
+            boolean gif = f.getName().endsWith(".gif") || AvatarStore.isGifBytes(raw);
+            if (gif) {
+                try {
+                    photoView.setImageDrawable(new GifDrawable(raw));
+                } catch (Throwable t) {
+                    Bitmap bmp = decodeSampled(f);
+                    if (bmp != null) photoView.setImageBitmap(bmp);
+                }
+            } else {
+                Bitmap bmp = decodeSampled(f);
+                if (bmp != null) photoView.setImageBitmap(bmp);
+            }
         } else if (sysRes != 0) {
             photoView.setImageResource(sysRes);
         }
@@ -112,6 +126,18 @@ public class ProfilePhotoViewerActivity extends BaseActivity {
             counterView.setText((index + 1) + " / " + n);
         } else {
             counterView.setVisibility(View.GONE);
+        }
+    }
+
+    private static byte[] readFile(File f) {
+        try (FileInputStream in = new FileInputStream(f)) {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 

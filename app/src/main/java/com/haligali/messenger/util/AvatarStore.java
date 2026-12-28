@@ -65,7 +65,7 @@ public final class AvatarStore {
             new File(dir(ctx), legacyKey(jid) + ".jpg").delete();
             // A changed photo appends to the profile history instead of
             // replacing the only copy (Telegram-style photo history).
-            if (!gif) recordHistory(ctx, jid, bytes);
+            recordHistory(ctx, jid, bytes);
         } catch (Throwable t) {
             DiagLog.w("AVATAR", "cache save failed for " + jid + ": " + t);
         }
@@ -159,16 +159,19 @@ public final class AvatarStore {
      * repeated downloads of the current photo never spam the gallery).
      * Order is by file mtime, newest first; capped at {@link #HISTORY_MAX_PER_JID}.
      */
-    public static void recordHistory(@Nullable Context ctx, @Nullable String jid, byte[] jpeg) {
-        if (ctx == null || jid == null || jpeg == null || jpeg.length == 0) return;
+    public static void recordHistory(@Nullable Context ctx, @Nullable String jid, byte[] bytes) {
+        if (ctx == null || jid == null || bytes == null || bytes.length == 0) return;
         try {
-            String sha = sha256Hex(jpeg);
+            String sha = sha256Hex(bytes);
             if (sha == null) return;
             File d = historyDir(ctx, jid);
-            File target = new File(d, sha + ".jpg");
+            // Keep the real format so animated GIF avatars replay in the
+            // gallery instead of being stored with a misleading .jpg suffix.
+            String ext = isGifBytes(bytes) ? ".gif" : ".jpg";
+            File target = new File(d, sha + ext);
             if (!target.exists()) {
                 try (FileOutputStream os = new FileOutputStream(target)) {
-                    os.write(jpeg);
+                    os.write(bytes);
                     os.flush();
                 }
                 target.setLastModified(System.currentTimeMillis());
@@ -179,9 +182,13 @@ public final class AvatarStore {
         }
     }
 
+    private static boolean isHistoryFile(String name) {
+        return name != null && (name.endsWith(".jpg") || name.endsWith(".gif"));
+    }
+
     private static void pruneHistory(File dir) {
         try {
-            File[] files = dir.listFiles((d, name) -> name.endsWith(".jpg"));
+            File[] files = dir.listFiles((d, name) -> isHistoryFile(name));
             if (files == null || files.length <= HISTORY_MAX_PER_JID) return;
             java.util.Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
             for (int i = 0; i < files.length - HISTORY_MAX_PER_JID; i++) {
@@ -199,12 +206,12 @@ public final class AvatarStore {
         if (ctx == null || jid == null) return out;
         try {
             File d = historyDir(ctx, jid);
-            File[] files = d.listFiles((dir, name) -> name.endsWith(".jpg"));
+            File[] files = d.listFiles((dir, name) -> isHistoryFile(name));
             if ((files == null || files.length == 0)) {
                 byte[] current = loadBytes(ctx, jid);
                 if (current != null) {
                     recordHistory(ctx, jid, current);
-                    files = d.listFiles((dir, name) -> name.endsWith(".jpg"));
+                    files = d.listFiles((dir, name) -> isHistoryFile(name));
                 }
             }
             if (files != null) {

@@ -133,6 +133,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private final List<Msg> items = new ArrayList<>();
     // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
     private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
+    // Author headers ask vCard-temp for a missing sender photo at most once
+    // per adapter instance (comments/groups can bind the same JID many times).
+    private final java.util.Set<String> avatarFetchRequested = new java.util.HashSet<>();
     // Field snapshots taken at the previous setItems(). ChatStore mutates Msg
     // in place, so the old/new lists handed to DiffUtil share references that
     // already carry the new values — comparing snapshots is the only way
@@ -5466,6 +5469,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final SpacePreviewViewHolder spacePreviewHolder;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
+        final android.widget.ImageView authorAvatar;
         final TextView authorName;
         final View metaRow, imageMetaBar;
         final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
@@ -5515,6 +5519,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             authorRow = v.findViewById(R.id.authorRow);
+            authorAvatar = v.findViewById(R.id.authorAvatar);
             authorName = v.findViewById(R.id.authorName);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
@@ -5579,11 +5584,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     };
 
     /**
-     * Author header inside a comment bubble: the sender's letter avatar
-     * (stable color by JID) and clickable name (no photo — the bubble width
-     * is too tight for it). Shown for other people's comments and for your
-     * own; a tap opens the profile (BotProfile for bots), a long press
-     * behaves like anywhere else.
+     * Author header inside a group/comment bubble: the sender's round photo
+     * (static or animated GIF, fallback letter) and clickable name. Shown for
+     * other people's messages in groups and for all comments; a tap opens the
+     * profile, a long press behaves like anywhere else.
      */
     private void bindAuthorHeader(H h, Msg m, int pos) {
         if (h.authorRow == null || m == null) return;
@@ -5635,9 +5639,55 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.authorName.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp =
                         (ViewGroup.MarginLayoutParams) h.authorName.getLayoutParams();
-                // Author names sit at the left content edge of the bubble.
+                // Author names sit next to the sender avatar.
                 mlp.setMarginStart(0);
                 h.authorName.setLayoutParams(mlp);
+            }
+        }
+        if (h.authorAvatar != null) {
+            h.authorAvatar.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(android.view.View view, android.graphics.Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            h.authorAvatar.setClipToOutline(true);
+            boolean bound = false;
+            boolean ownAuthor = false;
+            try {
+                String own = com.haligali.messenger.XmppManager.get(ctx).ownBareJid();
+                ownAuthor = own != null && own.equalsIgnoreCase(authorJid);
+            } catch (Throwable ignored) {}
+            if (ownAuthor) {
+                try {
+                    byte[] gif = com.haligali.messenger.util.ProfilePhoto.loadGifBytes(ctx);
+                    if (gif != null) {
+                        h.authorAvatar.setImageDrawable(new com.haligali.messenger.util.GifDrawable(gif));
+                        bound = true;
+                    } else {
+                        android.graphics.Bitmap ownBmp = com.haligali.messenger.util.ProfilePhoto.load(ctx);
+                        if (ownBmp != null) {
+                            h.authorAvatar.setImageBitmap(ownBmp);
+                            bound = true;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (!bound) {
+                try { bound = com.haligali.messenger.util.AvatarStore.setImage(h.authorAvatar, ctx, authorJid); }
+                catch (Throwable ignored) {}
+            }
+            if (!bound) {
+                try {
+                    h.authorAvatar.setImageBitmap(com.haligali.messenger.util.AvatarStore
+                            .loadOrInitial(ctx, authorJid, name));
+                } catch (Throwable ignored) {}
+            }
+            // Fill the cache for group members we have never opened a chat with.
+            if (!ownAuthor && authorJid.contains("@")
+                    && !com.haligali.messenger.util.AvatarStore.has(ctx, authorJid)
+                    && avatarFetchRequested.add(authorJid)) {
+                try { com.haligali.messenger.XmppManager.get(ctx).fetchAvatar(authorJid); }
+                catch (Throwable ignored) {}
             }
         }
         h.authorRow.setPadding(dp(h, 8), dp(h, 10), dp(h, 12), dp(h, 4));

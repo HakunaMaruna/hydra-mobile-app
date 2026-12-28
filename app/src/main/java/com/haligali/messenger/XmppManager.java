@@ -1179,12 +1179,19 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MUC",
                             "OMEMO MUC send threw " + roomJid + ": " + t);
                 }
-                // The room has no OMEMO support (common for groups and channels
-                // created without it). Do not block the post: send it as plain
-                // text so the user can still write. The encryption flag is kept,
-                // so a later send retries OMEMO first.
+                // Fail closed: when the room has encryption enabled, a post
+                // must never silently go out as plaintext just because OMEMO
+                // is unavailable (missing bundles, strangers without OMEMO,
+                // non-anonymous room, etc.). Drop the optimistic bubble and
+                // tell the user instead.
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for room " + roomJid + ", sending text as plain");
+                        "OMEMO unavailable for room " + roomJid + ", not sending plaintext");
+                ChatStore.deleteMessageLocal(roomJid, stanzaId);
+                if (errorOut != null && errorOut.length > 0) {
+                    errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_unavailable);
+                }
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_unavailable));
+                return false;
             }
             org.jivesoftware.smack.packet.MessageBuilder mb =
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
@@ -5498,12 +5505,15 @@ public class XmppManager {
                     return false;
                 }
             } else {
-                // No peer key yet (new contact / key not exchanged): deliver as
-                // plaintext so "everyone can write" works out of the box, and
-                // kick off key exchange so the next messages encrypt (TOFU).
+                // Fail closed (audit #3): encryption is on, so a missing peer
+                // key must never degrade the message to plaintext. Request
+                // the key and tell the user to retry.
                 if (encryptOn) {
-                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, sending plaintext and requesting key");
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
+                    com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId);
                     announceKey(peer, true);
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_msg));
+                    return false;
                 }
                 body = text;
             }
@@ -5896,11 +5906,13 @@ public class XmppManager {
                     return out;
                 }
             } else {
-                // No peer key yet: deliver media so "everyone can write" works,
-                // and request key exchange for subsequent encrypted messages.
+                // Fail closed: never leak media plaintext when encryption is on.
                 if (wireEncryptOn) {
-                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, sending plaintext and requesting key");
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
                     announceKey(peer, true);
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
+                    return out;
                 }
                 wire = body;
                 encrypted = false;
@@ -5981,11 +5993,15 @@ public class XmppManager {
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
                 }
-                // The room has no OMEMO support: send the attachment as a plain
-                // post instead of blocking it. The room flag stays on, so the
-                // next send tries OMEMO again.
+                // Fail closed: the room has encryption enabled, so do not send
+                // the attachment as a plain post. Keep the room flag on so a
+                // later retry can encrypt once every member supports OMEMO.
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for room " + peer + ", sending media as plain");
+                        "OMEMO unavailable for room " + peer + ", not sending media plaintext");
+                out.status = -1;
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, -1);
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_attachment));
+                return out;
             }
 
             org.jivesoftware.smack.packet.MessageBuilder mb =
@@ -6221,11 +6237,13 @@ public class XmppManager {
                     return out;
                 }
             } else {
-                // No peer key yet: deliver media so "everyone can write" works,
-                // and request key exchange for subsequent encrypted messages.
+                // Fail closed: never leak media plaintext when encryption is on.
                 if (wireEncryptOn) {
-                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, sending plaintext and requesting key");
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
                     announceKey(peer, true);
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
+                    return out;
                 }
                 wire = body;
                 encrypted = false;
@@ -6303,10 +6321,13 @@ public class XmppManager {
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
             else {
-                // No peer key yet: deliver on retry so messages are not stuck.
+                // Fail closed: do not degrade a retry to plaintext.
                 if (wireEncryptOn) {
-                    com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, sending plaintext and requesting key");
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, not sending plaintext");
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, msg.id, -1);
                     announceKey(peer, true);
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
+                    return false;
                 }
                 wire = body;
             }

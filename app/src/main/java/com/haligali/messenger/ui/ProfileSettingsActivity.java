@@ -79,6 +79,8 @@ public class ProfileSettingsActivity extends BaseActivity {
 
         findViewById(R.id.photoRow).setOnClickListener(v -> pickImage.launch("image/*"));
         photoRemove.setOnClickListener(v -> removePhoto());
+        View photoHistoryRow = findViewById(R.id.photoHistoryRow);
+        if (photoHistoryRow != null) photoHistoryRow.setOnClickListener(v -> openOwnAvatarHistory());
 
         String own = XmppManager.get(this).ownBareJid();
         TextView usernameValue = findViewById(R.id.usernameValue);
@@ -253,6 +255,38 @@ public class ProfileSettingsActivity extends BaseActivity {
         photoState.setText(has
                 ? getString(PrivacyPrefs.isPhotoHidden(this) ? R.string.audience_nobody : R.string.audience_everybody)
                 : "");
+        syncOwnAvatarToStore();
+    }
+
+    /** Keeps the own-avatar cache/history in sync with the local profile photo. */
+    private void syncOwnAvatarToStore() {
+        try {
+            String ownJid = XmppManager.get(this).ownBareJid();
+            byte[] bytes = ProfilePhoto.readBytes(this);
+            if (ownJid != null && !ownJid.isEmpty()) {
+                if (bytes != null && bytes.length > 0) {
+                    com.haligali.messenger.util.AvatarStore.save(this, ownJid, bytes);
+                } else {
+                    // Keep the history gallery, but drop the current avatar so
+                    // comments/groups don't keep showing a removed photo.
+                    com.haligali.messenger.util.AvatarStore.delete(this, ownJid);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** Opens the gallery of every avatar this user has ever set (own JID). */
+    private void openOwnAvatarHistory() {
+        String ownJid = XmppManager.get(this).ownBareJid();
+        if (ownJid == null || ownJid.isEmpty()) return;
+        syncOwnAvatarToStore();
+        java.util.List<java.io.File> items =
+                com.haligali.messenger.util.AvatarStore.history(this, ownJid);
+        if (items == null || items.isEmpty()) {
+            Toast.makeText(this, R.string.avatar_history_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ProfilePhotoViewerActivity.start(this, ownJid, getString(R.string.avatar_history_title));
     }
 
     private void refreshAudiences() {

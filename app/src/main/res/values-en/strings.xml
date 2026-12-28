@@ -746,6 +746,8 @@ cache</string>
     <string name="avatar_crop_title">Choose the photo area</string>
     <string name="avatar_crop_done">Done</string>
     <string name="avatar_gif_saved">GIF avatar set</string>
+    <string name="avatar_history_title">Avatar history</string>
+    <string name="avatar_history_empty">You haven\'t changed your avatar yet</string>
 
     <!-- Donations / support the project -->
     <string name="settings_group_support">Support the project</string>

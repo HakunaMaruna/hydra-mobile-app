@@ -1901,6 +1901,8 @@ Fingerprint: %2$s</string>
     <string name="profile_status_empty">Добавить статус</string>
     <string name="profile_status_saved">Статус сохранён</string>
     <string name="avatar_gif_saved">GIF-аватар установлен</string>
+    <string name="avatar_history_title">История аватаров</string>
+    <string name="avatar_history_empty">Вы ещё не меняли аватар</string>
 
     <!-- Donations / support the project -->
     <string name="settings_group_support">Поддержать проект</string>
