@@ -2660,6 +2660,48 @@ public class XmppManager {
      * (peer sync) and the room archive (MUC sync): both need the same
      * timestamp interpolation, sub-second slotting and batching.
      */
+    /**
+     * True when an archived entry must not reach the message processor.
+     *
+     * <p>Archive pages repeat what this device already has. The encryption
+     * on/off control (sent on every chat open by older builds) is pure noise;
+     * a message that is already stored, deleted or cleared can never produce a
+     * new chat row. OMEMO and the legacy envelope both use a single-use key, so
+     * decrypting such an entry again only spends CPU and reports a false "key
+     * is broken" failure. Filtering here keeps those replays away from the
+     * decrypt path entirely.</p>
+     *
+     * <p>Key announcements (HGKEY1) are deliberately kept: an archived one may
+     * be the only copy of a peer key, which is what makes old history readable
+     * after a reinstall.</p>
+     *
+     * <p>Fails open: any error keeps the message, because a missed entry is a
+     * lost message and a kept entry only costs one attempt.</p>
+     */
+    private boolean isArchiveNoise(@Nullable org.jivesoftware.smack.packet.Message msg,
+                                   @Nullable String sid, @NonNull String target, long ts) {
+        if (msg == null) return true;
+        String body = msg.getBody();
+        if (body != null && body.startsWith(com.haligali.messenger.util.Crypto.ENC_PREFIX)) {
+            String suffix = body.substring(com.haligali.messenger.util.Crypto.ENC_PREFIX.length()).trim();
+            if ("on".equalsIgnoreCase(suffix) || "off".equalsIgnoreCase(suffix)) return true;
+        }
+        if (sid == null || sid.isEmpty()) return false;
+        try {
+            if (com.haligali.messenger.data.ChatStore.isDeletedId(sid)) return true;
+            if (ctx != null && ts > 0L
+                    && com.haligali.messenger.util.ClearedStore.isCleared(ctx, target, ts)) return true;
+            com.haligali.messenger.model.Msg existing =
+                    com.haligali.messenger.data.ChatStore.getMessage(target, sid);
+            if (existing == null) return false;
+            // A placeholder must still be retried: a later decrypt heals it.
+            return existing.text == null
+                    || !MessageProcessor.isHealableOmemoPlaceholder(existing.text);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void insertArchiveBatch(final String target,
                                     java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext,
                                     final long cutoff) {
@@ -2686,6 +2728,7 @@ public class XmppManager {
             if (sid == null || sid.isEmpty()) {
                 try { sid = r.getId(); } catch (Throwable ignored) {}
             }
+            if (isArchiveNoise(msg, sid, target, ts)) continue;
             mm.add(msg); ids.add(sid); tss.add(ts);
         }
         if (mm.isEmpty()) return;
@@ -6834,6 +6877,12 @@ public class XmppManager {
         // to a room bare JID is rejected by the server with an error stanza.
         if (isConferenceJid(peer)) return false;
         if ("events".equals(com.haligali.messenger.util.Usernames.localpart(peer))) return false;
+        // The screen sends this on every open to reconcile with the peer. When
+        // the value did not change there is nothing to reconcile: repeating it
+        // filled the archive with hundreds of identical controls (MAM replay
+        // then made it look like the peer kept toggling encryption).
+        Boolean alreadySent = lastEncStateSent.get(peer);
+        if (alreadySent != null && alreadySent == on) return true;
         connectionManager.ensureConnectedQuietly();
         // Wait briefly for an in-progress connect/reconnect instead of dropping
         // the state update (which left the peer stuck on the old value).
@@ -6858,6 +6907,7 @@ public class XmppManager {
                     .build();
             msg.setStanzaId(java.util.UUID.randomUUID().toString());
             c.sendStanza(msg);
+            lastEncStateSent.put(peer, on);
             com.haligali.messenger.util.DiagLog.i("CRYPTO", "encryption state sent peer=" + peer
                     + " on=" + on);
             return true;
@@ -6866,6 +6916,10 @@ public class XmppManager {
             return false;
         }
     }
+
+    /** Last encryption on/off value already put on the wire for a peer. */
+    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> lastEncStateSent =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Announce our public key to a peer (rate limited). Used to start key exchange. */
     public void announceKeyTo(@Nullable String peerBareJid) {

@@ -195,6 +195,29 @@ public final class MessageProcessor {
             com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped incoming from blocked peer=" + peer);
             return;
         }
+        // Messages the user cleared must not come back from live delivery or
+        // server archive replay. Old server entries stay stored server-side but
+        // are filtered per participant instead of re-entering this chat.
+        // This runs BEFORE any decryption: an OMEMO/legacy ciphertext has a
+        // single-use key, so decrypting a cleared replay can only burn work and
+        // report a false "key is broken" failure (seen as a storm of "could not
+        // decrypt" while the archive sync walked a cleared chat).
+        long clearCheckTimestamp = timestampOverride;
+        if (clearCheckTimestamp <= 0L) {
+            try {
+                DelayInformation di = DelayInformation.from(m);
+                if (di != null && di.getStamp() != null) clearCheckTimestamp = di.getStamp().getTime();
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("CLEAR", "delay info parse failed: " + t);
+            }
+        }
+        if (clearCheckTimestamp <= 0L && !archived) clearCheckTimestamp = System.currentTimeMillis();
+        if (clearCheckTimestamp > 0L
+                && ClearedStore.isCleared(ctx, peer, clearCheckTimestamp)) {
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "skip cleared message peer=" + peer
+                    + " timestamp=" + clearCheckTimestamp + " id=" + (stableId != null ? stableId : m.getStanzaId()));
+            return;
+        }
         // Call signaling is a plaintext control body between two users. It
         // must reach the call manager and never become a chat message, an
         // unread counter or a reaction target. Only LIVE stanzas may start a
@@ -690,27 +713,6 @@ public final class MessageProcessor {
             } catch (GeneralSecurityException e) {
                 com.haligali.messenger.util.DiagLog.w("CRYPTO", "announceKey failed peer=" + peer + ": " + e);
             }
-            return;
-        }
-
-        // Messages the user cleared must not come back from live delivery or
-        // server archive replay. Old server entries stay stored server-side but
-        // are filtered per participant instead of re-entering this chat.
-        long clearCheckTimestamp = timestampOverride;
-        if (clearCheckTimestamp <= 0L) {
-            try {
-                org.jivesoftware.smackx.delay.packet.DelayInformation di =
-                        org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
-                if (di != null && di.getStamp() != null) clearCheckTimestamp = di.getStamp().getTime();
-            } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.w("CLEAR", "delay info parse failed: " + t);
-            }
-        }
-        if (clearCheckTimestamp <= 0L && !archived) clearCheckTimestamp = System.currentTimeMillis();
-        if (clearCheckTimestamp > 0L
-                && com.haligali.messenger.util.ClearedStore.isCleared(ctx, peer, clearCheckTimestamp)) {
-            com.haligali.messenger.util.DiagLog.i("CLEAR", "skip cleared message peer=" + peer
-                    + " timestamp=" + clearCheckTimestamp + " id=" + (stableId != null ? stableId : m.getStanzaId()));
             return;
         }
 
