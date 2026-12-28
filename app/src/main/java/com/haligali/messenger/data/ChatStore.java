@@ -1941,12 +1941,34 @@ public final class ChatStore {
         return e;
     }
 
+    /**
+     * Older builds stored the decryption placeholder with the protocol name
+     * ("OMEMO decryption failed …"), which must not reach the user. Map such
+     * stored texts to the current neutral string when a message is read, so
+     * history renders exactly like fresh messages without a database rewrite.
+     */
+    private static String localizePlaceholder(String text) {
+        if (text == null || !text.startsWith("\u26a0\ufe0f [")) return text;
+        int res;
+        if (text.contains("OMEMO decryption failed") || text.contains("не удалось расшифровать OMEMO")) {
+            res = com.haligali.messenger.R.string.msg_omemo_decode_failed;
+        } else if (text.contains("waiting for encryption key")) {
+            res = com.haligali.messenger.R.string.msg_waiting_key;
+        } else if (text.contains("decryption failed")) {
+            res = com.haligali.messenger.R.string.msg_decode_retry_tap;
+        } else {
+            return text;
+        }
+        String localized = com.haligali.messenger.util.Str.get(res);
+        return localized == null || localized.isEmpty() ? text : localized;
+    }
+
     private static Msg fromEntity(MessageEntity e) {
         Msg m = new Msg();
         m.id = e.id;
         m.peer = e.peer;
         m.outgoing = e.outgoing;
-        m.text = e.text;
+        m.text = localizePlaceholder(e.text);
         m.encrypted = e.encrypted;
         m.timestamp = e.timestamp;
         m.imageUri = e.imageUri;
