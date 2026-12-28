@@ -51,6 +51,27 @@ object MiniAppHost {
     /** Текущая Activity, в content которой сейчас лежит окно мини-приложения. */
     private fun hostOf(container: View): Activity? = (container.parent as? View)?.context as? Activity
 
+    /**
+     * Прячем нижний остров Activity, пока поверх открыт мини-апп: иначе он
+     * рисуется поверх нативной MainButton-панели и перехватывает тапы.
+     * Исходную видимость запоминаем, чтобы вернуть её при сворачивании/закрытии.
+     */
+    private fun setHostIslandHidden(activity: Activity?, hidden: Boolean) {
+        if (activity == null || activity.isFinishing || activity.isDestroyed) return
+        val island = activity.findViewById<View>(com.haligali.messenger.R.id.islandRoot) ?: return
+        val key = com.haligali.messenger.R.id.islandRoot
+        if (hidden) {
+            if (island.getTag(key) == null) island.setTag(key, island.visibility)
+            island.visibility = View.GONE
+        } else {
+            val previous = island.getTag(key) as? Int
+            if (previous != null) {
+                island.visibility = previous
+                island.setTag(key, null)
+            }
+        }
+    }
+
     fun show(activity: Activity, app: MiniApp, bottomSheet: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         // Открытие нового мини-приложения закрывает только активный оверлей:
@@ -497,6 +518,7 @@ object MiniAppHost {
 
         container.addView(column)
         content.addView(container)
+        setHostIslandHidden(activity, true)
 
         backCallback = object : OnBackPressedCallback(true) {
             // После разворачивания поверх другого экрана закрывать нужно текущий хост,
@@ -528,6 +550,8 @@ object MiniAppHost {
             callbackHost = host,
         )
         minimizedSessions.add(session)
+        // Остров снова виден, пока мини-апп свёрнут.
+        setHostIslandHidden(host, false)
         // Свёрнутая сессия не должна держать chrome/Activity через ссылки:
         // при восстановлении chrome будет создан заново по bar/button контейнера.
         (app as? WebMiniApp)?.attachChrome(null)
@@ -603,6 +627,7 @@ object MiniAppHost {
         activeContainer = container
         activeCallback = session.callback
         activeApp = session.app
+        setHostIslandHidden(activity, true)
         val restoredBar = container.findViewWithTag<FrameLayout>(TAG_MAIN_BAR)
         val restoredButton = container.findViewWithTag<android.widget.Button>(TAG_MAIN_BUTTON)
         if (restoredBar != null && restoredButton != null) {
@@ -783,6 +808,7 @@ object MiniAppHost {
         activeCallback = null
         val container = activeContainer
         activeContainer = null
+        val host = container?.let { hostOf(it) }
         val app = activeApp
         activeApp = null
         (app as? WebMiniApp)?.attachChrome(null)
@@ -790,6 +816,7 @@ object MiniAppHost {
             (container.parent as? ViewGroup)?.removeView(container)
             destroyWebView(container)
         }
+        setHostIslandHidden(host, false)
     }
 
     /** Back: JS-перехват (если включён и есть подписчик) либо обычное закрытие. */
@@ -873,7 +900,9 @@ object MiniAppHost {
     fun onActivityDestroyed(activity: Activity) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content)
         if (activeContainer != null && activeContainer?.parent === content) {
+            val host = activeContainer?.let { hostOf(it) }
             closeActiveOnly()
+            setHostIslandHidden(host, false)
         }
         if (dockHost === activity) detachDock()
         val it = minimizedSessions.iterator()
@@ -903,6 +932,7 @@ object MiniAppHost {
         closeActiveOnly()
         dismissAllMinimized()
         detachDock()
+        setHostIslandHidden(activity, false)
         val content = activity.findViewById<FrameLayout>(android.R.id.content)
         if (content != null) {
             for (i in content.childCount - 1 downTo 0) {
