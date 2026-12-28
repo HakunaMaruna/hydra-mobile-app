@@ -58,10 +58,10 @@
 ## Итерация 2 (после «Продолжай»)
 | ID | Тема | Воркер | Статус |
 |----|------|--------|--------|
-| T5 | EN-локализация (`values-en/strings.xml`) | W5 | in_progress |
-| T6 | MainButton/BackButton мини-аппов | W6 | in_progress |
-| T7 | Контрастная шапка чата над обоями | W7 | in_progress |
-| R5–R7 | Cross-review | воркеры | pending |
-| Final2 | CI, APK, smoke, отчёт | boss | pending |
+| T5 | EN-локализация (`values-en/strings.xml`) | W5 | done (1813 строк, 0 пропусков) |
+| T6 | MainButton/BackButton мини-аппов | W6 | done (+ R6-фиксы) |
+| T7 | Контрастная шапка чата над обоями | W7 | done (+ R7-усиление scrim) |
+| R5–R7 | Cross-review | воркеры | done (находки исправлены) |
+| Final2 | CI, APK, smoke, отчёт | boss | done (run 2048 success, build-2048, smoke: MainButton/BackButton/minimize/restore/close) |
 
 Ограничения итерации 2: файлы воркеров не пересекаются; `strings.xml` (default) не трогать; APK только CI; не трогать чужие изменения параллельной сессии.
