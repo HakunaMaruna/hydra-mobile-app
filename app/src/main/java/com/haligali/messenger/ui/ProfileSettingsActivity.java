@@ -272,7 +272,9 @@ public class ProfileSettingsActivity extends BaseActivity {
                     com.haligali.messenger.util.AvatarStore.delete(this, ownJid);
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("AVATAR", "own avatar sync failed: " + t);
+        }
     }
 
     /** Opens the gallery of every avatar this user has ever set (own JID). */

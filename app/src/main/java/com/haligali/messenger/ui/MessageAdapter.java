@@ -5656,7 +5656,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             try {
                 String own = com.haligali.messenger.XmppManager.get(ctx).ownBareJid();
                 ownAuthor = own != null && own.equalsIgnoreCase(authorJid);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("AVATAR", "own jid check failed: " + t);
+            }
             if (ownAuthor) {
                 try {
                     byte[] gif = com.haligali.messenger.util.ProfilePhoto.loadGifBytes(ctx);
@@ -5670,24 +5672,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                             bound = true;
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("AVATAR", "own author avatar failed: " + t);
+                }
             }
             if (!bound) {
                 try { bound = com.haligali.messenger.util.AvatarStore.setImage(h.authorAvatar, ctx, authorJid); }
-                catch (Throwable ignored) {}
+                catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("AVATAR", "author cache bind failed: " + t);
+                }
             }
             if (!bound) {
                 try {
                     h.authorAvatar.setImageBitmap(com.haligali.messenger.util.AvatarStore
                             .loadOrInitial(ctx, authorJid, name));
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("AVATAR", "author initial fallback failed: " + t);
+                }
             }
             // Fill the cache for group members we have never opened a chat with.
             if (!ownAuthor && authorJid.contains("@")
                     && !com.haligali.messenger.util.AvatarStore.has(ctx, authorJid)
                     && avatarFetchRequested.add(authorJid)) {
                 try { com.haligali.messenger.XmppManager.get(ctx).fetchAvatar(authorJid); }
-                catch (Throwable ignored) {}
+                catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("AVATAR", "author avatar fetch failed: " + t);
+                }
             }
         }
         h.authorRow.setPadding(dp(h, 8), dp(h, 10), dp(h, 12), dp(h, 4));
