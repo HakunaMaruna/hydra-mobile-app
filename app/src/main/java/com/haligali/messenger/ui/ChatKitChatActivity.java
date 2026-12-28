@@ -20,6 +20,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.Button;
+import android.view.WindowManager;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -3967,6 +3968,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 recording = true;
                 recordLocked = false;
                 recordPaused = false;
+                // Keep screen on during recording to prevent interruption
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 input.setVisibility(View.INVISIBLE);
                 recordingBar.setVisibility(View.VISIBLE);
 
@@ -4089,6 +4092,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         private void resetRecordUi() {
             recordingBar.setVisibility(View.GONE);
+            // Allow screen to turn off again
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
             View dot = findViewById(R.id.recordDot);
             if (dot != null) { dot.animate().cancel(); dot.setAlpha(1f); }

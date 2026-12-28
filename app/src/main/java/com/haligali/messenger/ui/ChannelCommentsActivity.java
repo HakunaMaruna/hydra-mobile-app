@@ -21,6 +21,7 @@ import android.widget.GridLayout;
 import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.view.WindowManager;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -1677,6 +1678,8 @@ public class ChannelCommentsActivity extends BaseActivity {
             recording = true;
             recordPaused = false;
             recordPreview = false;
+            // Keep screen on during recording to prevent interruption
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (input != null) input.setVisibility(View.INVISIBLE);
             if (recordingBar != null) recordingBar.setVisibility(View.VISIBLE);
             if (recordPauseBtn != null) recordPauseBtn.setImageResource(R.drawable.ic_pause);
@@ -1801,6 +1804,8 @@ public class ChannelCommentsActivity extends BaseActivity {
 
     private void resetRecordUi() {
         if (recordingBar != null) recordingBar.setVisibility(View.GONE);
+        // Allow screen to turn off again
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (input != null) input.setVisibility(View.VISIBLE);
         if (recordPauseBtn != null) recordPauseBtn.setImageResource(R.drawable.ic_pause);
         updateSendIcon();
