@@ -54,3 +54,14 @@
 | T4 | QA/эталоны baseline | W4 | done (reports/W4.md) |
 | R1–R3 | Cross-review | W1→W1, W2→W2, W3→W3 (self-review diff) | done (находки исправлены) |
 | Final | Сборка CI, APK, smoke, отчёт | boss | done (run 2041 success, build-2041, smoke на эмуляторе, final.md) |
+
+## Итерация 2 (после «Продолжай»)
+| ID | Тема | Воркер | Статус |
+|----|------|--------|--------|
+| T5 | EN-локализация (`values-en/strings.xml`) | W5 | in_progress |
+| T6 | MainButton/BackButton мини-аппов | W6 | in_progress |
+| T7 | Контрастная шапка чата над обоями | W7 | in_progress |
+| R5–R7 | Cross-review | воркеры | pending |
+| Final2 | CI, APK, smoke, отчёт | boss | pending |
+
+Ограничения итерации 2: файлы воркеров не пересекаются; `strings.xml` (default) не трогать; APK только CI; не трогать чужие изменения параллельной сессии.
