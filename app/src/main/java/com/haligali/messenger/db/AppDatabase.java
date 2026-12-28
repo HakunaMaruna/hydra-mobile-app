@@ -96,4 +96,14 @@ public abstract class AppDatabase extends RoomDatabase {
         }
         return INSTANCE;
     }
+
+    /** Close and forget the singleton so its files can be safely wiped on logout. */
+    public static void reset() {
+        synchronized (AppDatabase.class) {
+            if (INSTANCE != null) {
+                try { INSTANCE.close(); } catch (Throwable ignored) {}
+                INSTANCE = null;
+            }
+        }
+    }
 }

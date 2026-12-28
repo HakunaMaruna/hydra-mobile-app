@@ -7319,44 +7319,26 @@ public class XmppManager {
 
     /** Disconnect and forget the saved account (log out). */
     public void logout() {
-        try { if (conn != null) { try { conn.disconnect(); } catch (Throwable ignored) {} } } catch (Throwable ignored) {}
+        connectionManager.cancelForLogout();
         conn = null;
-        try {
-            prefs.edit()
-                    .putBoolean("saved", false)
-                    .remove("username").remove("password").remove("password_enc")
-                    .remove("host").remove("port").remove("domain").remove("resource")
-                    .apply();
-        } catch (Throwable ignored) {}
         try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable ignored) {}
-        // Security hardening (audit): wipe local account data on logout so the
-        // next person using the device cannot read old chats, media or keys.
-        // Keep app-wide preferences (theme/font) in haligali_theme.
+        // Security hardening (audit): wipe ALL local account state (in-memory
+        // stores, open Room DB, account-scoped preferences, media/keys) so the
+        // next person using the device cannot see the old account's chats.
+        // Keep device-wide preferences (theme/font) in haligali_theme.
         try { android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancelAll(); } catch (Exception ignored) {}
-        try {
-            java.io.File dbDir = ctx.getDatabasePath("haligali.db").getParentFile();
-            if (dbDir != null && dbDir.isDirectory()) {
-                java.io.File[] fs = dbDir.listFiles();
-                if (fs != null) for (java.io.File f : fs) deleteRecursively(f);
-            }
-        } catch (Exception ignored) {}
-        try { deleteRecursively(new java.io.File(ctx.getFilesDir(), "outgoing")); } catch (Exception ignored) {}
-        try { deleteRecursively(ctx.getCacheDir()); } catch (Exception ignored) {}
-        for (String name : new String[]{"haligali_prefs", "haligali_keys", "hg_pending_controls", "omemo_device", "tombstones"}) {
-            try { ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().apply(); } catch (Exception ignored) {}
-        }
-        try { deleteRecursively(ctx.getFilesDir()); } catch (Exception ignored) {}
+        com.haligali.messenger.data.AccountDataReset.reset(ctx);
     }
 
-    private static void deleteRecursively(java.io.File f) {
-        if (f == null || !f.exists()) return;
-        if (f.isDirectory()) {
-            java.io.File[] children = f.listFiles();
-            if (children != null) for (java.io.File c : children) deleteRecursively(c);
-        }
-        // Best effort: delete() may fail on files still open by another thread.
-        //noinspection ResultOfMethodCallIgnored
-        f.delete();
+    /**
+     * Wipe local state of the previous account before switching to another
+     * account in the same process (e.g. registration from the login screen
+     * after a failed auto-login). Keeps the saved-account flag cleared as well.
+     */
+    public void resetLocalAccountData() {
+        connectionManager.cancelForLogout();
+        conn = null;
+        com.haligali.messenger.data.AccountDataReset.reset(ctx);
     }
 
     // ---------------- user existence / search ----------------

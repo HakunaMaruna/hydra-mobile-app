@@ -238,6 +238,12 @@ public final class AvatarStore {
     private static final java.util.Map<String, android.graphics.Bitmap> INITIAL_CACHE =
             new java.util.HashMap<>();
 
+    /** Drop decoded/initial bitmaps so a different account never sees old avatars. */
+    public static void clearMemoryCache() {
+        synchronized (INITIAL_CACHE) { INITIAL_CACHE.clear(); }
+        try { LOAD_CACHE.evictAll(); } catch (Throwable ignored) {}
+    }
+
     /** Cached photo if present, else a generated round initial avatar. Never null. */
     /** Bundled avatar drawable for official system bots, or 0. */
     public static int systemBotAvatarRes(@Nullable String jid) {

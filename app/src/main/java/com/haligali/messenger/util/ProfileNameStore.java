@@ -72,6 +72,14 @@ public final class ProfileNameStore {
         return j + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
     }
 
+    /** Drop cached profile names on logout/account switch. */
+    public static synchronized void reset() {
+        CACHE.clear();
+        selfJid = "";
+        selfName = "";
+        preloaded = false;
+    }
+
     /** Load peer names and the own name into the in-memory cache. Safe to call repeatedly. */
     public static void preload(@Nullable Context c) {
         if (c == null) return;

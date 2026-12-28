@@ -60,6 +60,18 @@ public final class RoomStatusStore {
         }
     }
 
+    /** Drop in-memory room status state on logout/account switch. */
+    public static void reset() {
+        synchronized (LOCK) {
+            deletedUntil.clear();
+            bannedUntil.clear();
+            eventTs.clear();
+            memberCounts.clear();
+            ownRoles.clear();
+            loaded = false;
+        }
+    }
+
     /** Called by XMPP room-event listener when the server destroys a room. */
     public static void markDeleted(@NonNull String peer, long ts) {
         synchronized (LOCK) {

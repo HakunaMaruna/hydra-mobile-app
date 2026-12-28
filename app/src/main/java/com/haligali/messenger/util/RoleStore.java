@@ -33,6 +33,11 @@ public final class RoleStore {
 
     private RoleStore() {}
 
+    /** Forget the cached role list (prefs are cleared separately on logout). */
+    public static synchronized void reset() {
+        cached = null;
+    }
+
     private static synchronized Set<String> load(Context ctx) {
         if (cached != null) return cached;
         Set<String> out = new HashSet<>();

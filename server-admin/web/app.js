@@ -593,6 +593,7 @@
       this._bound = false;
       this._manualClose = false;
       this._connectPromise = null;
+      this._connectSeq = 0;
       this._reconnectTimer = null;
       this._reconnectDelay = 1500;
       this._e2e = null;
@@ -606,8 +607,16 @@
     }
 
     connect({ jid, password }) {
-      if (this._connectPromise) return this._connectPromise;
-      this.jid = bare(jid);
+      const nextJid = bare(jid);
+      // Same in-flight attempt (e.g. watchdog reconnect) can share the promise.
+      if (this._connectPromise && this.jid === nextJid && this.pass === password) {
+        return this._connectPromise;
+      }
+      // Account switched / logout+register: never hand back the previous
+      // account's in-flight connect promise or socket.
+      if (this._connectPromise) this._abortConnect('Отменено');
+      const seq = ++this._connectSeq;
+      this.jid = nextJid;
       this.pass = password;
       this._manualClose = false;
       // Ключи E2E поднимаем до bind/presence, чтобы первые же сообщения могли шифроваться.
@@ -627,8 +636,23 @@
         this._connectResolve = resolve;
         this._connectReject = reject;
         this._doConnect();
-      }).finally(() => { this._connectPromise = null; });
+      }).finally(() => {
+        if (this._connectSeq === seq) this._connectPromise = null;
+      });
       return this._connectPromise;
+    }
+
+    _abortConnect(msg) {
+      const rej = this._connectReject;
+      this._connectResolve = null;
+      this._connectReject = null;
+      this._connectSeq++;
+      this._connectPromise = null;
+      this._cleanupSocket();
+      this._rejectAllPending(msg);
+      this._bound = false;
+      this._afterAuthOpen = false;
+      if (rej) rej(new Error(msg));
     }
 
     _setStatus(s, detail) {
@@ -652,10 +676,12 @@
       }
       this.ws = ws;
       ws.onopen = () => {
+        if (this.ws !== ws) return;
         this._sendRaw(`<open xmlns='${NS.framing}' to='${xmlEscape(XMPP_DOMAIN)}' version='1.0' xml:lang='ru'/>`);
       };
       ws.onerror = () => { /* onclose обработает */ };
       ws.onclose = () => {
+        if (this.ws !== ws) return;
         const wasManual = this._manualClose;
         const wasBound = this._bound;
         this.ws = null;
@@ -672,7 +698,7 @@
           this._setStatus('offline');
         }
       };
-      ws.onmessage = (ev) => this._onRaw(ev.data);
+      ws.onmessage = (ev) => { if (this.ws === ws) this._onRaw(ev.data); };
     }
 
     _failConnect(msg) {
@@ -713,9 +739,9 @@
     disconnect() {
       this._manualClose = true;
       this._reconnectDelay = 1500;
-      this._rejectAllPending('Отключено');
-      this._cleanupSocket();
-      this._bound = false;
+      // Also settle an in-flight connect promise; leaving it pending kept
+      // _connectPromise non-null forever and made the next login reuse it.
+      this._abortConnect('Отключено');
       this._setStatus('offline');
     }
 
@@ -2640,6 +2666,9 @@
         return;
       }
       // успех — сохраняем сессию и логинимся в XMPP
+      // Новый аккаунт не должен унаследовать чаты/состояние прошлого.
+      xmpp.disconnect();
+      clearAccountState();
       saveSession({ user, pass });
       setAuthBusy(true, 'Входим...');
       try {
@@ -2664,6 +2693,8 @@
     setAuthBusy(true, 'Входим...');
     showAuthError('');
     try {
+      xmpp.disconnect();
+      clearAccountState();
       saveSession({ user, pass });
       await connectAndEnter(user, pass);
     } catch (e) {
@@ -2702,9 +2733,7 @@
     }, 1200);
   }
 
-  function logout() {
-    xmpp.disconnect();
-    clearSession();
+  function clearAccountState() {
     chats.clear();
     messagesByPeer.clear();
     mamRoomsRequested.clear();
@@ -2722,12 +2751,18 @@
     avatarCache.clear();
     avatarTried.clear();
     avatarLoading.clear();
-    closeAvatarCrop();
-    closeAvatarGallery();
     state.msgPrivacy = 'all';
     state.chatId = null;
     state.replyTo = null;
     state.editing = null;
+  }
+
+  function logout() {
+    xmpp.disconnect();
+    clearSession();
+    clearAccountState();
+    closeAvatarCrop();
+    closeAvatarGallery();
     renderFriendRequests();
     renderMsgPrivacy();
     showScreen('login');
@@ -4047,7 +4082,9 @@
         renderChats();
         if (state.chatId) renderMessages();
       } catch (e) {
-        setStatus((e && e.message) || 'Ошибка подключения', true);
+        // Logout/disconnect rejects the in-flight connect on purpose; don't
+        // paint an error status over the login screen in that case.
+        if (xmpp.status !== 'offline') setStatus((e && e.message) || 'Ошибка подключения', true);
         // не выкидываем сессию автоматически, чтобы пользователь видел ошибку и мог выйти/повторить
       }
     } else {

@@ -220,4 +220,11 @@ public final class BotPreviewLoader {
         CACHE_TTL.keySet().removeIf(k -> k.startsWith(prefix));
         LAST_REQUEST.keySet().removeIf(k -> k.startsWith(prefix));
     }
+
+    /** Clear cached bot previews for every user on logout/account switch. */
+    public static void clearAll() {
+        CACHE.clear();
+        CACHE_TTL.clear();
+        LAST_REQUEST.clear();
+    }
 }

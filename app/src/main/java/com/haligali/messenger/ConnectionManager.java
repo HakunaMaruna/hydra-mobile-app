@@ -60,6 +60,8 @@ public final class ConnectionManager {
     /** Atomically reserve the single connect slot. */
     private final Object connectLock = new Object();
     private volatile boolean connecting = false;
+    /** Incremented on logout so an in-flight connect from the old account cannot complete. */
+    private volatile long connectEpoch = 0L;
     private final CopyOnWriteArrayList<XmppManager.Result> pendingConnectResults =
             new CopyOnWriteArrayList<>();
     private volatile ScheduledExecutorService watchdog;
@@ -96,11 +98,16 @@ public final class ConnectionManager {
     }
 
     /** Deliver the result of an in-flight connect to everyone who queued a callback. */
-    private void finishPendingConnect(boolean ok, String error) {
-        for (XmppManager.Result pending : pendingConnectResults) {
-            xmpp.safe(() -> pending.onResult(ok, error));
+    private void finishPendingConnect(long attempt, boolean ok, String error) {
+        java.util.List<XmppManager.Result> pending;
+        synchronized (connectLock) {
+            if (connectEpoch != attempt) return;
+            pending = new java.util.ArrayList<>(pendingConnectResults);
+            pendingConnectResults.clear();
         }
-        pendingConnectResults.clear();
+        for (XmppManager.Result cb : pending) {
+            xmpp.safe(() -> cb.onResult(ok, error));
+        }
     }
 
     /** Connect + login. Runs async; result delivered on a background thread. */
@@ -112,7 +119,8 @@ public final class ConnectionManager {
         xmpp.domain = (domain == null || domain.isEmpty()) ? host : domain;
         xmpp.username = XmppManager.localpart(username, xmpp.domain);
         xmpp.resource = (resource == null || resource.isEmpty()) ? "hydra-android" : resource;
-        if (!beginConnect()) {
+        final long attempt = beginConnect();
+        if (attempt < 0) {
             // A login is already in flight: queue the callback instead of reporting a
             // spurious "connecting" error (it used to confuse the login screen).
             if (result != null) pendingConnectResults.add(result);
@@ -123,6 +131,7 @@ public final class ConnectionManager {
             String resultError = null;
             boolean resultOk = false;
             try {
+                if (!isAttemptCurrent(attempt)) return;
                 com.haligali.messenger.util.DiagLog.i("XMPP", "login start user=" + xmpp.username
                         + " host=" + host + ":" + port + " domain=" + xmpp.domain
                         + " resource=" + xmpp.resource);
@@ -132,12 +141,16 @@ public final class ConnectionManager {
                         connection, connectionListener, connectionListenerAttachedFor);
                 connection.connect();
                 connection.login();
-                xmpp.conn = connection;
+                if (!adoptConnection(attempt, connection)) {
+                    try { connection.disconnect(); } catch (Throwable ignored) {}
+                    return;
+                }
                 com.haligali.messenger.util.DiagLog.i("XMPP", "login ok jid=" + xmpp.ownBareJid());
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
                 boolean secureSaved = persistAccount(
-                        host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
+                        attempt, host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
+                if (!isAttemptCurrent(attempt)) return;
                 xmpp.emitConnected(xmpp.ownBareJid());
                 if (!secureSaved) {
                     xmpp.emitError(Str.get(R.string.login_save_failed));
@@ -157,14 +170,19 @@ public final class ConnectionManager {
                 registerSelfKey();
                 xmpp.syncMam(connection);
             } catch (Throwable t) {
+                if (!isAttemptCurrent(attempt)) return;
                 String msg = xmpp.describe(t);
                 com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg, t);
                 xmpp.emitError(msg);
                 resultError = msg;
                 if (result != null) result.onResult(false, msg);
             } finally {
-                endConnect();
-                finishPendingConnect(resultOk, resultError);
+                if (isAttemptCurrent(attempt)) {
+                    endConnect(attempt);
+                    finishPendingConnect(attempt, resultOk, resultError);
+                } else {
+                    endConnect(attempt);
+                }
             }
         }, "xmpp-connect").start();
     }
@@ -179,7 +197,8 @@ public final class ConnectionManager {
         xmpp.username = XmppManager.localpart(username, xmpp.domain);
         xmpp.resource = (resource == null || resource.isEmpty()) ? "hydra-android" : resource;
 
-        if (!beginConnect()) {
+        final long attempt = beginConnect();
+        if (attempt < 0) {
             if (result != null) result.onResult(false, "connecting");
             return;
         }
@@ -188,6 +207,7 @@ public final class ConnectionManager {
             boolean ok = false;
             String error = null;
             try {
+                if (!isAttemptCurrent(attempt)) return;
                 disconnectForFreshConnect();
                 // connect (not logged in)
                 XMPPTCPConnection connection = buildConnection(xmpp.username, password);
@@ -202,11 +222,15 @@ public final class ConnectionManager {
                 am.createAccount(Localpart.from(xmpp.username), password);
                 // login with the new account
                 connection.login();
-                xmpp.conn = connection;
+                if (!adoptConnection(attempt, connection)) {
+                    try { connection.disconnect(); } catch (Throwable ignored) {}
+                    return;
+                }
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
                 boolean secureSaved = persistAccount(
-                        host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
+                        attempt, host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
+                if (!isAttemptCurrent(attempt)) return;
                 xmpp.emitConnected(xmpp.ownBareJid());
                 if (!secureSaved) {
                     xmpp.emitError(Str.get(R.string.login_save_failed));
@@ -223,12 +247,13 @@ public final class ConnectionManager {
                 registerSelfKey();
                 xmpp.syncMam(connection);
             } catch (Throwable t) {
+                if (!isAttemptCurrent(attempt)) return;
                 error = xmpp.describe(t);
                 xmpp.emitError(error);
                 if (result != null) result.onResult(false, error);
             } finally {
-                endConnect();
-                finishPendingConnect(ok, error);
+                endConnect(attempt);
+                finishPendingConnect(attempt, ok, error);
             }
         }, "xmpp-register").start();
     }
@@ -432,6 +457,7 @@ public final class ConnectionManager {
             for (int attempt = 0; attempt < 40; attempt++) {
                 try {
                     Thread.sleep(1500);
+                    if (connection != xmpp.conn) return; // account switched/logged out
                     org.jivesoftware.smack.roster.Roster roster =
                             org.jivesoftware.smack.roster.Roster.getInstanceFor(connection);
                     if (attempt == 0) {
@@ -548,17 +574,57 @@ public final class ConnectionManager {
         }
     }
 
-    /** Atomically reserve the single connect slot. */
-    private boolean beginConnect() {
+    /** Atomically reserve the single connect slot; returns epoch or -1 if busy. */
+    private long beginConnect() {
         synchronized (connectLock) {
-            if (connecting) return false;
+            if (connecting) return -1L;
             connecting = true;
+            return connectEpoch;
+        }
+    }
+
+    private void endConnect(long attempt) {
+        synchronized (connectLock) {
+            if (connectEpoch == attempt) connecting = false;
+        }
+    }
+
+    private boolean isAttemptCurrent(long attempt) {
+        return connectEpoch == attempt;
+    }
+
+    /** Publish the fresh connection only if this attempt was not cancelled by logout. */
+    private boolean adoptConnection(long attempt, AbstractXMPPConnection connection) {
+        synchronized (connectLock) {
+            if (connectEpoch != attempt) return false;
+            xmpp.conn = connection;
             return true;
         }
     }
 
-    private void endConnect() {
-        synchronized (connectLock) { connecting = false; }
+    /**
+     * Cancel any in-flight login/registration and drop the connection. Called
+     * before local data is wiped so the old connect thread cannot finish later
+     * and persist/publish the previous account over the new one.
+     */
+    public void cancelForLogout() {
+        AbstractXMPPConnection old;
+        ScheduledExecutorService svc;
+        synchronized (connectLock) {
+            connectEpoch++;
+            connecting = false;
+            pendingConnectResults.clear();
+            old = xmpp.conn;
+            xmpp.conn = null;
+            svc = watchdog;
+            watchdog = null;
+        }
+        if (old != null) {
+            try { old.disconnect(); } catch (Throwable ignored) {}
+        }
+        if (svc != null) {
+            try { svc.shutdownNow(); } catch (Throwable ignored) {}
+        }
     }
 
     /** Drop the current connection (if any) before opening a fresh one, without racing other attempts. */
@@ -651,7 +717,8 @@ public final class ConnectionManager {
                 }
             }
         }
-        if (!beginConnect()) return;
+        final long attempt = beginConnect();
+        if (attempt < 0) return;
         boolean ok = false;
         String error = null;
         String pwd = xmpp.savedPassword();
@@ -665,8 +732,8 @@ public final class ConnectionManager {
         String r = xmpp.prefs.getString("resource", xmpp.resource);
         if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) {
             error = "no saved account";
-            endConnect();
-            finishPendingConnect(false, error);
+            endConnect(attempt);
+            finishPendingConnect(attempt, false, error);
             return;
         }
         try {
@@ -677,12 +744,17 @@ public final class ConnectionManager {
                     connection, connectionListener, connectionListenerAttachedFor);
             connection.connect();
             connection.login();
-            xmpp.conn = connection;
+            if (!adoptConnection(attempt, connection)) {
+                try { connection.disconnect(); } catch (Throwable ignored) {}
+                return;
+            }
             attachMessageListener(connection);
             enableAutoReconnect(connection);
             // setupOmemo() publishes prekeys via PEP and can block for tens of seconds.
             // Never hold the single connect slot for it.
+            final long initAttempt = attempt;
             new Thread(() -> {
+                if (!isAttemptCurrent(initAttempt)) return;
                 try {
                     setupOmemo(connection);
                 } catch (Throwable t) {
@@ -692,14 +764,16 @@ public final class ConnectionManager {
                 }
             }, "omemo-init").start();
             registerSelfKey();
+            if (!isAttemptCurrent(attempt)) return;
             xmpp.emitConnected(xmpp.ownBareJid());
             ok = true;
         } catch (Throwable t) {
+            if (!isAttemptCurrent(attempt)) return;
             error = xmpp.describe(t);
             xmpp.emitError(error);
         } finally {
-            endConnect();
-            finishPendingConnect(ok, error);
+            endConnect(attempt);
+            finishPendingConnect(attempt, ok, error);
         }
     }
 
@@ -725,26 +799,34 @@ public final class ConnectionManager {
             } catch (Throwable t2) {
                 com.haligali.messenger.util.DiagLog.w("XMPP", "sm resumption probe failed: " + t2);
             }
-            if (canResume && beginConnect()) {
+            final long resumeAttempt = beginConnect();
+            if (canResume && resumeAttempt >= 0) {
                 new Thread(() -> {
                     boolean ok = false;
                     String error = null;
                     try {
+                        if (!isAttemptCurrent(resumeAttempt)) return;
                         t.connect();
                         if (!t.isAuthenticated()) t.login();
-                        xmpp.conn = t;
+                        if (!adoptConnection(resumeAttempt, t)) {
+                            try { t.disconnect(); } catch (Throwable ignored) {}
+                            return;
+                        }
                         attachMessageListener(t);
                         enableAutoReconnect(t);
+                        if (!isAttemptCurrent(resumeAttempt)) return;
                         xmpp.emitConnected(xmpp.ownBareJid());
                         ok = true;
                         com.haligali.messenger.util.DiagLog.i("XMPP", "stream resumed");
                     } catch (Throwable ex) {
-                        error = xmpp.describe(ex);
-                        com.haligali.messenger.util.DiagLog.w("XMPP", "resume failed: " + error);
+                        if (isAttemptCurrent(resumeAttempt)) {
+                            error = xmpp.describe(ex);
+                            com.haligali.messenger.util.DiagLog.w("XMPP", "resume failed: " + error);
+                        }
                     } finally {
-                        endConnect();
-                        finishPendingConnect(ok, error);
-                        if (!ok) {
+                        endConnect(resumeAttempt);
+                        finishPendingConnect(resumeAttempt, ok, error);
+                        if (!ok && isAttemptCurrent(resumeAttempt)) {
                             try { t.disconnect(); } catch (Throwable ignored) {}
                             synchronized (connectLock) {
                                 if (xmpp.conn == t) xmpp.conn = null;
@@ -889,24 +971,30 @@ public final class ConnectionManager {
 
     // ---------------- saved account ----------------
 
-    private boolean persistAccount(String host, int port, String domain, String username,
+    private boolean persistAccount(long attempt, String host, int port, String domain, String username,
                                    String resource, String password) {
         String enc = SecretBox.encrypt(password);
         if (enc == null) {
             com.haligali.messenger.util.DiagLog.w("AUTH",
                     "SecretBox encrypt failed, refusing to store password");
-            xmpp.prefs.edit().putBoolean("saved", false)
-                    .remove("password").remove("password_enc").apply();
+            synchronized (connectLock) {
+                if (connectEpoch != attempt) return false;
+                xmpp.prefs.edit().putBoolean("saved", false)
+                        .remove("password").remove("password_enc").apply();
+            }
             return false;
         }
-        xmpp.prefs.edit()
-                .putString("host", host).putInt("port", port)
-                .putString("domain", domain).putString("username", username)
-                .putString("resource", resource)
-                .putBoolean("saved", true)
-                .putString("password_enc", enc)
-                .remove("password") // migrate away from plaintext at rest
-                .apply();
+        synchronized (connectLock) {
+            if (connectEpoch != attempt) return false;
+            xmpp.prefs.edit()
+                    .putString("host", host).putInt("port", port)
+                    .putString("domain", domain).putString("username", username)
+                    .putString("resource", resource)
+                    .putBoolean("saved", true)
+                    .putString("password_enc", enc)
+                    .remove("password") // migrate away from plaintext at rest
+                    .apply();
+        }
         return true;
     }
 }

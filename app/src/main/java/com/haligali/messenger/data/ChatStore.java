@@ -132,6 +132,9 @@ public final class ChatStore {
                 return t;
             });
     private static final java.util.concurrent.atomic.AtomicLong persistAt = new java.util.concurrent.atomic.AtomicLong(0);
+    /** Bumped on account reset so queued Room work from the previous user is ignored. */
+    private static final java.util.concurrent.atomic.AtomicLong generation =
+            new java.util.concurrent.atomic.AtomicLong(0);
 
     /**
      * Room is synchronous by contract, and this app deliberately keeps the
@@ -147,7 +150,9 @@ public final class ChatStore {
     }
 
     private static void dbExecute(@NonNull String op, @NonNull Runnable task) {
+        final long gen = generation.get();
         Runnable guarded = () -> {
+            if (generation.get() != gen) return;
             try {
                 task.run();
             } catch (Throwable t) {
@@ -201,17 +206,20 @@ public final class ChatStore {
     /** Schedule the full background persist, coalescing bursts of changes. */
     private static void persistSoon() {
         long at = System.currentTimeMillis();
+        final long gen = generation.get();
         persistAt.set(at);
         try {
             persistExecutor.schedule(() -> {
-                if (persistAt.get() == at) persistAll();
+                if (generation.get() == gen && persistAt.get() == at) persistAll();
             }, 400, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (Throwable t) {
             // The executor is shut down or saturated; use a one-off background
             // thread so a change is never dropped and Room is never touched
             // from the main thread.
             com.haligali.messenger.util.DiagLog.w("STORE", "persist scheduling failed, persisting in fallback thread: " + t);
-            Thread fallback = new Thread(ChatStore::persistAll, "chatstore-persist-fallback");
+            Thread fallback = new Thread(() -> {
+                if (generation.get() == gen) persistAll();
+            }, "chatstore-persist-fallback");
             fallback.setDaemon(true);
             fallback.start();
         }
@@ -2022,29 +2030,74 @@ public final class ChatStore {
     private static synchronized void startLoad() {
         if (appCtx == null || loaded || loading) return;
         loading = true;
-        Thread t = new Thread(ChatStore::readAllFromRoom, "chatstore-load");
+        final long gen = generation.get();
+        Thread t = new Thread(() -> readAllFromRoom(gen), "chatstore-load");
         t.setDaemon(true);
         t.start();
     }
 
     /** Read every stored message off the main thread, then merge it into memory. */
-    private static void readAllFromRoom() {
+    private static void readAllFromRoom(long gen) {
         List<MessageEntity> all;
         try {
             all = AppDatabase.get(appCtx).messages().all();
         } catch (Throwable t) {
-            synchronized (ChatStore.class) { loading = false; }
+            synchronized (ChatStore.class) { if (generation.get() == gen) loading = false; }
             com.haligali.messenger.util.DiagLog.e("STORE", "load read failed attempt="
                     + loadAttempts + ": " + t);
             return;
         }
         boolean ok;
         synchronized (ChatStore.class) {
+            // Account reset while Room was being read: discard the old user's rows.
+            if (generation.get() != gen) return;
             ok = applyLoaded(all);
             loaded = ok;
             loading = false;
         }
         if (ok) notifyChanged();
+    }
+
+    /**
+     * Wipe in-memory state and ignore already queued persistence work from the
+     * previous account. Room is closed by {@link AccountDataReset}.
+     */
+    public static void reset() {
+        synchronized (ChatStore.class) {
+            threads.clear();
+            titles.clear();
+            types.clear();
+            unread.clear();
+            mentions.clear();
+            typingUntil.clear();
+            reconciledIds.clear();
+            listeners.clear();
+            activePeer = null;
+            ownLocal = null;
+            statuses.clear();
+            customStatuses.clear();
+            loaded = false;
+            loading = false;
+            loadAttempts = 0;
+            batchDepth = 0;
+            batchNotify = false;
+            batchSortPeers.clear();
+            batchInserts.clear();
+            persistAt.set(0);
+            generation.incrementAndGet();
+        }
+        // Drain tasks queued for the old generation; they self-skip, but the
+        // barrier guarantees Room is not closed while one is still running.
+        try {
+            java.util.concurrent.Future<?> barrier = persistExecutor.submit(() -> { });
+            barrier.get(2, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable ignored) {}
+        try {
+            ChatStoreFlows.setConversations(java.util.Collections.<Conversation>emptyList());
+            ChatStoreFlows.onChanged();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STORE", "flow reset failed: " + t);
+        }
     }
 
     /** Merge stored messages and conversations into the in-memory store. */

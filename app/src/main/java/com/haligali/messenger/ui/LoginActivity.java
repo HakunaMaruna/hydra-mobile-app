@@ -292,7 +292,19 @@ public class LoginActivity extends BaseActivity {
         setWorking(true);
 
         // built-in server; user gives only the part before '@'
-        XmppManager.get(this).connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
+        XmppManager xm = XmppManager.get(this);
+        if (!auto) {
+            String saved = xm.savedUsername();
+            int at = saved.indexOf('@');
+            String savedLocal = (at >= 0 ? saved.substring(0, at) : saved)
+                    .trim().toLowerCase(Locale.ROOT);
+            // Manual login to a different account (or after a stale in-memory
+            // session) must not inherit the previous user's chats/profile.
+            if (!xm.hasSavedAccount() || !savedLocal.equals(user)) {
+                xm.resetLocalAccountData();
+            }
+        }
+        xm.connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
             if (ok) {
                 autoLoginActive = false;
                 ui.removeCallbacks(autoRetry);
@@ -505,8 +517,11 @@ public class LoginActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed()) return;
                 captchaId = null;
                 if (codeAtSubmit >= 200 && codeAtSubmit < 300) {
-                    // Account created server-side: log in over XMPP as usual.
-                    XmppManager.get(this).connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
+                    // Account created server-side: wipe any previous account's
+                    // local data before logging in as the new user.
+                    XmppManager xm = XmppManager.get(this);
+                    xm.resetLocalAccountData();
+                    xm.connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
                         setWorking(false);
                         if (ok) {
                             enterChats();
