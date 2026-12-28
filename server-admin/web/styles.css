@@ -726,6 +726,14 @@ body.chat-open .app {
   opacity: 0.68;
 }
 .bubble-meta svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.msg-ticks {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-left: 3px; color: rgba(255, 255, 255, 0.78);
+  vertical-align: -2px;
+}
+.msg-ticks svg { width: 17px; height: 15px; stroke-width: 2.4; }
+.msg-ticks.read { color: #7CFFCB; }
+.msg-ticks.failed { color: #FFB4AB; font-weight: 800; }
 .link-card {
   margin-top: 7px;
   padding: 10px 12px;
@@ -851,6 +859,54 @@ body.chat-open .app {
 .inline-icon { width: 18px; height: 18px; vertical-align: -4px; color: var(--primary-text); }
 .sheet .btn-primary { margin-bottom: 4px; }
 
+/* ---------- Поддержка проекта ---------- */
+.donate-card {
+  background: linear-gradient(135deg, rgba(255, 107, 129, 0.10), rgba(255, 159, 67, 0.08));
+  border: 1px solid rgba(255, 107, 129, 0.22);
+}
+.donate-card-icon { background: linear-gradient(135deg, #FF6B81, #FF9F43); }
+.donate-card-icon svg { width: 22px; height: 22px; }
+.donate-sheet { max-height: calc(var(--app-height, 100dvh) - 20px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.donate-sheet-icon {
+  width: 48px; height: 44px;
+  background: linear-gradient(135deg, #FF6B81, #FF9F43);
+  color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.donate-sheet-icon svg { width: 24px; height: 24px; }
+.donate-wallets { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 12px; }
+.donate-wallet {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--outline);
+}
+.donate-qr { width: 68px; height: 68px; padding: 4px; border-radius: 10px; background: #fff; flex-shrink: 0; image-rendering: pixelated; }
+.donate-wallet-main { flex: 1; min-width: 0; }
+.donate-wallet-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--text); }
+.donate-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--chain); flex-shrink: 0; }
+.donate-network { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--chain); background: var(--chain-soft); border: 1px solid var(--chain-line); padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.donate-addr {
+  width: 100%;
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.donate-addr:active { background: var(--surface-2); }
+.donate-addr code { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.45; color: var(--text-2); word-break: break-all; }
+.donate-addr svg { width: 16px; height: 16px; color: var(--text-3); }
+.donate-addr.is-copied { border-color: var(--primary); background: var(--primary-container); }
+.donate-addr.is-copied code, .donate-addr.is-copied svg { color: var(--primary-text); }
+.donate-note { margin: 0 0 14px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.donate-more { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;
@@ -873,6 +929,9 @@ body.chat-open .app {
   text-overflow: ellipsis;
 }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+/* Donation sheet: show copy confirmation at the top so it never covers the sheet buttons. */
+.toast.is-top { bottom: auto; top: calc(14px + env(safe-area-inset-top)); transform: translate(-50%, -12px); }
+.toast.is-top.is-visible { transform: translate(-50%, 0); }
 
 /* ---------- Доступность / reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

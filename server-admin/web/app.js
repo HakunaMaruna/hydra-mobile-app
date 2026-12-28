@@ -30,6 +30,8 @@
     reply: 'urn:xmpp:reply:0',
     hgReply: 'urn:haligali:reply:0',
     retract: 'urn:xmpp:message-retract:1',
+    receipts: 'urn:xmpp:receipts',
+    chatMarkers: 'urn:xmpp:chat-markers:0',
     vcard: 'vcard-temp',
   };
   const MSG_PRIVACY_FIELD = 'X-HYDRA-MSG-PRIVACY';
@@ -802,6 +804,26 @@
       }
       // обычное сообщение
       if (type === 'chat' || type === 'groupchat' || type === 'normal') {
+        // XEP-0184 delivery receipts / XEP-0333 displayed markers have no body:
+        // apply them to our outgoing bubbles before the empty-body guard below.
+        if (type === 'chat' || type === 'normal') {
+          const fromBare = bare(from);
+          const selfBare = bare(this.jid);
+          if (fromBare && fromBare !== selfBare) {
+            const receivedEl = byNs(el, NS.receipts, 'received');
+            if (receivedEl) {
+              const rid = receivedEl.getAttribute('id') || '';
+              if (rid) applyReceiptStatus(fromBare, rid, 1);
+              return;
+            }
+            const displayedEl = byNs(el, NS.chatMarkers, 'displayed');
+            if (displayedEl) {
+              const rid = displayedEl.getAttribute('id') || '';
+              if (rid) applyReceiptStatus(fromBare, rid, 2);
+              return;
+            }
+          }
+        }
         // сообщения без body обычно служебные (typing, receipts), но retract
         // приходит именно пустым body — его обязательно пропускаем
         const hasRetract = !!byNs(el, NS.retract, 'retract');
@@ -854,6 +876,13 @@
       }
       if (!peer || peer === my) return;
 
+      // XEP-0184: acknowledge delivery of a direct incoming message that asked for a receipt.
+      const reqEl = byNs(msgEl, NS.receipts, 'request');
+      if (type === 'chat' && !fromSelf && !archived && reqEl && id) {
+        this.sendDeliveryReceipt(peer, id);
+      }
+      const markable = !!byNs(msgEl, NS.chatMarkers, 'markable');
+
       // XEP-0461 reply + hg-reply preview
       const replyEl = byNs(msgEl, NS.reply, 'reply');
       const hgReplyEl = byNs(msgEl, NS.hgReply, 'hg-reply');
@@ -863,7 +892,7 @@
 
       const fields = {
         peer, from, to, ts, id, type, fromSelf, nick,
-        archived: !!archived, replyToId, replyPreview, retractedId
+        archived: !!archived, replyToId, replyPreview, retractedId, markable
       };
       const trimmed = bodyRaw.trim();
       if (!isMucJid(peer)) {
@@ -893,6 +922,11 @@
       this.onMessage(Object.assign({}, fields, {
         body, rawBody, replaceExisting: !!replaceExisting
       }));
+      // The chat is open and focused: tell the sender the message was displayed.
+      if (!fields.fromSelf && fields.markable && fields.id && !fields.archived
+          && !isMucJid(fields.peer) && state.chatId === fields.peer) {
+        this.sendDisplayedMarker(fields.peer, fields.id);
+      }
       return true;
     }
 
@@ -1119,9 +1153,32 @@
         const preview = opts.replyPreview ? String(opts.replyPreview) : '';
         extras += `<hg-reply xmlns='${NS.hgReply}' id='${rid}'${preview ? ` preview='${xmlEscape(preview)}'` : ''}/>`;
       }
+      // Direct user messages request a delivery receipt and allow a displayed marker.
+      // Control/service bodies must not trigger receipts/checkmarks.
+      const isUserMessage = type === 'chat' && !alreadyService && !isHiddenBody(wireBody);
+      if (isUserMessage) {
+        extras += `<request xmlns='${NS.receipts}'/>`;
+        extras += `<markable xmlns='${NS.chatMarkers}'/>`;
+      }
       const xml = `<message to='${xmlEscape(peer)}' type='${type}' id='${xmlEscape(id)}'><body>${xmlEscape(wireBody)}</body>${extras}</message>`;
       this._sendRaw(xml);
       return { id, ts, encrypted: wireBody.startsWith('HGENC1:') };
+    }
+
+    sendDeliveryReceipt(to, msgId) {
+      const peer = bare(to);
+      if (!peer || !msgId || this.status !== 'online') return;
+      try {
+        this._sendRaw(`<message to='${xmlEscape(peer)}' type='chat' id='${xmlEscape(uid('rcpt'))}'><received xmlns='${NS.receipts}' id='${xmlEscape(msgId)}'/></message>`);
+      } catch (_) {}
+    }
+
+    sendDisplayedMarker(to, msgId) {
+      const peer = bare(to);
+      if (!peer || !msgId || this.status !== 'online') return;
+      try {
+        this._sendRaw(`<message to='${xmlEscape(peer)}' type='chat' id='${xmlEscape(uid('disp'))}'><displayed xmlns='${NS.chatMarkers}' id='${xmlEscape(msgId)}'/></message>`);
+      } catch (_) {}
     }
 
     sendControl(to, body) {
@@ -1129,10 +1186,10 @@
     }
 
     // ---------- vCard / приватность сообщений / заявки в друзья ----------
-    async fetchVCard(jid = null) {
+    async fetchVCard(jid = null, timeoutMs = 12000) {
       const id = uid('vc');
       const to = jid ? ` to='${xmlEscape(bare(jid))}'` : '';
-      const iq = await this.sendIq(`<iq type='get' id='${id}'${to}><vCard xmlns='${NS.vcard}'/></iq>`, id);
+      const iq = await this.sendIq(`<iq type='get' id='${id}'${to}><vCard xmlns='${NS.vcard}'/></iq>`, id, timeoutMs);
       return byNs(iq, NS.vcard, 'vCard') || directChild(iq, 'vCard');
     }
 
@@ -1172,7 +1229,8 @@
       if (cached && Date.now() - cached.at < PRIVACY_CACHE_MS) return cached.value;
       let value = 'all';
       try {
-        const vc = await this.fetchVCard(peer);
+        // A missing/offline peer must not block sending for the 12s IQ timeout.
+        const vc = await this.fetchVCard(peer, 3000);
         const f = this.vcardField(vc, MSG_PRIVACY_FIELD);
         if (f && f.toLowerCase() === 'friends') value = 'friends';
       } catch (_) {
@@ -1426,9 +1484,101 @@
     if (state.chatId === peer) renderMessages();
   }
 
+  /** Update a local message status: 0 sent, 1 delivered, 2 read, -1 failed. */
+  function setMessageStatus(peerJid, msgId, status, maxOnly = false) {
+    const peer = bare(peerJid);
+    if (!peer || !msgId) return false;
+    const arr = messagesByPeer.get(peer);
+    if (!arr) return false;
+    let changed = false;
+    for (const m of arr) {
+      if (!m || m.id !== msgId || !m.fromSelf) continue;
+      if (maxOnly) {
+        if (m.status == null || m.status < status) { m.status = status; changed = true; }
+      } else if (m.status !== status) {
+        m.status = status;
+        changed = true;
+      }
+      break;
+    }
+    if (changed) {
+      const c = chats.get(peer);
+      if (c && c.preview) { /* preview text does not show ticks */ }
+      if (state.chatId === peer) renderMessages();
+    }
+    return changed;
+  }
+
+  /** Apply an XEP-0184 receipt or XEP-0333 displayed marker from a peer. */
+  function applyReceiptStatus(peerJid, msgId, status) {
+    const peer = bare(peerJid);
+    if (!peer || !msgId) return;
+    const arr = messagesByPeer.get(peer);
+    if (!arr) return;
+    const target = arr.find((m) => m && m.id === msgId && m.fromSelf);
+    if (!target) return;
+    let changed = false;
+    if (status >= 2) {
+      // A displayed marker covers this message and every earlier outgoing one.
+      for (const m of arr) {
+        if (m && m.fromSelf && m.ts <= target.ts && (m.status == null || m.status < 2)) {
+          m.status = 2;
+          changed = true;
+        }
+      }
+    } else if (status === 1) {
+      if (target.status == null || target.status < 1) {
+        target.status = 1;
+        changed = true;
+      }
+    }
+    if (changed && state.chatId === peer) renderMessages();
+  }
+
+  function removeMessage(peerJid, msgId) {
+    const peer = bare(peerJid);
+    if (!peer || !msgId) return;
+    const arr = messagesByPeer.get(peer);
+    if (!arr) return;
+    const idx = arr.findIndex((m) => m && m.id === msgId);
+    if (idx < 0) return;
+    arr.splice(idx, 1);
+    renderChats();
+    if (state.chatId === peer) renderMessages();
+  }
+
+  /** Mark a chat as displayed: send XEP-0333 marker for its latest incoming markable message. */
+  function sendDisplayedForChat(peerJid) {
+    const peer = bare(peerJid);
+    if (!peer || isMucJid(peer) || xmpp.status !== 'online') return;
+    const arr = messagesByPeer.get(peer) || [];
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const m = arr[i];
+      if (m && !m.fromSelf && m.markable && m.id) {
+        xmpp.sendDisplayedMarker(peer, m.id);
+        break;
+      }
+    }
+  }
+
+  function tickHtml(status) {
+    if (status === -1) {
+      return `<span class="msg-ticks failed" aria-label="Не отправлено">!</span>`;
+    }
+    if (status != null && status >= 2) {
+      return `<span class="msg-ticks read" aria-label="Прочитано"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M2 13l4 4 8-9"/><path d="M9 15l3 2 10-11"/></svg></span>`;
+    }
+    if (status === 1) {
+      return `<span class="msg-ticks" aria-label="Доставлено"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M2 13l4 4 8-9"/><path d="M9 15l3 2 10-11"/></svg></span>`;
+    }
+    return `<span class="msg-ticks" aria-label="Отправлено"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span>`;
+  }
+
   function addMessage(peerJid, msg) {
     const peer = bare(peerJid);
     if (!peer || !msg) return;
+    let preservedStatus = undefined;
+    let preservedMarkable = false;
     // Расшифрованное сообщение заменяет placeholder с тем же id (или удаляет его).
     if (msg.replaceExisting && msg.id) {
       const rawPre = String(msg.rawBody !== undefined ? msg.rawBody : (msg.body || '')).trim();
@@ -1441,7 +1591,12 @@
       const arr0 = messagesByPeer.get(peer);
       if (arr0) {
         const idx0 = arr0.findIndex((x) => x.id === msg.id);
-        if (idx0 >= 0) arr0.splice(idx0, 1);
+        if (idx0 >= 0) {
+          const oldMsg = arr0[idx0];
+          preservedStatus = oldMsg.status;
+          preservedMarkable = !!oldMsg.markable;
+          arr0.splice(idx0, 1);
+        }
       }
       if (msg.removeOnly) {
         renderChats();
@@ -1494,6 +1649,10 @@
       deleted: deletedIds.has(peer + '|' + id),
       reactions: {},
       botButtons,
+      status: msg.fromSelf
+        ? (msg.status != null ? msg.status : (preservedStatus != null ? preservedStatus : 0))
+        : undefined,
+      markable: msg.markable != null ? !!msg.markable : preservedMarkable,
     };
     const pk = peer + '|' + id;
     const pe = pendingEdits.get(pk);
@@ -1982,7 +2141,8 @@
       }
       const reactions = reactionHtml(m);
       const edited = m.edited ? ' <span class="bubble-edited">изменено</span>' : '';
-      html += `<div class="bubble ${cls}" data-message-id="${esc(m.id)}">${who}${replyHtml}${media}${text ? `<div class="bubble-text">${esc(text)}</div>` : ''}${btns}${reactions}<div class="bubble-meta"><span>${esc(fmtTime(m.ts))}${edited}</span><button class="bubble-more" type="button" data-msg-more="${esc(m.id)}" aria-label="Действия с сообщением">⋯</button></div></div>`;
+      const ticks = m.fromSelf ? tickHtml(m.status) : '';
+      html += `<div class="bubble ${cls}" data-message-id="${esc(m.id)}">${who}${replyHtml}${media}${text ? `<div class="bubble-text">${esc(text)}</div>` : ''}${btns}${reactions}<div class="bubble-meta"><span>${esc(fmtTime(m.ts))}${edited}${ticks}</span><button class="bubble-more" type="button" data-msg-more="${esc(m.id)}" aria-label="Действия с сообщением">⋯</button></div></div>`;
     }
     box.innerHTML = html || '<div class="empty-state" style="padding-top:40px;"><div class="empty-title">Нет сообщений</div><div class="empty-sub">Напишите первое сообщение</div></div>';
     hydrateImageSlots(box);
@@ -2005,6 +2165,7 @@
     renderMessages(true);
     $('#message-input').value = '';
     setComposerState();
+    sendDisplayedForChat(peer);
     // если это группа и сообщений нет — попробуем загрузить MAM комнаты
     const msgs = messagesByPeer.get(peer) || [];
     if (msgs.length === 0 && xmpp.status === 'online') {
@@ -2062,7 +2223,7 @@
     setComposerState();
   }
 
-  async function copyTextToClipboard(text) {
+  async function copyTextToClipboard(text, message = 'Скопировано', top = false) {
     const value = String(text || '');
     try {
       await navigator.clipboard.writeText(value);
@@ -2076,7 +2237,7 @@
       try { document.execCommand('copy'); } catch (_) {}
       ta.remove();
     }
-    toast('Скопировано');
+    toast(message || 'Скопировано', top);
   }
 
   function openMessageActions(id) {
@@ -2159,9 +2320,10 @@
     setTimeout(() => { (direct ? $('#new-chat-user') : $('#new-chat-title-input')).focus(); }, 50);
   }
 
-  function toast(message) {
+  function toast(message, top = false) {
     const el = $('#toast');
     el.textContent = message;
+    el.classList.toggle('is-top', !!top);
     el.classList.add('is-visible');
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => el.classList.remove('is-visible'), 1800);
@@ -2934,6 +3096,12 @@
       else if (card.dataset.openMiniapp) openMiniApp(card.dataset.openMiniapp);
     });
 
+    // Возврат к чату: подтверждаем прочтение последнего входящего.
+    window.addEventListener('focus', () => { if (state.chatId) sendDisplayedForChat(state.chatId); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.chatId) sendDisplayedForChat(state.chatId);
+    });
+
     // Чат
     $('#chat-back').addEventListener('click', () => {
       state.chatId = null;
@@ -2963,20 +3131,44 @@
           renderMessages();
           return;
         }
-        if (!(await ensureCanMessage(peer))) return;
         const opts = {};
         let replyRef = null;
         if (state.replyTo) {
           opts.replyToId = state.replyTo.id;
           opts.replyPreview = (state.replyTo.ref && messagePreviewText(state.replyTo.ref)) || state.replyTo.preview || '';
           replyRef = { id: state.replyTo.id, ref: state.replyTo.ref };
+          opts.replyRef = replyRef;
         }
-        const meta = await xmpp.sendChatMessage(peer, text, opts);
-        addMessage(peer, { id: meta.id, fromSelf: true, body: text, rawBody: text, ts: meta.ts, replyToId: opts.replyToId || '', replyPreview: opts.replyPreview || '' });
+        // Optimistic local echo: the bubble and its "sent" tick appear immediately,
+        // before the privacy IQ and encryption/send can wait for the network.
+        const localId = uid('msg');
+        const localTs = Date.now();
+        opts.id = localId;
+        const replySnapshot = state.replyTo;
+        addMessage(peer, {
+          id: localId, fromSelf: true, body: text, rawBody: text, ts: localTs,
+          replyToId: opts.replyToId || '', replyPreview: opts.replyPreview || '', status: 0
+        });
         state.replyTo = null;
         updateComposerBar();
         input.value = '';
         setComposerState();
+        if (!(await ensureCanMessage(peer))) {
+          removeMessage(peer, localId);
+          if (!input.value.trim()) {
+            input.value = text;
+            state.replyTo = replySnapshot;
+            updateComposerBar();
+            setComposerState();
+          }
+          return;
+        }
+        try {
+          await xmpp.sendChatMessage(peer, text, opts);
+        } catch (err) {
+          setMessageStatus(peer, localId, -1);
+          toast('Не удалось отправить сообщение');
+        }
       } catch (err) {
         toast('Не удалось отправить сообщение');
       }
@@ -3136,6 +3328,33 @@
     });
     $('#install-later').addEventListener('click', () => closeInstallSheet(true));
     $('#install-sheet').addEventListener('click', (e) => { if (e.target.id === 'install-sheet') closeInstallSheet(true); });
+
+    // Donate
+    const donateSheet = $('#donate-sheet');
+    const donateCard = $('#donate-card-btn');
+    if (donateCard && donateSheet) {
+      donateCard.addEventListener('click', () => { donateSheet.hidden = false; });
+    }
+    if (donateSheet) {
+      donateSheet.addEventListener('click', (e) => {
+        if (e.target.id === 'donate-sheet') {
+          donateSheet.hidden = true;
+          return;
+        }
+        const copyBtn = e.target.closest('[data-donate-copy]');
+        if (!copyBtn) return;
+        const addr = copyBtn.getAttribute('data-donate-copy') || '';
+        if (!addr) return;
+        copyTextToClipboard(addr, 'Адрес скопирован', true);
+        copyBtn.classList.add('is-copied');
+        clearTimeout(copyBtn._copyTimer);
+        copyBtn._copyTimer = setTimeout(() => copyBtn.classList.remove('is-copied'), 1800);
+      });
+    }
+    const donateCloseBtn = $('#donate-close-btn');
+    if (donateCloseBtn && donateSheet) {
+      donateCloseBtn.addEventListener('click', () => { donateSheet.hidden = true; });
+    }
 
     const messagesEl = $('#messages');
     if (messagesEl) {

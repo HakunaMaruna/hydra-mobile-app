@@ -5830,7 +5830,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean onImage = tv.getId() == R.id.imageMeta;
         String marks = "";
         int color = ContextCompat.getColor(ctx, R.color.hg_text_3);
-        if (m.status >= 2) { // read
+        // Checkmarks are a property of outgoing messages only: incoming
+        // messages keep status 0 and must never show a "sent" tick.
+        if (m.outgoing) {
+            if (m.status >= 2) { // read
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_read
                     : (m.outgoing ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read));
@@ -5846,6 +5849,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             marks = " ✓";
             color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
                     : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
+        }
         }
         String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
         int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);

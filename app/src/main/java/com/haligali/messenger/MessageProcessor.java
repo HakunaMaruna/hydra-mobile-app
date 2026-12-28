@@ -77,6 +77,20 @@ public final class MessageProcessor {
         org.jxmpp.jid.Jid evFrom = m.getFrom();
         if (evFrom != null && evFrom.getLocalpartOrNull() != null
                 && "events".equalsIgnoreCase(evFrom.getLocalpartOrNull().toString())) return;
+        // XEP-0184 delivery receipts: <received xmlns='urn:xmpp:receipts' id='...'/>
+        // Smack's DeliveryReceiptManager listener normally applies these, but
+        // doing it here as well keeps the checkmark working if a manager was
+        // not attached yet or the stanza arrived through MAM/carbon paths.
+        try {
+            org.jivesoftware.smack.packet.XmlElement re = m.getExtensionElement("received", "urn:xmpp:receipts");
+            if (re instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                String deliveredId = ((org.jivesoftware.smack.packet.StandardExtensionElement) re).getAttributeValue("id");
+                if (deliveredId != null && !deliveredId.isEmpty()) {
+                    com.haligali.messenger.data.ChatStore.markDelivered(deliveredId);
+                    com.haligali.messenger.util.DiagLog.i("RECV", "delivery receipt id=" + deliveredId);
+                }
+            }
+        } catch (Throwable ignored) {}
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
         try {
             org.jivesoftware.smack.packet.XmlElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");

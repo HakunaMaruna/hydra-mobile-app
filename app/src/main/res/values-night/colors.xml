@@ -60,7 +60,7 @@
     <color name="hg_tick_on_primary_dim">#E6FFFFFF</color>
     <color name="hg_tick_error_on_primary">#FFB4AB</color>
     <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#FFFFFF</color>
+    <color name="hg_tick_read_on_primary">#7CFFCB</color>
     <color name="hg_wave_in_played">#7FB79A</color>
     <color name="hg_wave_in_unplayed">#667FB79A</color>
     <color name="hg_wave_out_played">#BDEFD0</color>

@@ -203,6 +203,17 @@
           <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
         </button>
 
+        <button class="install-card donate-card" type="button" id="donate-card-btn">
+          <div class="install-card-icon donate-card-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </div>
+          <div class="install-card-text">
+            <div class="install-card-title">Поддержать проект</div>
+            <div class="install-card-sub">Финансовая помощь и пожертвования Hydra</div>
+          </div>
+          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+
         <div class="section-label">Приватность</div>
         <div class="settings-card">
           <div class="setting-row setting-row-col">
@@ -427,6 +438,67 @@
         </ol>
         <button class="btn-primary" type="button" id="install-ok">Понятно</button>
         <button class="btn-ghost" type="button" id="install-later">Позже</button>
+      </div>
+    </div>
+
+    <!-- ===================== Поддержать проект ===================== -->
+    <div class="sheet-backdrop" id="donate-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="donate-title">
+      <div class="sheet donate-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <span class="sheet-icon donate-sheet-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </span>
+          <div>
+            <h2 class="sheet-title" id="donate-title">Поддержать Hydra</h2>
+            <p class="sheet-subtitle">Hydra живёт без рекламы и подписок. Любая сумма помогает оплачивать серверы и разработку.</p>
+          </div>
+        </div>
+        <div class="donate-wallets">
+          <div class="donate-wallet" style="--chain:#26A17B;--chain-soft:rgba(38,161,123,.12);--chain-line:rgba(38,161,123,.34)">
+            <img class="donate-qr" src="https://hydrachat.online/donate-qr/trc20.svg" alt="QR-код адреса USDT TRC-20" width="68" height="68" loading="lazy">
+            <div class="donate-wallet-main">
+              <div class="donate-wallet-title"><span class="donate-dot" aria-hidden="true"></span>USDT · TRC-20<span class="donate-network">Tron</span></div>
+              <button class="donate-addr" type="button" data-donate-copy="TD1ymUXzjEU6F2qx3zTLDUNkvxyAFvpid1" aria-label="Скопировать адрес USDT TRC-20">
+                <code>TD1ymUXzjEU6F2qx3zTLDUNkvxyAFvpid1</code>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="donate-wallet" style="--chain:#0098EA;--chain-soft:rgba(0,152,234,.12);--chain-line:rgba(0,152,234,.34)">
+            <img class="donate-qr" src="https://hydrachat.online/donate-qr/ton.svg" alt="QR-код адреса USDT TON" width="68" height="68" loading="lazy">
+            <div class="donate-wallet-main">
+              <div class="donate-wallet-title"><span class="donate-dot" aria-hidden="true"></span>USDT · TON<span class="donate-network">TON</span></div>
+              <button class="donate-addr" type="button" data-donate-copy="UQAzi5FEt52VSG5FhaxWWC0Q5u9-n3agJnOQMLKJ7S7M60gJ" aria-label="Скопировать адрес USDT TON">
+                <code>UQAzi5FEt52VSG5FhaxWWC0Q5u9-n3agJnOQMLKJ7S7M60gJ</code>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="donate-wallet" style="--chain:#627EEA;--chain-soft:rgba(98,126,234,.12);--chain-line:rgba(98,126,234,.34)">
+            <img class="donate-qr" src="https://hydrachat.online/donate-qr/erc20.svg" alt="QR-код адреса USDT ERC-20" width="68" height="68" loading="lazy">
+            <div class="donate-wallet-main">
+              <div class="donate-wallet-title"><span class="donate-dot" aria-hidden="true"></span>USDT · ERC-20<span class="donate-network">Ethereum</span></div>
+              <button class="donate-addr" type="button" data-donate-copy="0x76EbF1d788a98Fd99337Dc61a28064480E6ca8A9" aria-label="Скопировать адрес USDT ERC-20">
+                <code>0x76EbF1d788a98Fd99337Dc61a28064480E6ca8A9</code>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="donate-wallet" style="--chain:#F7931A;--chain-soft:rgba(247,147,26,.12);--chain-line:rgba(247,147,26,.34)">
+            <img class="donate-qr" src="https://hydrachat.online/donate-qr/btc.svg" alt="QR-код адреса Bitcoin BTC" width="68" height="68" loading="lazy">
+            <div class="donate-wallet-main">
+              <div class="donate-wallet-title"><span class="donate-dot" aria-hidden="true"></span>Bitcoin · BTC<span class="donate-network">Bitcoin</span></div>
+              <button class="donate-addr" type="button" data-donate-copy="bc1qcz6ng2rwz839y7k4a00sgvg479ydswl9h24yzg" aria-label="Скопировать адрес Bitcoin BTC">
+                <code>bc1qcz6ng2rwz839y7k4a00sgvg479ydswl9h24yzg</code>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <p class="donate-note">Нажмите на адрес, чтобы скопировать. Отправляйте монеты только в указанной сети — переводы в криптовалюте необратимы.</p>
+        <a class="btn-primary donate-more" href="https://hydrachat.online/donate.html" target="_blank" rel="noopener">Открыть страницу пожертвований</a>
+        <button class="btn-ghost" type="button" id="donate-close-btn">Закрыть</button>
       </div>
     </div>
 

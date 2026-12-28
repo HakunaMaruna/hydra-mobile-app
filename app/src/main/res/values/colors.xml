@@ -64,7 +64,7 @@
     <color name="hg_tick_on_primary_dim">#E6FFFFFF</color>
     <color name="hg_tick_error_on_primary">#B3261E</color>
     <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#FFFFFF</color>
+    <color name="hg_tick_read_on_primary">#7CFFCB</color>
     <!-- Waveform lives on a fixed dark capsule (bg_voice_capsule*), so it stays a
          light-on-dark colour in both themes; the light values match values-night. -->
     <color name="hg_wave_in_played">#7FB79A</color>
