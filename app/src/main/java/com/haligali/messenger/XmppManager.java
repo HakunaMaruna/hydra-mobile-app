@@ -5539,13 +5539,13 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.i("SEND", "stanza sent id=" + stanzaId);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
-                try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable ignored) {}
+                try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable rollbackErr) { com.haligali.messenger.util.DiagLog.w("SEND", "optimistic rollback failed: " + rollbackErr); }
                 emitError(describe(t));
                 return false;
             }
             return true;
         } catch (Throwable t) {
-            try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable rollbackErr) { com.haligali.messenger.util.DiagLog.w("SEND", "optimistic rollback failed: " + rollbackErr); }
             emitError(describe(t));
             return false;
         }

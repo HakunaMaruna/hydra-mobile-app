@@ -95,7 +95,9 @@ public final class MessageProcessor {
                 com.haligali.messenger.data.ChatStore.markDelivered(deliveredId);
                 com.haligali.messenger.util.DiagLog.i("RECV", "delivery receipt id=" + deliveredId);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable receiptErr) {
+            com.haligali.messenger.util.DiagLog.w("RECV", "receipt parse failed: " + receiptErr);
+        }
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
         // smack-experimental registers a typed provider for these, so reading
         // only StandardExtensionElement silently missed every displayed marker
