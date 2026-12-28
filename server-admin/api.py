@@ -126,6 +126,7 @@ from hg_panel.public_api import (  # noqa: F401
     _REGISTRATION_INVITE_TOKENS_ENV, _invite_ok, _registration_invite_tokens,
     _sticker_save, bot_favorite_set, bot_favorites, make_captcha, my_bots,
     public_bot_avatar, public_bots,
+    _assign_default_avatar,
     public_roles, public_rooms, public_sticker_install, public_sticker_list,
     public_sticker_publish, public_users, register_public, room_tags_set,
     verify_captcha,
@@ -3369,7 +3370,9 @@ class Handler(BaseHTTPRequestHandler):
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
                 if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
-                ej_secret(["register", user, DOMAIN], password); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
+                ej_secret(["register", user, DOMAIN], password)
+                _assign_default_avatar(user)
+                self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
             if path == "/api/users/bulk":
                 action = (body.get("action") or "").strip().lower()
                 users = body.get("users") or []

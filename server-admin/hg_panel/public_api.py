@@ -692,4 +692,27 @@ def register_public(body):
     invalidate_caches()
     if user not in _known_locals():
         return "register_failed", user
+    _assign_default_avatar(user)
     return None, user
+
+
+def _assign_default_avatar(user):
+    """Выдаёт дефолтный аватар новому пользователю (кроме ботов).
+
+    Ошибка подбора/записи vCard не должна ломать регистрацию: аккаунт уже
+    создан, поэтому helper глушит исключения и просто возвращает None.
+    """
+    try:
+        name = str(user or "").strip().lower().split("@")[0]
+        if not name or name.endswith("bot"):
+            return None
+        try:
+            bots = bots_load() or {}
+        except Exception:
+            bots = {}
+        if any(str(k).strip().lower() == name for k in bots):
+            return None
+        from hg_panel.default_avatars import assign_default_avatar
+        return assign_default_avatar(name, DOMAIN)
+    except Exception:
+        return None
