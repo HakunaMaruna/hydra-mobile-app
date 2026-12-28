@@ -325,12 +325,15 @@
         android:visibility="gone"/>
     </LinearLayout>
 
-    <!-- Header scrim: sits under the header pills, fades into the wallpaper. -->
+    <!-- Header scrim: sits under the floating header pills, fades into the
+         wallpaper; height tracks the real header height in ChatKitChatActivity.
+         Not clickable/focusable so it never steals touches from the list. -->
     <View
+        android:id="@+id/chatHeaderScrim"
         android:layout_width="match_parent"
-        android:layout_height="112dp"
+        android:layout_height="140dp"
         android:layout_gravity="top"
-        android:background="@drawable/bg_chat_top_scrim"
+        android:background="@drawable/bg_chat_header_scrim"
         android:clickable="false"
         android:focusable="false"
         android:importantForAccessibility="no"/>

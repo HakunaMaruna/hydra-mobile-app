@@ -651,6 +651,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         // Keep the header below the status bar and the floating composer above the
         // navigation bar / IME, while the message list gets matching bottom padding.
         View chatHeader = findViewById(R.id.chatHeader);
+        applyChatHeaderScrimTheme();
         if (chatHeader != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
                 androidx.core.graphics.Insets safe = insets.getInsets(
@@ -660,13 +661,19 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 // and any system capsule/cutout so they never merge visually.
                 v.setPadding(v.getPaddingStart(), safe.top + dp(14), v.getPaddingEnd(), v.getPaddingBottom());
                 refreshChatListTopPadding();
+                refreshChatHeaderScrim();
                 v.post(this::refreshChatListTopPadding);
+                v.post(this::refreshChatHeaderScrim);
                 return insets;
             });
-            chatHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListTopPadding());
+            chatHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> {
+                refreshChatListTopPadding();
+                refreshChatHeaderScrim();
+            });
             androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
         }
         refreshChatListTopPadding();
+        refreshChatHeaderScrim();
         View composerHost = findViewById(R.id.composerHost);
         if (composerHost != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composerHost, (v, insets) -> {
@@ -2114,6 +2121,40 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         }
 
         private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+        /**
+         * Light theme keeps the light theme-aware scrim so dark status-bar icons
+         * and dark header text stay readable; dark theme uses the stronger dark
+         * contrast scrim. Called after inflation, when the active theme is final.
+         */
+        private void applyChatHeaderScrimTheme() {
+            View scrim = findViewById(R.id.chatHeaderScrim);
+            if (scrim == null) return;
+            boolean dark = com.haligali.messenger.util.ThemePrefs.isDark(this);
+            scrim.setBackgroundResource(dark
+                    ? R.drawable.bg_chat_header_scrim
+                    : R.drawable.bg_chat_top_scrim);
+        }
+
+        /**
+         * Matches the scrim to the measured header height (status bar inset +
+         * header controls) and leaves a short fade below the pills. Only the
+         * overlay height changes; list padding and touch handling are untouched.
+         */
+        private void refreshChatHeaderScrim() {
+            View scrim = findViewById(R.id.chatHeaderScrim);
+            if (scrim == null) return;
+            View header = findViewById(R.id.chatHeader);
+            int headerH = header != null && header.getHeight() > 0
+                    ? header.getHeight()
+                    : getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height);
+            int height = Math.max(headerH + dp(36), dp(120));
+            android.view.ViewGroup.LayoutParams lp = scrim.getLayoutParams();
+            if (lp != null && lp.height != height) {
+                lp.height = height;
+                scrim.setLayoutParams(lp);
+            }
+        }
 
         /**
          * The message list starts at the very top of the screen; its first item is

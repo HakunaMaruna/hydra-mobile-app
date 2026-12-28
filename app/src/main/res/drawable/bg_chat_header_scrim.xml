@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contrast scrim under the floating chat/channel header: dark at the
+     status bar and header pills, fading to transparent over the wallpaper.
+     Angle 270 = top to bottom (angle 90 would put the transparent end on top). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:type="linear"
+        android:angle="270"
+        android:startColor="#FA000000"
+        android:centerColor="#D9000000"
+        android:endColor="#00000000"/>
+</shape>
