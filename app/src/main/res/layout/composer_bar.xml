@@ -34,6 +34,17 @@
             android:orientation="horizontal"/>
     </HorizontalScrollView>
 
+    <!-- BotFather quick commands: one tap fills the composer (no auto-send).
+         Shown only in the BotFather chat (wired in ChatKitChatActivity). -->
+    <HorizontalScrollView android:id="@+id/botCommandBar"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:scrollbars="none"
+        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
+        <LinearLayout android:id="@+id/botCommandList"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal"/>
+    </HorizontalScrollView>
+
     <!-- Bot first start: one-tap /start button with a hint. Shown only in
          bot chats until /start was sent (wired in ChatKitChatActivity). -->
     <LinearLayout android:id="@+id/botStartBar"

@@ -115,6 +115,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private ImageButton sendBtn;
     private View botStartBar;
     private View botFatherAppBar;
+    private View botCommandBar;
+    private android.widget.LinearLayout botCommandList;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
@@ -1041,6 +1043,49 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (appBtn != null) appBtn.setOnClickListener(v ->
                     com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, "botfather_app"));
         }
+        setupBotCommandBar();
+    }
+
+    // ---------------- botfather command menu ----------------
+    private void setupBotCommandBar() {
+        botCommandBar = findViewById(R.id.botCommandBar);
+        botCommandList = findViewById(R.id.botCommandList);
+        if (botCommandBar == null || botCommandList == null) return;
+        String lp = com.haligali.messenger.util.Usernames.localpart(peer);
+        boolean isFather = "botfather_bot".equals(lp) || "botfather".equals(lp);
+        if (!isFather) {
+            botCommandBar.setVisibility(View.GONE);
+            return;
+        }
+        // Root BotFather commands (see server/botfather/botfather.py). Tapping a
+        // chip fills the composer instead of sending blindly, so arguments can
+        // still be typed before dispatch.
+        final String[] commands = {"/newbot", "/mybots", "/publishapp",
+                "/publishwidget", "/menu", "/help"};
+        botCommandList.removeAllViews();
+        int pad = (int) (10 * getResources().getDisplayMetrics().density);
+        for (String cmd : commands) {
+            TextView chip = new TextView(this);
+            chip.setText(cmd);
+            chip.setTextSize(13f);
+            chip.setBackgroundResource(R.drawable.bg_chip);
+            chip.setTextColor(getResources().getColor(R.color.hg_primary_text));
+            chip.setPadding(pad, pad / 2, pad, pad / 2);
+            android.widget.LinearLayout.LayoutParams chipLp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            chipLp.rightMargin = pad / 2;
+            chip.setLayoutParams(chipLp);
+            chip.setOnClickListener(v -> {
+                input.setText(cmd);
+                input.setSelection(cmd.length());
+                input.requestFocus();
+                updateSendIcon();
+            });
+            botCommandList.addView(chip);
+        }
+        botCommandBar.setVisibility(View.VISIBLE);
     }
 
     private void updateBotStartBar(java.util.List<Msg> msgs) {
