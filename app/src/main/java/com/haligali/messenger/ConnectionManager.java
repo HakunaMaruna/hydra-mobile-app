@@ -188,6 +188,7 @@ public final class ConnectionManager {
                 }
                 registerSelfKey();
                 xmpp.syncMam(connection);
+                com.haligali.messenger.util.PinnedSync.syncAllAsync(xmpp.ctx, null);
             } catch (Throwable t) {
                 if (!isAttemptCurrent(attempt)) return;
                 String msg = xmpp.describe(t);
@@ -265,6 +266,7 @@ public final class ConnectionManager {
                 }
                 registerSelfKey();
                 xmpp.syncMam(connection);
+                com.haligali.messenger.util.PinnedSync.syncAllAsync(xmpp.ctx, null);
             } catch (Throwable t) {
                 if (!isAttemptCurrent(attempt)) return;
                 error = xmpp.describe(t);
@@ -420,6 +422,11 @@ public final class ConnectionManager {
                     xmpp.syncBookmarks();
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("BOOKMARK", "sync failed: " + xmpp.describe(t));
+                }
+                try {
+                    com.haligali.messenger.util.PinnedSync.syncAllAsync(xmpp.ctx, null);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("PINS", "sync failed: " + xmpp.describe(t));
                 }
                 try {
                     RoleStore.refreshAsync(xmpp.ctx);

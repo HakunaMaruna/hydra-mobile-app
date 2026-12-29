@@ -163,6 +163,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private final java.util.ArrayList<String> pinnedIds = new java.util.ArrayList<>();
     private String pinnedSignature = null;
     private String pinnedShownId = null;
+    /** Refreshes the strip when pins change locally or arrive from server sync. */
+    private final Runnable pinnedStoreListener = () -> runOnUiThread(() -> {
+        if (!isFinishing() && !isDestroyed()) refreshPinnedBar();
+    });
     private final Runnable recordTick = new Runnable() {
         @Override public void run() {
             if (!recording) return;
@@ -1881,6 +1885,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     return;
                 }
                 com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
+                com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
                 Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
                 refreshPinnedBar();
@@ -4433,6 +4438,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (pinnedIds.isEmpty()) return;
                 String id = pinnedIds.get(pinnedIds.size() - 1);
                 com.haligali.messenger.util.PinnedStore.unpin(this, peer, id);
+                com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
                 refreshPinnedBar();
             });
@@ -4471,11 +4477,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     existing.add(id);
                 }
             }
-            if (existing.size() != stored.size()) {
-                // Only clean once the store is loaded: a valid id whose message is
-                // still absent means the message itself was deleted.
-                com.haligali.messenger.util.PinnedStore.save(this, peer, existing);
-            }
+            // Keep stored IDs even when a message is not in Room yet: on a fresh
+            // device history/MAM may still be loading; the server copy is
+            // authoritative for pins across devices.
             pinnedIds.clear();
             pinnedIds.addAll(existing);
 
@@ -4582,7 +4586,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             view.setText(sb);
         }
 
-        /** Full pinned list (client-side pins until server pins land in V2). */
+        /** Full pinned list for this chat (synced across the account's devices). */
         private void showPinnedList() {
             java.util.List<String> ids = com.haligali.messenger.util.PinnedStore.list(this, peer);
             java.util.ArrayList<Msg> msgs = new java.util.ArrayList<>();
@@ -4630,6 +4634,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 remove.setPadding(dp(10), dp(6), dp(2), dp(6));
                 remove.setOnClickListener(v -> {
                     com.haligali.messenger.util.PinnedStore.unpin(this, peer, m.id);
+                    com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                     Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
                     if (holder[0] != null) holder[0].dismiss();
                     refreshPinnedBar();
@@ -5486,6 +5491,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             xmpp.addListener(this);
             closeStoreObserver();
             storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
+            com.haligali.messenger.util.PinnedStore.addListener(pinnedStoreListener);
             // Stay joined to the MUC room so live messages arrive and outgoing
             // posts can be delivered (sendChannelMessage requires muc.isJoined()).
             if (ChatStore.isChannel(peer)
@@ -5509,6 +5515,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 }, "muc-join-ui").start();
             }
             refresh();
+            // Pull server pins on chat open (also re-applies anything missed
+            // while offline); listener refreshes the strip when state changes.
+            com.haligali.messenger.util.PinnedSync.syncAllAsync(this, null);
             maybeDiscoverComments();
             // Long-press in the fullscreen video viewer returns here with the menu.
             String[] pendingMenu = MessageAdapter.consumePendingMenu();
@@ -5563,6 +5572,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             ChatStore.clearActivePeer(peer);
             xmpp.removeListener(this);
             closeStoreObserver();
+            com.haligali.messenger.util.PinnedStore.removeListener(pinnedStoreListener);
             if (recording) cancelRecording();
         }
 
@@ -6848,6 +6858,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 ChatStore.clearMessages(peer);
                 com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
                 com.haligali.messenger.util.PinnedStore.clear(this, peer);
+                com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 pinnedSignature = null;
                 pendingUnread = 0;
                 refresh();
@@ -6874,6 +6885,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
                 }
                 com.haligali.messenger.util.PinnedStore.clear(this, peer);
+                com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 pinnedSignature = null;
                 pendingUnread = 0;
                 refresh();

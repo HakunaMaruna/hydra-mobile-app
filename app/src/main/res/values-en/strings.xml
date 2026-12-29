@@ -469,7 +469,7 @@
     <string name="msg_pinned">Pinned</string>
     <string name="msg_unpinned">Unpinned</string>
     <string name="pinned_list_title">Pinned messages</string>
-    <string name="pinned_local_note">Pins are stored on this device only</string>
+    <string name="pinned_local_note">Pins are synced across your devices</string>
     <string name="group_address_label">Group address</string>
     <string name="group_description_label">Group description</string>
     <string name="group_autodelete_label">Auto-delete messages</string>

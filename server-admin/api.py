@@ -155,6 +155,7 @@ from hg_panel import submissions  # noqa: F401
 # подпись initData. Модуль целиком, чтобы тесты патчили hg_panel.botfather_api.
 from hg_panel import botfather_api  # noqa: F401
 from hg_panel import bot_moderation  # noqa: F401
+from hg_panel import pins as pins_api  # noqa: F401
 
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
@@ -721,6 +722,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
             return True
+        if path == "/api/me/pins" and method in ("GET", "POST"):
+            return True
         if path == "/api/me/rooms/tags" and method == "POST":
             return True
         if path in ("/api/me/push/unified", "/api/me/push/unified/unregister") and method == "POST":
@@ -1049,6 +1052,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"favorites": bot_favorites(_me)})
+            if path == "/api/me/pins":
+                if not _rate_hit("me_pins_get", self.client_ip(), 180, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                return self.send_json({"pins": pins_api.get_pins(_me)})
             if path == "/api/me/spaces":
                 if not _rate_hit("me_spaces", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -2369,6 +2379,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not _name or not isinstance(_fav, bool):
                     return self.send_json({"error": "bad_request"}, 400)
                 return self.send_json({"ok": True, "favorites": bot_favorite_set(_me, _name, _fav)})
+            if path == "/api/me/pins":
+                if not _rate_hit("me_pins_post", self.client_ip(), 180, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _b = body if isinstance(body, dict) else {}
+                _peer = _b.get("peer")
+                if _b.get("action") is not None:
+                    _ids, _err = pins_api.apply_pin_op(
+                        _me, _peer, _b.get("action"), _b.get("id"))
+                else:
+                    _ids, _err = pins_api.set_pins(_me, _peer, _b.get("ids"))
+                if _err:
+                    return self.send_json({"error": _err}, 400)
+                return self.send_json({"ok": True, "peer": str(_peer or "").strip().lower(), "ids": _ids})
             if path == "/api/me/rooms/tags":
                 if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
