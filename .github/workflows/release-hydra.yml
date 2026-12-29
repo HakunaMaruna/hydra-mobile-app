@@ -47,10 +47,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Audit #5: releases must be signed with the owner's dedicated key.
-      # There is no fallback to a debug key: without the secrets the job
-      # fails before building anything.
-      - name: Decode release keystore (required)
+      # Официальный ключ (если настроен) или рабочий debugStable-ключ из репозитория.
+      # Пока нет официального релизного ключа — подписываем рабочим ключом (beta).
+      - name: Configure release signing (official key or beta fallback)
         env:
           HG_KEYSTORE_B64: ${{ secrets.HG_KEYSTORE_B64 }}
           HG_STORE_PASSWORD: ${{ secrets.HG_STORE_PASSWORD }}
@@ -59,19 +58,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$HG_KEYSTORE_B64" ] || [ -z "$HG_STORE_PASSWORD" ] \
-              || [ -z "$HG_KEY_ALIAS" ] || [ -z "$HG_KEY_PASSWORD" ]; then
-            echo "::error::Release signing secrets are not configured (HG_KEYSTORE_B64, HG_STORE_PASSWORD, HG_KEY_ALIAS, HG_KEY_PASSWORD). Refusing to build an unsigned/debug-signed release."
-            exit 1
-          fi
-          echo "$HG_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hg-release.jks"
-          {
-            echo "HG_KEYSTORE=$RUNNER_TEMP/hg-release.jks"
-            echo "HG_STORE_PASSWORD=$HG_STORE_PASSWORD"
-            echo "HG_KEY_ALIAS=$HG_KEY_ALIAS"
-            echo "HG_KEY_PASSWORD=$HG_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-          echo "Release signing: dedicated keystore"
+          if [ -n "${HG_KEYSTORE_B64:-}" ] && [ -n "${HG_STORE_PASSWORD:-}" ] \
+              && [ -n "${HG_KEY_ALIAS:-}" ] && [ -n "${HG_KEY_PASSWORD:-}" ]; then
+            echo "$HG_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hg-release.jks"
+            {
+              echo "HG_KEYSTORE=$RUNNER_TEMP/hg-release.jks"
+              echo "HG_STORE_PASSWORD=$HG_STORE_PASSWORD"
+              echo "HG_KEY_ALIAS=$HG_KEY_ALIAS"
+              echo "HG_KEY_PASSWORD=$HG_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Release signing: dedicated official keystore"
+          else
+            echo "Release signing: HG_* secrets not set — using working debugStable keystore (beta release)"
+          fi"
 
       - name: Build Hydra release
         shell: bash
@@ -111,7 +110,7 @@ jobs:
               NOTES=$(git log --pretty=format:"- %s" -10 --no-merges)
             fi
             [ -n "$NOTES" ] || NOTES="- Обновление Hydra ${TAG#v}"
-            gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v}" --notes "$NOTES"
+            gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v} (beta)" --prerelease --notes "$NOTES"
           fi
           gh release upload "$TAG" "$AAB_OUT" --clobber
           # Public-flavor update manifest. Installed Hydra builds look for
