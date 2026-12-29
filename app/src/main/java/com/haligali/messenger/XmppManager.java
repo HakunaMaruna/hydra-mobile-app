@@ -1125,7 +1125,7 @@ public class XmppManager {
         boolean addedOptimistic = ChatStore.addMessage(optimistic);
         if (addedOptimistic) emitMessage(optimistic);
         connectionManager.ensureConnectedQuietly();
-        if (conn == null) {
+        if (conn == null || !hasActiveNetwork()) {
             // Keep the bubble queued (clock) instead of deleting it: the text
             // stays visible and resendPendingNow() posts it after reconnect.
             lastSendQueued.set(Boolean.TRUE);
@@ -5479,6 +5479,23 @@ public class XmppManager {
         return true;
     }
 
+    /**
+     * True when the device has an active network. A TCP socket keeps saying
+     * "connected" after Wi-Fi or mobile data is gone, and the write then sits
+     * in the kernel buffer while the bubble shows a tick.
+     */
+    private boolean hasActiveNetwork() {
+        try {
+            if (ctx == null) return true;
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            return cm != null && cm.getActiveNetwork() != null;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP", "network probe failed: " + t);
+            return true;
+        }
+    }
+
     /** Per-send-thread flag: the last send only queued the message (no connection). */
     private final ThreadLocal<Boolean> lastSendQueued = new ThreadLocal<>();
 
@@ -5555,7 +5572,7 @@ public class XmppManager {
                     }
                 }
             }
-            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+            if (c == null || !c.isConnected() || !c.isAuthenticated() || !hasActiveNetwork()) {
                 // Keep the bubble queued instead of deleting it: resendPendingNow()
                 // retries status==0 messages right after the next login, while a
                 // delete lost what the user typed and left a ghost bubble on
