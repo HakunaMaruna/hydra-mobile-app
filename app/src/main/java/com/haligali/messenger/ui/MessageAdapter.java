@@ -473,7 +473,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         pulseId = msg.id;
                         int ap = h.getBindingAdapterPosition();
                         if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-                        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+                        if (msg.outgoing && msg.status < 0 && msg.status != Msg.STATUS_QUEUED) actionListener.onRetry(msg);
                         else actionListener.onMessageAction(msg, v);
                     }
                 });
@@ -1666,7 +1666,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.retryAction != null) {
             boolean decryptFail = !selectionMode && actionListener != null && m.text != null
                     && isDecryptPlaceholderText(m.text) && !m.deletedForAll;
-            boolean sendFail = !selectionMode && actionListener != null && m.outgoing && m.status < 0 && !m.deletedForAll;
+            boolean sendFail = !selectionMode && actionListener != null && m.outgoing
+                && m.status < 0 && m.status != Msg.STATUS_QUEUED && !m.deletedForAll;
             boolean showRetry = decryptFail || sendFail;
             h.retryAction.setVisibility(showRetry ? View.VISIBLE : View.GONE);
             if (decryptFail) {
@@ -1692,7 +1693,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 pulseId = m.id;
                 int ap = h.getBindingAdapterPosition();
                 if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-                if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+                if (m.outgoing && m.status < 0 && m.status != Msg.STATUS_QUEUED) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m, v);
                 return true;
             };
@@ -1739,7 +1740,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 pulseId = m.id;
                 int ap = h.getBindingAdapterPosition();
                 if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-                if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+                if (m.outgoing && m.status < 0 && m.status != Msg.STATUS_QUEUED) actionListener.onRetry(m);
                 else actionListener.onMessageAction(m, h.bubble);
                 return true;
             });
@@ -2074,7 +2075,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         pulseId = msg.id;
         int ap = h.getBindingAdapterPosition();
         if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-        if (msg.outgoing && msg.status < 0) actionListener.onRetry(msg);
+        if (msg.outgoing && msg.status < 0 && msg.status != Msg.STATUS_QUEUED) actionListener.onRetry(msg);
         else actionListener.onMessageAction(msg, anchor);
     }
 
@@ -5727,7 +5728,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             pulseId = m.id;
             int ap = h.getBindingAdapterPosition();
             if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
-            if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+            if (m.outgoing && m.status < 0 && m.status != Msg.STATUS_QUEUED) actionListener.onRetry(m);
             else actionListener.onMessageAction(m, v);
             return true;
         });
@@ -5894,7 +5895,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Checkmarks are a property of outgoing messages only: incoming
         // messages keep status 0 and must never show a "sent" tick.
         if (m.outgoing) {
-            if (m.status >= 2) { // read
+            if (m.status == Msg.STATUS_QUEUED) { // waiting for a connection
+            marks = " \uD83D\uDD53";
+            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
+                    : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
+        } else if (m.status >= 2) { // read
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_read
                     : (m.outgoing ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read));
@@ -5902,7 +5907,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
                     : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
-        } else if (m.status < 0) { // failed
+        } else if (m.status < 0 && m.status != Msg.STATUS_QUEUED) { // failed
             marks = "  !";
             color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_error
                     : (m.outgoing ? R.color.hg_tick_error_on_primary : R.color.hg_danger));

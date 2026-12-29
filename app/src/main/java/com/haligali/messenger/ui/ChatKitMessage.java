@@ -36,6 +36,7 @@ public class ChatKitMessage implements IMessage, MessageContentType.Image {
     @Override public String getText() {
         if (imageUrl != null) return null;
         String base = text == null ? "" : text;
+        if (status == com.haligali.messenger.model.Msg.STATUS_QUEUED) return base + "  \uD83D\uDD53";
         if (status == 0) return base + "  \u2713";
         if (status >= 1) return base + "  \u2713\u2713";
         return base;

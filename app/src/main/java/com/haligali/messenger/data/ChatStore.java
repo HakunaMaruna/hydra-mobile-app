@@ -507,7 +507,8 @@ public final class ChatStore {
         List<Msg> out = new ArrayList<>();
         for (List<Msg> list : threads.values()) {
             for (Msg m : list) {
-                if (m != null && m.outgoing && m.status < 0 && (m.mediaKind == null || m.mediaKind.isEmpty())
+                if (m != null && m.outgoing && m.status < 0 && m.status != Msg.STATUS_QUEUED
+                        && (m.mediaKind == null || m.mediaKind.isEmpty())
                         && m.text != null && !m.text.isEmpty() && !m.text.startsWith("HGMEDIA1:")) {
                     out.add(m);
                 }
@@ -522,11 +523,13 @@ public final class ChatStore {
         long cutoff = System.currentTimeMillis() - 30_000L;
         for (List<Msg> list : threads.values()) {
             for (Msg m : list) {
-                if (m != null && m.outgoing && m.status == 0
+                // Queued messages (never sent) are retried at once; a plain
+                // status 0 may already be on the server, so it waits for the cutoff.
+                if (m != null && m.outgoing && (m.status == 0 || m.status == Msg.STATUS_QUEUED)
                         && (m.mediaKind == null || m.mediaKind.isEmpty())
                         && m.text != null && !m.text.isEmpty()
                         && !m.text.startsWith("HGMEDIA1:")
-                        && m.timestamp < cutoff) {
+                        && (m.status == Msg.STATUS_QUEUED || m.timestamp < cutoff)) {
                     out.add(m);
                 }
             }

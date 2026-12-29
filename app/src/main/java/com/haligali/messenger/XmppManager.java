@@ -5499,7 +5499,9 @@ public class XmppManager {
         String stanzaId = java.util.UUID.randomUUID().toString();
         Msg out = new Msg(peer, true, text, false);
         out.id = stanzaId;
-        out.status = 0;
+        // Starts in the queue: the clock shows until the stanza really leaves
+        // the device, so an offline send never looks like it was sent.
+        out.status = Msg.STATUS_QUEUED;
         out.silent = silent;
         out.expiresAt = messageExpiry(peer, System.currentTimeMillis());
         if (replyToId != null) { out.replyToId = replyToId; out.replyPreview = replyPreview; }
@@ -5565,6 +5567,7 @@ public class XmppManager {
                     }
                     if (omemoSent) {
                         out.encrypted = true;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
                         scheduleAutoDelete(peer, out.id, out.expiresAt);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
                         announceKey(peer);
@@ -5634,6 +5637,7 @@ public class XmppManager {
                     retry.setStanzaId(stanzaId);
                     c.sendStanza(retry);
                 }
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
                 com.haligali.messenger.util.DiagLog.i("SEND", "stanza sent id=" + stanzaId);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));

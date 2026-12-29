@@ -86,6 +86,7 @@ public final class ModalUi {
     @NonNull public static String statusLine(@NonNull Context c, @NonNull Msg msg) {
         String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(msg.timestamp));
         if (msg.outgoing) {
+            if (msg.status == Msg.STATUS_QUEUED) return c.getString(R.string.msg_status_queued);
             if (msg.status >= 2) return c.getString(R.string.msg_status_read_at, time);
             if (msg.status == 1) return c.getString(R.string.msg_status_delivered_at, time);
             return c.getString(R.string.msg_status_sent_at, time);

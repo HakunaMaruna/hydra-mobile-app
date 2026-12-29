@@ -1104,6 +1104,7 @@ cache</string>
     <string name="msg_status_read_at">Read at %1$s</string>
     <string name="msg_status_delivered_at">Delivered at %1$s</string>
     <string name="msg_status_sent_at">Sent at %1$s</string>
+    <string name="msg_status_queued">In queue</string>
     <string name="msg_status_received_at">Received at %1$s</string>
     <string name="you_sender">You</string>
     <string name="msg_reply_photo">Photo</string>

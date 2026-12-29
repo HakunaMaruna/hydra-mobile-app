@@ -9,7 +9,9 @@ public class Msg {
     public boolean encrypted;
     public long timestamp;
     public String imageUri; // local content:// / file:// / cached path
-    public int status; // 0=sent,1=delivered,2=read
+    /** Never left the device (no connection): waiting in the resend queue. */
+    public static final int STATUS_QUEUED = -2;
+    public int status; // -2=queued,0=sent,1=delivered,2=read,-1=failed
 
     // ---- media (photos, voice, video, audio, files) ----
     public String mediaUrl;       // remote URL (server stores ciphertext)
@@ -77,6 +79,11 @@ public class Msg {
         this.text = text;
         this.encrypted = encrypted;
         this.timestamp = System.currentTimeMillis();
+    }
+
+    /** True while the message waits for a connection to send it. */
+    public boolean isQueued() {
+        return outgoing && status == STATUS_QUEUED;
     }
 
     public boolean hasMedia() {
