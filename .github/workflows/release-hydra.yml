@@ -70,7 +70,7 @@ jobs:
             echo "Release signing: dedicated official keystore"
           else
             echo "Release signing: HG_* secrets not set — using working debugStable keystore (beta release)"
-          fi"
+          fi
 
       - name: Build Hydra release
         shell: bash
