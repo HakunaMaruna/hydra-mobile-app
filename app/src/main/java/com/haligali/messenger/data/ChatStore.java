@@ -1672,6 +1672,9 @@ public final class ChatStore {
         notifyChanged();
     }
 
+    /** True once the initial Room read has merged the stored messages into memory. */
+    public static synchronized boolean isLoaded() { return loaded; }
+
     @Nullable public static synchronized Msg getMessage(@NonNull String peer, @Nullable String msgId) {
         List<Msg> list = threads.get(peer);
         if (list == null || msgId == null) return null;
