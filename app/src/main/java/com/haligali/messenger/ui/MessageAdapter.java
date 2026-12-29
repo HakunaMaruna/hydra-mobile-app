@@ -1613,7 +1613,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindAlbum(h, m);
         bindPoll(h, m);
         bindButtons(h, m);
-        boolean mediaKindRow = ("video".equals(kind) || "image".equals(kind)
+        // Reactions overlay the photo only when the photo is the whole message.
+        // A photo with a caption is a normal post: its chips belong under the
+        // text, not on top of the picture.
+        boolean photoOnly = h.body.getVisibility() != View.VISIBLE;
+        boolean mediaKindRow = photoOnly
+                && ("video".equals(kind) || "image".equals(kind)
                 || (m.imageUri != null && m.mediaKind == null))
                 && (m.albumMediaUrls == null || m.albumMediaUrls.isEmpty());
         if (mediaKindRow && h.mediaReactionsRow != null) {
@@ -5811,23 +5816,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                             + " my=" + (m.myReaction == null ? "" : m.myReaction));
         }
         boolean mediaRow = row == h.mediaReactionsRow;
-        if (!mediaRow) {
-            // Restore media overlay corners for recycled holders.
-            try {
-                if (h.videoBadge != null && h.videoBadge.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
-                    android.widget.FrameLayout.LayoutParams blp = (android.widget.FrameLayout.LayoutParams) h.videoBadge.getLayoutParams();
-                    blp.gravity = Gravity.BOTTOM | Gravity.END;
-                    h.videoBadge.setLayoutParams(blp);
-                }
-                View metab = h.itemView.findViewById(R.id.imageMetaBar);
-                if (metab != null && metab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
-                    android.widget.FrameLayout.LayoutParams mlp2 = (android.widget.FrameLayout.LayoutParams) metab.getLayoutParams();
-                    mlp2.gravity = Gravity.BOTTOM | Gravity.END;
-                    metab.setLayoutParams(mlp2);
-                }
-            } catch (Throwable ignored) {}
-        }
         if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
+        // Time plate and duration pill always stay in the bottom-right corner,
+        // also for a recycled holder that once showed chips over the media.
+        try {
+            if (h.videoBadge != null && h.videoBadge.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                android.widget.FrameLayout.LayoutParams blp = (android.widget.FrameLayout.LayoutParams) h.videoBadge.getLayoutParams();
+                blp.gravity = Gravity.BOTTOM | Gravity.END;
+                h.videoBadge.setLayoutParams(blp);
+            }
+            View metab = h.itemView.findViewById(R.id.imageMetaBar);
+            if (metab != null && metab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                android.widget.FrameLayout.LayoutParams mlp2 = (android.widget.FrameLayout.LayoutParams) metab.getLayoutParams();
+                mlp2.gravity = Gravity.BOTTOM | Gravity.END;
+                metab.setLayoutParams(mlp2);
+            }
+            if (mediaRow) {
+                android.view.ViewGroup.LayoutParams rowLp = row.getLayoutParams();
+                if (rowLp instanceof android.widget.FrameLayout.LayoutParams) {
+                    ((android.widget.FrameLayout.LayoutParams) rowLp).gravity = Gravity.BOTTOM | Gravity.START;
+                    row.setLayoutParams(rowLp);
+                }
+            }
+        } catch (Throwable ignored) {}
         row.setVisibility(View.VISIBLE);
         try {
             android.view.ViewGroup.LayoutParams rlp = row.getLayoutParams();
@@ -5838,23 +5849,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 row.setLayoutParams(rlp);
             }
         } catch (Throwable ignored) {}
-        if (mediaRow) {
-            // Duration pill and photo time share the bottom-right corner;
-            // move them bottom-left while reaction chips overlay the media.
-            try {
-                if (h.videoBadge != null && h.videoBadge.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
-                    android.widget.FrameLayout.LayoutParams blp = (android.widget.FrameLayout.LayoutParams) h.videoBadge.getLayoutParams();
-                    blp.gravity = Gravity.BOTTOM | Gravity.START;
-                    h.videoBadge.setLayoutParams(blp);
-                }
-                View metab = h.itemView.findViewById(R.id.imageMetaBar);
-                if (metab != null && metab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
-                    android.widget.FrameLayout.LayoutParams mlp2 = (android.widget.FrameLayout.LayoutParams) metab.getLayoutParams();
-                    mlp2.gravity = Gravity.BOTTOM | Gravity.START;
-                    metab.setLayoutParams(mlp2);
-                }
-            } catch (Throwable ignored) {}
-        }
         Context ctx = h.itemView.getContext();
         String mine = m.myReaction == null ? "" : m.myReaction;
         for (java.util.Map.Entry<String, Integer> e : counts.entrySet()) {
