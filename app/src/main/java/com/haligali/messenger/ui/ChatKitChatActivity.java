@@ -163,6 +163,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private final java.util.ArrayList<String> pinnedIds = new java.util.ArrayList<>();
     private String pinnedSignature = null;
     private String pinnedShownId = null;
+    /**
+     * Индекс текущего отображаемого закрепа (0 = самый новый).
+     * Изменяется свайпом по панели и сбрасывается при смене чата/списка закрепов.
+     */
+    private int pinnedCurrentIndex = 0;
+    /** Swipe-хелпер для навигации по закрепам (горизонтальный свайп). */
+    private PinnedBarSwipeHelper pinnedSwipeHelper = null;
     /** Refreshes the strip when pins change locally or arrive from server sync. */
     private final Runnable pinnedStoreListener = () -> runOnUiThread(() -> {
         if (!isFinishing() && !isDestroyed()) refreshPinnedBar();
@@ -4427,22 +4434,131 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             View listBtn = findViewById(R.id.pinnedListBtn);
             if (listBtn != null) listBtn.setOnClickListener(v -> {
                 if (pinnedIds.size() > 1) showPinnedList();
-                else if (!pinnedIds.isEmpty()) jumpToMessage(pinnedIds.get(pinnedIds.size() - 1));
+                else if (!pinnedIds.isEmpty()) jumpToCurrentPinned();
             });
             View textArea = findViewById(R.id.pinnedTextArea);
-            if (textArea != null) textArea.setOnClickListener(v -> {
-                if (!pinnedIds.isEmpty()) jumpToMessage(pinnedIds.get(pinnedIds.size() - 1));
-            });
+            // Свайп-хелпер: горизонтальный свайп переключает закрепы, тап — переход к сообщению
+            if (textArea != null) {
+                pinnedSwipeHelper = new PinnedBarSwipeHelper(
+                    this,
+                    textArea,
+                    this::swipePinnedLeft,   // свайп влево = к более старому
+                    this::swipePinnedRight,  // свайп вправо = к более новому
+                    this::jumpToCurrentPinned // тап = переход к текущему закрепу
+                );
+                pinnedSwipeHelper.attach();
+            }
             View close = findViewById(R.id.pinnedClose);
             if (close != null) close.setOnClickListener(v -> {
+                // Открепляем текущий отображаемый закреп (по индексу)
                 if (pinnedIds.isEmpty()) return;
-                String id = pinnedIds.get(pinnedIds.size() - 1);
+                int idx = Math.max(0, Math.min(pinnedCurrentIndex, pinnedIds.size() - 1));
+                String id = pinnedIds.get(pinnedIds.size() - 1 - idx);
                 com.haligali.messenger.util.PinnedStore.unpin(this, peer, id);
                 com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
+                // Сбрасываем индекс к началу
+                pinnedCurrentIndex = 0;
+                if (pinnedSwipeHelper != null) pinnedSwipeHelper.resetAnimation();
                 refreshPinnedBar();
             });
             refreshPinnedBar();
+        }
+
+        /**
+         * Переход к текущему отображаемому закреплённому сообщению (по индексу).
+         * Скроллит список и подсвечивает сообщение.
+         */
+        private void jumpToCurrentPinned() {
+            if (pinnedIds.isEmpty()) return;
+            int idx = Math.max(0, Math.min(pinnedCurrentIndex, pinnedIds.size() - 1));
+            // pinnedIds: [0] = oldest, [size-1] = newest; pinnedCurrentIndex 0 = newest
+            String id = pinnedIds.get(pinnedIds.size() - 1 - idx);
+            jumpToMessage(id);
+        }
+
+        /**
+         * Свайп влево: переходим к более старому закрепу (index + 1).
+         */
+        private void swipePinnedLeft() {
+            if (pinnedIds.size() <= 1) return;
+            pinnedCurrentIndex = Math.min(pinnedCurrentIndex + 1, pinnedIds.size() - 1);
+            updatePinnedDisplay();
+        }
+
+        /**
+         * Свайп вправо: переходим к более новому закрепу (index - 1).
+         */
+        private void swipePinnedRight() {
+            if (pinnedIds.size() <= 1) return;
+            pinnedCurrentIndex = Math.max(pinnedCurrentIndex - 1, 0);
+            updatePinnedDisplay();
+        }
+
+        /**
+         * Обновляет содержимое панели закрепа без полного refresh.
+         * Вызывается после свайпа для быстрого переключения.
+         */
+        private void updatePinnedDisplay() {
+            TextView preview = findViewById(R.id.pinnedPreview);
+            TextView counter = findViewById(R.id.pinnedCounter);
+            if (preview == null || pinnedIds.isEmpty()) return;
+            int idx = Math.max(0, Math.min(pinnedCurrentIndex, pinnedIds.size() - 1));
+            // pinnedIds: [0] = oldest, [size-1] = newest
+            String shownId = pinnedIds.get(pinnedIds.size() - 1 - idx);
+            Msg pinned = ChatStore.getMessage(peer, shownId);
+            String author = pinnedAuthor(pinned);
+            String previewText = pinned == null ? "" : msgPreview(pinned);
+            setPinnedPreview(preview, author, previewText);
+            pinnedShownId = shownId;
+            // Обновляем счётчик: (currentIndex+1) / total
+            if (counter != null && pinnedIds.size() > 1) {
+                counter.setText((idx + 1) + "/" + pinnedIds.size());
+                counter.setVisibility(View.VISIBLE);
+            }
+            // Обновляем точки пейджера
+            updatePagerDots(idx, pinnedIds.size());
+        }
+
+        /**
+         * Обновляет индикатор точек (pager dots) для нескольких закрепов.
+         * При 1 закрепе скрывает, при 2-5 показывает точки, при >5 — 5 точек с многоточием.
+         */
+        private void updatePagerDots(int currentIndex, int total) {
+            android.widget.LinearLayout dotsContainer = findViewById(R.id.pinnedPagerDots);
+            if (dotsContainer == null) return;
+            if (total <= 1) {
+                dotsContainer.setVisibility(View.GONE);
+                return;
+            }
+            dotsContainer.setVisibility(View.VISIBLE);
+            int dotCount = Math.min(total, 5);
+            // Перестраиваем точки, если их количество изменилось
+            if (dotsContainer.getChildCount() != dotCount) {
+                dotsContainer.removeAllViews();
+                int dotSize = dp(6);
+                int dotMargin = dp(3);
+                for (int i = 0; i < dotCount; i++) {
+                    View dot = new View(this);
+                    android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(dotSize, dotSize);
+                    lp.setMargins(dotMargin, 0, dotMargin, 0);
+                    dot.setLayoutParams(lp);
+                    dot.setBackgroundResource(R.drawable.bg_pager_dot);
+                    dotsContainer.addView(dot);
+                }
+            }
+            // Выделяем активную точку
+            int activeIdx = currentIndex;
+            if (total > 5) activeIdx = Math.min(currentIndex, 4);
+            for (int i = 0; i < dotsContainer.getChildCount(); i++) {
+                View dot = dotsContainer.getChildAt(i);
+                boolean active = (i == activeIdx);
+                dot.setAlpha(active ? 1f : 0.35f);
+                // Плавная анимация масштаба для активной точки
+                dot.animate().cancel();
+                dot.animate().scaleX(active ? 1.2f : 1f).scaleY(active ? 1.2f : 1f)
+                        .setDuration(120).start();
+            }
         }
 
         private void refreshPinnedBar() {
@@ -4460,6 +4576,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 pinnedIds.clear();
                 pinnedSignature = null;
                 pinnedShownId = null;
+                pinnedCurrentIndex = 0;
                 if (bar.getVisibility() != View.GONE) {
                     bar.animate().cancel();
                     bar.setVisibility(View.GONE);
@@ -4477,6 +4594,22 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     existing.add(id);
                 }
             }
+
+            // Если список закрепов изменился, сбросить индекс к началу (самый новый)
+            boolean listChanged = existing.size() != pinnedIds.size();
+            if (!listChanged) {
+                for (int i = 0; i < existing.size(); i++) {
+                    if (!existing.get(i).equals(pinnedIds.get(i))) {
+                        listChanged = true;
+                        break;
+                    }
+                }
+            }
+            if (listChanged) {
+                pinnedCurrentIndex = 0;
+                if (pinnedSwipeHelper != null) pinnedSwipeHelper.resetAnimation();
+            }
+
             // Keep stored IDs even when a message is not in Room yet: on a fresh
             // device history/MAM may still be loading; the server copy is
             // authoritative for pins across devices.
@@ -4484,11 +4617,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             pinnedIds.addAll(existing);
 
             boolean shown = !existing.isEmpty();
-            String shownId = shown ? existing.get(existing.size() - 1) : null;
+            // Показываем закреп по индексу: 0 = newest (last in list), N-1 = oldest (first in list)
+            int idx = Math.max(0, Math.min(pinnedCurrentIndex, existing.size() - 1));
+            String shownId = shown ? existing.get(existing.size() - 1 - idx) : null;
             Msg pinned = shownId == null ? null : ChatStore.getMessage(peer, shownId);
             String author = shown ? pinnedAuthor(pinned) : null;
             String previewText = pinned == null ? "" : msgPreview(pinned);
-            String sig = shownId + "|" + existing.size() + "|"
+            String sig = shownId + "|" + existing.size() + "|" + idx + "|"
                     + (pinned == null ? 0 : pinned.timestamp) + "|"
                     + previewText + "|" + (author == null ? "" : author);
             boolean visible = bar.getVisibility() == View.VISIBLE;
@@ -4498,6 +4633,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             pinnedShownId = shownId;
 
             if (!shown) {
+                pinnedCurrentIndex = 0;
                 bar.animate().cancel();
                 bar.setVisibility(View.GONE);
                 bar.setAlpha(1f);
@@ -4508,8 +4644,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
             if (counter != null) {
                 if (existing.size() > 1) {
-                    // The strip shows the newest pin; the list below is ordered the same way.
-                    counter.setText("1/" + existing.size());
+                    // Показываем (currentIndex+1) / total, например "2/5"
+                    counter.setText((idx + 1) + "/" + existing.size());
                     counter.setVisibility(View.VISIBLE);
                 } else {
                     counter.setVisibility(View.GONE);
@@ -4544,6 +4680,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             .start();
                 }
             }
+            // Обновляем точки пейджера
+            updatePagerDots(idx, existing.size());
         }
 
         /** Author line for groups/channels; direct chats show only the preview. */
@@ -6901,6 +7039,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 com.haligali.messenger.util.PinnedStore.clear(this, peer);
                 com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 pinnedSignature = null;
+                pinnedCurrentIndex = 0;
                 pendingUnread = 0;
                 refresh();
             });
@@ -6928,6 +7067,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 com.haligali.messenger.util.PinnedStore.clear(this, peer);
                 com.haligali.messenger.util.PinnedSync.pushPeerAsync(this, peer);
                 pinnedSignature = null;
+                pinnedCurrentIndex = 0;
                 pendingUnread = 0;
                 refresh();
             });
