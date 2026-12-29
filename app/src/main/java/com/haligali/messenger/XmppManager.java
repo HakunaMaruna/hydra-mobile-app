@@ -1111,7 +1111,9 @@ public class XmppManager {
                 new com.haligali.messenger.model.Msg(roomJid, true, text, false);
         optimistic.id = stanzaId;
         optimistic.timestamp = System.currentTimeMillis();
-        optimistic.status = 0;
+        // Same queued clock as a direct chat: the post must not look sent
+        // while there is no connection.
+        optimistic.status = com.haligali.messenger.model.Msg.STATUS_QUEUED;
         optimistic.silent = silent;
         if (replyToId != null && !replyToId.isEmpty()) {
             optimistic.replyToId = replyToId;
@@ -1124,7 +1126,11 @@ public class XmppManager {
         if (addedOptimistic) emitMessage(optimistic);
         connectionManager.ensureConnectedQuietly();
         if (conn == null) {
-            ChatStore.deleteMessageLocal(roomJid, stanzaId);
+            // Keep the bubble queued (clock) instead of deleting it: the text
+            // stays visible and resendPendingNow() posts it after reconnect.
+            lastSendQueued.set(Boolean.TRUE);
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "no connection, room post queued id=" + stanzaId + " room=" + roomJid);
             if (errorOut != null && errorOut.length > 0) errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_no_connection);
             return false;
         }
@@ -1175,9 +1181,9 @@ public class XmppManager {
                     if ((omemoOk || !groupRoom) && com.haligali.messenger.util.OmemoSupport.get()
                             .sendOmemoToMuc(conn, muc, text, stanzaId, expiresAt)) {
                         optimistic.encrypted = true;
-                        optimistic.status = 1;
+                        optimistic.status = 0;
                         optimistic.expiresAt = expiresAt;
-                        ChatStore.updateMessageStatus(roomJid, stanzaId, 1);
+                        ChatStore.updateMessageStatus(roomJid, stanzaId, 0);
                         scheduleAutoDelete(roomJid, stanzaId, expiresAt);
                         return true;
                     }
@@ -1221,9 +1227,11 @@ public class XmppManager {
             addCommentsBlock(mb, roomJid);
             addReplyBlock(mb, replyToId, roomJid, replyPreview);
             muc.sendMessage(mb);
-            optimistic.status = 1;
+            // Sent, not delivered: inside a room a green double tick means
+            // another member read the post (see the displayed marker below).
+            optimistic.status = 0;
             optimistic.expiresAt = expiresAt;
-            ChatStore.updateMessageStatus(roomJid, stanzaId, 1);
+            ChatStore.updateMessageStatus(roomJid, stanzaId, 0);
             scheduleAutoDelete(roomJid, stanzaId, expiresAt);
             return true;
         } catch (Throwable t) {
@@ -6593,6 +6601,16 @@ public class XmppManager {
                 // copy that had actually reached the peer before was duplicated.
                 sendExistingTextMessage(m);
             }
+            int rn = 0;
+            for (com.haligali.messenger.model.Msg m : com.haligali.messenger.data.ChatStore.pendingOutgoingRoomTextMessages()) {
+                if (rn++ > 10) break;
+                if (m == null || m.peer == null || m.id == null) continue;
+                if (m.timestamp < System.currentTimeMillis() - 30L*60*1000) {
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(m.peer, m.id, -1);
+                    continue;
+                }
+                resendRoomMessage(m);
+            }
             int mn = 0;
             for (com.haligali.messenger.model.Msg m : pendingMedia) {
                 if (mn++ > 10) break;
@@ -6612,15 +6630,84 @@ public class XmppManager {
         }, "resend-failed").start();
     }
 
+    /**
+     * Re-post a stored queued room message with its original stanza id, so a
+     * post made without a connection keeps one bubble and one server copy.
+     */
+    private boolean resendRoomMessage(@NonNull com.haligali.messenger.model.Msg m) {
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) return false;
+            if (m.peer == null || m.text == null) return false;
+            String roomJid = m.peer;
+            String stanzaId = m.id;
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            if (!muc.isJoined()) return false;
+            boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, roomJid);
+            if (encrypted) {
+                if (!com.haligali.messenger.util.OmemoSupport.get()
+                        .sendOmemoToMuc(c, muc, m.text, stanzaId, m.expiresAt)) return false;
+            } else {
+                org.jivesoftware.smack.packet.MessageBuilder mb =
+                        org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
+                                .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+                mb.setBody(m.text);
+                addCommentsBlock(mb, roomJid);
+                addReplyBlock(mb, m.replyToId, roomJid, m.replyPreview);
+                if (m.expiresAt > 0L) {
+                    try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                            "expire", EXPIRE_NS).addAttribute("at", String.valueOf(m.expiresAt)).build()); }
+                    catch (Throwable ignored) {}
+                }
+                if (m.silent) {
+                    try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(
+                            "silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
+                }
+                muc.sendMessage(mb);
+            }
+            ChatStore.updateMessageStatus(roomJid, stanzaId, 0);
+            com.haligali.messenger.util.DiagLog.i("MUC", "resent queued room post id=" + stanzaId);
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "room resend failed id=" + m.id + ": " + t);
+            return false;
+        }
+    }
+
     /** Send XEP-0333 chat marker: displayed. */
     public void sendDisplayed(@NonNull String toBareJid, @Nullable String stanzaId) {
         if (stanzaId == null || stanzaId.isEmpty()) return;
         // Read-receipt privacy (device-local): suppress the marker entirely.
         if (ctx != null && !com.haligali.messenger.util.PrivacyPrefs.isReadReceiptsOn(ctx)) return;
-        // A room is not a peer: a private (type=chat) stanza to the room address is
-        // rejected by the server with `not-acceptable`, and groups/channels do not
-        // show per-member checkmarks anyway (bridged rooms use sendBridgeReadReceipt).
-        if (isConferenceJid(bare(toBareJid))) return;
+        // A room is not a peer: a private (type=chat) stanza to the room address
+        // is rejected with `not-acceptable`. Broadcast the marker inside the
+        // room instead, so the author of the post gets green read ticks.
+        // Bridged rooms have their own receipt path (sendBridgeReadReceipt).
+        String roomTarget = bare(toBareJid);
+        if (isConferenceJid(roomTarget)) {
+            if (ctx != null && ChatStore.isBridgePeer(roomTarget)) return;
+            try {
+                org.jivesoftware.smackx.muc.MultiUserChat room = mucFor(roomTarget);
+                if (room == null || !room.isJoined()) return;
+                org.jivesoftware.smack.packet.MessageBuilder marker =
+                        org.jivesoftware.smack.packet.StanzaBuilder
+                                .buildMessage(java.util.UUID.randomUUID().toString())
+                                .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+                marker.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement
+                        .builder("displayed", "urn:xmpp:chat-markers:0")
+                        .addAttribute("id", stanzaId)
+                        .build());
+                room.sendMessage(marker);
+                com.haligali.messenger.util.DiagLog.i("SEND",
+                        "displayed marker to room=" + roomTarget + " id=" + stanzaId);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("SEND",
+                        "room displayed marker failed to=" + roomTarget + ": " + t);
+            }
+            return;
+        }
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         try {

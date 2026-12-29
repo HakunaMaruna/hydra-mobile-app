@@ -5409,6 +5409,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (last != null) {
                         if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
                             xmpp.sendBridgeReadReceipt(peer, last);
+                        } else if (xmpp.isConferenceJid(peer)) {
+                            // Group/channel: mark every post read in this room so
+                            // the authors see green ticks, not just the last one.
+                            java.util.List<Msg> all = com.haligali.messenger.data.ChatStore.messagesFor(peer);
+                            int marked = 0;
+                            for (int i = all.size() - 1; i >= 0 && marked < 20; i--) {
+                                Msg mm = all.get(i);
+                                if (mm == null || mm.outgoing || mm.id == null || mm.id.isEmpty()) continue;
+                                xmpp.sendDisplayed(peer, mm.id);
+                                marked++;
+                            }
                         } else {
                             xmpp.sendDisplayed(peer, last);
                         }

@@ -151,6 +151,9 @@ public final class MessageProcessor {
         boolean outgoing = fromBare.equalsIgnoreCase(self);
         String peer = xmpp.normalizeJid(outgoing ? toBare : fromBare);
         boolean conference = xmpp.isConferenceJid(peer);
+        // Read markers broadcast in a room have no body. Never let one turn
+        // into an empty chat post or an unread counter bump.
+        if (conference && (body == null || body.isEmpty())) return;
         String mucNick = null;
         if (conference && from != null) {
             try {

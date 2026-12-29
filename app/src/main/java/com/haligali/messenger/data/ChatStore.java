@@ -537,6 +537,24 @@ public final class ChatStore {
         return out;
     }
 
+    /** Queued (never sent) text messages for groups and channels. */
+    @NonNull public static synchronized List<Msg> pendingOutgoingRoomTextMessages() {
+        init(appCtx);
+        List<Msg> out = new ArrayList<>();
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (m == null || !m.outgoing || m.status != Msg.STATUS_QUEUED) continue;
+                if (m.peer == null || m.text == null || m.text.isEmpty()) continue;
+                if (m.text.startsWith("HGMEDIA1:")) continue;
+                if (m.mediaKind != null && !m.mediaKind.isEmpty()) continue;
+                if (isChannel(m.peer) || typeOf(m.peer) == com.haligali.messenger.model.ChatType.GROUP) {
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
+
     @NonNull public static synchronized List<Msg> pendingOutgoingMediaMessages() {
         init(appCtx);
         List<Msg> out = new ArrayList<>();
