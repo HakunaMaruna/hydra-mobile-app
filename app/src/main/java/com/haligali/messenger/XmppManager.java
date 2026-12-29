@@ -7112,7 +7112,7 @@ public class XmppManager {
         com.haligali.messenger.util.ClearedStore.markClearedAt(ctx, p, clearTimestamp);
         ChatStore.clearMessages(p);
         try { com.haligali.messenger.util.PinnedStore.clear(ctx, p); } catch (Throwable ignored) {}
-        try { com.haligali.messenger.util.PinnedSync.pushPeerAsync(ctx, p); } catch (Throwable ignored) {}
+        try { com.haligali.messenger.util.PinnedSync.pushPeerAsync(ctx, p); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("PINS", "push schedule failed: " + t); }
         com.haligali.messenger.util.DiagLog.i("CLEAR", "chat cleared peer=" + p + " at=" + clearTimestamp);
         return true;
     }

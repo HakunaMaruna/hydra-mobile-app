@@ -55,7 +55,7 @@ public final class PinnedStore {
 
     private static void notifyListeners() {
         for (Runnable r : LISTENERS) {
-            try { r.run(); } catch (Throwable ignored) {}
+            try { r.run(); } catch (Throwable t) { DiagLog.w("PINS", "listener failed: " + t); }
         }
     }
 
@@ -67,7 +67,7 @@ public final class PinnedStore {
                 String id = a.optString(i, null);
                 if (id != null && !id.isEmpty() && !out.contains(id)) out.add(id);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) { DiagLog.w("PINS", "bad local pins json: " + t); }
         return out;
     }
 

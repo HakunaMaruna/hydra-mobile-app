@@ -60,7 +60,7 @@ public final class PinnedSync {
                     PinnedStore.clearDirtyIfVersion(app, p, ver);
                 }
             } catch (Throwable t) {
-                try { DiagLog.w("PINS", "push failed peer=" + p + ": " + t); } catch (Throwable ignored) {}
+                DiagLog.w("PINS", "push failed peer=" + p + ": " + t);
             }
         });
     }
@@ -80,7 +80,7 @@ public final class PinnedSync {
             try {
                 syncAllBlocking(app);
             } catch (Throwable t) {
-                try { DiagLog.w("PINS", "sync failed: " + t); } catch (Throwable ignored) {}
+                DiagLog.w("PINS", "sync failed: " + t);
             } finally {
                 SYNCING.set(false);
                 if (onDone != null) new Handler(Looper.getMainLooper()).post(onDone);
@@ -130,7 +130,9 @@ public final class PinnedSync {
             if (user != null && !user.isEmpty() && pw != null && !pw.isEmpty()) {
                 return new String[]{user, pw};
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Not signed in yet (or account storage unavailable): skip silently.
+        }
         return null;
     }
 
@@ -187,7 +189,7 @@ public final class PinnedSync {
             }
             return out;
         } catch (Throwable t) {
-            try { DiagLog.w("PINS", "get failed: " + t); } catch (Throwable ignored) {}
+            DiagLog.w("PINS", "get failed: " + t);
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -215,7 +217,7 @@ public final class PinnedSync {
             }
             return true;
         } catch (Throwable t) {
-            try { DiagLog.w("PINS", "post failed: " + t); } catch (Throwable ignored) {}
+            DiagLog.w("PINS", "post failed: " + t);
             return false;
         } finally {
             if (conn != null) conn.disconnect();
