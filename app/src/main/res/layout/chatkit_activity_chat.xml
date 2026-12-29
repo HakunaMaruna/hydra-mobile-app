@@ -303,7 +303,8 @@
         android:importantForAccessibility="no"/>
 
     <!-- Telegram-style pinned strip: sits right under the floating header and
-         above the message list. Positioned dynamically in refreshChatListTopPadding. -->
+         above the message list. Positioned dynamically in refreshChatListTopPadding.
+         Увеличена minHeight до 56dp для комфортного чтения 2-строчного превью. -->
     <LinearLayout
         android:id="@+id/pinnedBar"
         android:layout_width="match_parent"
@@ -315,12 +316,12 @@
         android:background="@drawable/bg_pinned_bar"
         android:elevation="10dp"
         android:gravity="center_vertical"
-        android:minHeight="48dp"
+        android:minHeight="56dp"
         android:orientation="horizontal"
         android:paddingStart="6dp"
         android:paddingEnd="4dp"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:visibility="gone">
 
         <ImageButton
@@ -378,6 +379,7 @@
                     android:visibility="gone"/>
             </LinearLayout>
 
+            <!-- Увеличено до 2 строк для более комфортного чтения длинных сообщений -->
             <TextView
                 android:id="@+id/pinnedPreview"
                 android:layout_width="match_parent"
@@ -385,10 +387,20 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
-                android:maxLines="1"
-                android:singleLine="true"
+                android:maxLines="2"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"/>
+
+            <!-- Ненавязчивый индикатор точек (pager dots) для нескольких закрепов.
+                 Показывается только при 2+ закрепах, исчезает при 1. -->
+            <LinearLayout
+                android:id="@+id/pinnedPagerDots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:visibility="gone"/>
         </LinearLayout>
 
         <ImageButton
