@@ -1382,7 +1382,8 @@ public class BotsActivity extends BaseActivity {
                 metricInstalls.setVisibility(View.VISIBLE);
             }
             if (metricComments != null) {
-                metricComments.setText(getString(R.string.bots_stats_comments, b.commentsCount));
+                metricComments.setText(getResources().getQuantityString(
+                        R.plurals.bots_stats_comments, b.commentsCount, b.commentsCount));
                 metricComments.setVisibility(View.VISIBLE);
             }
         }

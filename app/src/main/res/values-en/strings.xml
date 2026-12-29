@@ -796,7 +796,10 @@ cache</string>
     <string name="bots_not_found">Nothing found</string>
     <string name="bots_load_failed">Could not load the catalog. System bots are shown.</string>
     <string name="bots_stats_installs">%1$d installs</string>
-    <string name="bots_stats_comments">%1$d reviews</string>
+    <plurals name="bots_stats_comments">
+        <item quantity="one">%1$d review</item>
+        <item quantity="other">%1$d reviews</item>
+    </plurals>
     <string name="bots_rating">★ %1$s</string>
     <string name="bots_rating_none">★ —</string>
     <string name="tag_miniapp">App</string>

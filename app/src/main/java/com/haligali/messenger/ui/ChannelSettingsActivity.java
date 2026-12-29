@@ -1626,7 +1626,8 @@ public class ChannelSettingsActivity extends BaseActivity {
         if (item.installsCount > 0) {
             parts.add(getString(R.string.catalog_installs_short, item.installsCount));
         }
-        parts.add(getString(R.string.bots_stats_comments, item.commentsCount));
+        parts.add(getResources().getQuantityString(
+                R.plurals.bots_stats_comments, item.commentsCount, item.commentsCount));
         return TextUtils.join(" · ", parts);
     }
 
