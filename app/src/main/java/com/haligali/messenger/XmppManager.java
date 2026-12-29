@@ -6659,11 +6659,16 @@ public class XmppManager {
                 if (m.expiresAt > 0L) {
                     try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
                             "expire", EXPIRE_NS).addAttribute("at", String.valueOf(m.expiresAt)).build()); }
-                    catch (Throwable ignored) {}
+                    catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "resent post expiry not attached: " + t);
+                    }
                 }
                 if (m.silent) {
                     try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(
-                            "silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
+                            "silent", "urn:haligali:channel:0")); }
+                    catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "resent post silent flag not attached: " + t);
+                    }
                 }
                 muc.sendMessage(mb);
             }
