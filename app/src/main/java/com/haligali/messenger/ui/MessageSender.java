@@ -86,11 +86,15 @@ public class MessageSender {
 
         new Thread(() -> {
             boolean ok = xmpp.sendMessage(peer, finalHtml, reply[0], reply[1], silentPost);
+            // A message that stays in the resend queue is not a failed send:
+            // the bubble shows the clock and the text must not come back into
+            // the input, or the user types it twice.
+            boolean queued = !ok && xmpp.wasLastSendQueued();
             try { xmpp.sendChatState(peer, "active"); } catch (Throwable t) { DiagLog.w("SEND", "chatState after send: " + t); }
             if (ok) com.haligali.messenger.util.Metrics.messageSent();
             ui.post(() -> {
-                cb.onSent(ok);
-                if (!ok) cb.onError(null); // reason shown by XmppManager.onError()
+                cb.onSent(ok || queued);
+                if (!ok && !queued) cb.onError(null); // reason shown by XmppManager.onError()
             });
         }, "send-text").start();
         return reply;

@@ -5471,8 +5471,17 @@ public class XmppManager {
         return true;
     }
 
+    /** Per-send-thread flag: the last send only queued the message (no connection). */
+    private final ThreadLocal<Boolean> lastSendQueued = new ThreadLocal<>();
+
+    /** True when the send on this thread kept the message in the resend queue. */
+    public boolean wasLastSendQueued() {
+        return Boolean.TRUE.equals(lastSendQueued.get());
+    }
+
     public boolean sendMessage(@NonNull String toBareJid, @NonNull String text, @Nullable String replyToId, @NonNull String replyPreview, boolean silent) {
         ChatStore.init(ctx);
+        lastSendQueued.remove();
         // "Saved messages" is a local-only thread: favorites.<local>@domain is
         // not a real account, so a stanza sent there is dropped by the server
         // while the text leaves the device in plaintext. Store it locally and
@@ -5545,7 +5554,10 @@ public class XmppManager {
                 // screen until the next refresh.
                 com.haligali.messenger.util.DiagLog.w("SEND",
                         "not connected, queued for resend id=" + stanzaId);
-                emitError("not connected");
+                lastSendQueued.set(Boolean.TRUE);
+                // No error toast: the bubble clock already says the message
+                // waits for the network, and a raw "not connected" toast
+                // looked like the message was lost.
                 return false;
             }
             // The lock in the chat header controls this flag: when it is off the
