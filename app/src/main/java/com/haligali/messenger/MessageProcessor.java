@@ -1008,6 +1008,10 @@ public final class MessageProcessor {
                 boolean room = xmpp.isConferenceJid(peer);
                 if ((markable || room) && active && markerId != null && !markerId.isEmpty()) {
                     xmpp.sendDisplayed(peer, markerId);
+                } else if (room) {
+                    com.haligali.messenger.util.DiagLog.i("READ",
+                            "room marker skipped peer=" + peer + " markable=" + markable
+                                    + " active=" + active + " id=" + markerId);
                 }
             } catch (Throwable ignored) {}
         }

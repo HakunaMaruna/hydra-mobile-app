@@ -4718,28 +4718,39 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             final android.content.Context app = getApplicationContext();
             new Thread(() -> {
                 java.util.Set<String> audience = new java.util.HashSet<>();
-                int serverCount = -1;
+                int count = 0;
                 try {
                     XmppManager xm = XmppManager.get(app);
-                    // The server count includes people who joined without an
-                    // affiliation; the member/admins lists can show only one.
-                    serverCount = xm.publicRoomSubscriberCount(p);
-                    addLowercase(audience, "members", () -> xm.channelMembers(p));
-                    addLowercase(audience, "admins", () -> xm.channelAdmins(p));
-                    addLowercase(audience, "owners", () -> xm.channelOwners(p));
-                    if (audience.isEmpty()) {
-                        addLowercase(audience, "occupants", () -> xm.roomOccupantBareJids(p));
+                    // One lookup right after opening a busy room often times out on
+                    // the member list and returns only the owner, which showed
+                    // "1 member" for a group of three. Retry once before showing
+                    // such a low count.
+                    for (int attempt = 0; attempt < 2; attempt++) {
+                        if (attempt > 0) {
+                            try { Thread.sleep(4000L); }
+                            catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                            audience.clear();
+                        }
+                        int serverCount = xm.publicRoomSubscriberCount(p);
+                        addLowercase(audience, "members", () -> xm.channelMembers(p));
+                        addLowercase(audience, "admins", () -> xm.channelAdmins(p));
+                        addLowercase(audience, "owners", () -> xm.channelOwners(p));
+                        if (audience.isEmpty()) {
+                            addLowercase(audience, "occupants", () -> xm.roomOccupantBareJids(p));
+                        }
+                        count = serverCount >= 0 ? serverCount : audience.size();
+                        if (count > 1) break;
                     }
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("CHAT",
                             "room audience unavailable room=" + p + ": " + t);
                 }
-                final int count = serverCount >= 0 ? serverCount : audience.size();
+                final int result = count;
                 ui.post(() -> {
                     roomAudienceFetching = false;
                     if (p.equals(peer)) {
                         roomAudiencePeer = p;
-                        roomAudienceCount = count;
+                        roomAudienceCount = result;
                         bindHeaderStatus();
                     }
                 });
