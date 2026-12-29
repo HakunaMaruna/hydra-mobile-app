@@ -323,6 +323,40 @@ public final class BottomIsland {
         updateContentClearance(a, root);
     }
 
+    /**
+     * Reserves the island height as a bottom MARGIN on a scrolling container.
+     *
+     * <p>Padding is inert when the content is shorter than the screen: the
+     * content stays top-anchored and its last rows still sit under the floating
+     * island. Shrinking the viewport moves every row above the island, and a
+     * longer list simply scrolls inside the smaller viewport.</p>
+     */
+    public static void applyBottomMarginClearance(@NonNull Activity a, int viewId) {
+        View root = a.findViewById(android.R.id.content);
+        if (root == null) return;
+        View content = root.findViewById(viewId);
+        if (content == null) return;
+        final Runnable update = () -> {
+            View island = root.findViewById(R.id.islandRoot);
+            if (island == null) return;
+            android.view.ViewGroup.LayoutParams lp = content.getLayoutParams();
+            if (!(lp instanceof android.view.ViewGroup.MarginLayoutParams)) return;
+            int height = island.getHeight();
+            if (height <= 0) return;
+            int margin = height + dp(a, CONTENT_GAP_DP);
+            android.view.ViewGroup.MarginLayoutParams mlp =
+                    (android.view.ViewGroup.MarginLayoutParams) lp;
+            if (mlp.bottomMargin == margin) return;
+            mlp.bottomMargin = margin;
+            content.setLayoutParams(mlp);
+        };
+        View island = root.findViewById(R.id.islandRoot);
+        if (island != null) {
+            island.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> update.run());
+        }
+        content.post(update);
+    }
+
     private static void updateContentClearance(Activity a, View root) {
         List<WeakReference<View>> views = CLEARANCE_CONTENT.get(root);
         if (views == null || views.isEmpty()) return;

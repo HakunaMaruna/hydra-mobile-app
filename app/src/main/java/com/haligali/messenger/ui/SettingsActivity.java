@@ -157,10 +157,10 @@ public class SettingsActivity extends BaseActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
-        // Reserve room below the last row, not on the ScrollView itself: when
-        // the list is shorter than the screen the padding is inert there and the
-        // last rows sat under the floating island.
-        BottomIsland.applyContentClearance(this, R.id.settingsContent);
+        // Shrink the scroll viewport by the island height: bottom padding is
+        // inert on a short list, so the last rows ("Font size") ended up under
+        // the floating island.
+        BottomIsland.applyBottomMarginClearance(this, R.id.settingsScroll);
     }
 
     @Override protected void onNewIntent(Intent intent) {
