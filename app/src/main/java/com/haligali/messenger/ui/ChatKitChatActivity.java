@@ -4735,9 +4735,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         addLowercase(audience, "members", () -> xm.channelMembers(p));
                         addLowercase(audience, "admins", () -> xm.channelAdmins(p));
                         addLowercase(audience, "owners", () -> xm.channelOwners(p));
-                        if (audience.isEmpty()) {
-                            addLowercase(audience, "occupants", () -> xm.roomOccupantBareJids(p));
-                        }
+                        // A member who joined through an invite can be absent from
+                        // the affiliation lists; add the people now in the room so
+                        // the header never shows fewer members than the chat list.
+                        addLowercase(audience, "occupants", () -> xm.roomOccupantBareJids(p));
                         count = serverCount >= 0 ? serverCount : audience.size();
                         if (count > 1) break;
                     }
