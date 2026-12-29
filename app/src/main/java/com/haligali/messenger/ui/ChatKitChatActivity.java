@@ -4718,8 +4718,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             final android.content.Context app = getApplicationContext();
             new Thread(() -> {
                 java.util.Set<String> audience = new java.util.HashSet<>();
+                int serverCount = -1;
                 try {
                     XmppManager xm = XmppManager.get(app);
+                    // The server count includes people who joined without an
+                    // affiliation; the member/admins lists can show only one.
+                    serverCount = xm.publicRoomSubscriberCount(p);
                     addLowercase(audience, "members", () -> xm.channelMembers(p));
                     addLowercase(audience, "admins", () -> xm.channelAdmins(p));
                     addLowercase(audience, "owners", () -> xm.channelOwners(p));
@@ -4730,7 +4734,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     com.haligali.messenger.util.DiagLog.w("CHAT",
                             "room audience unavailable room=" + p + ": " + t);
                 }
-                final int count = audience.size();
+                final int count = serverCount >= 0 ? serverCount : audience.size();
                 ui.post(() -> {
                     roomAudienceFetching = false;
                     if (p.equals(peer)) {
@@ -6118,9 +6122,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             java.util.List<ChatMenu.Item> items = new java.util.ArrayList<>();
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            boolean group = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+            int searchLabel = !channel ? R.string.menu_search
+                    : (group ? R.string.menu_group_search : R.string.menu_channel_search);
             items.add(ChatMenu.Item.of(R.drawable.ic_search,
-                    getString(channel ? R.string.menu_channel_search : R.string.menu_search),
+                    getString(searchLabel),
                     this::showSearchInChat));
             items.add(ChatMenu.Item.of(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
                     getString(muted ? R.string.unmute_chat : R.string.mute_chat),
@@ -6167,7 +6174,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             int current = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(this, peer);
             for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
             final androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                    .setTitle(R.string.channel_autodelete)
+                    .setTitle(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP
+                            ? R.string.group_autodelete_label : R.string.channel_autodelete)
                     .setSingleChoiceItems(labels, checked, (d, which) -> {
                         com.haligali.messenger.util.ChannelSettings.setAutoDeleteSeconds(this, peer, values[which]);
                         bindHeaderStatus();
@@ -6200,8 +6208,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
          * is positively resolved.
          */
         private void addChannelItems(java.util.List<ChatMenu.Item> items) {
+            boolean group = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
-                    getString(R.string.channel_autodelete), this::showAutoDeleteDialog));
+                    getString(group ? R.string.group_autodelete_label : R.string.channel_autodelete),
+                    this::showAutoDeleteDialog));
+            // Members are readable in a group by every member, not only the owner.
+            if (group) {
+                items.add(ChatMenu.Item.of(R.drawable.ic_group,
+                        getString(R.string.group_members_title),
+                        () -> openChannelSettings(false)));
+            }
             // Only the creator (owner) manages the room and appoints admins.
             boolean owner = "OWNER".equals(channelRole);
             com.haligali.messenger.util.DiagLog.i("MENU",
@@ -6221,7 +6237,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
             items.add(ChatMenu.Item.gap());
             items.add(ChatMenu.Item.danger(R.drawable.ic_logout,
-                    getString(R.string.menu_channel_leave), this::confirmLeaveChannel));
+                    getString(group ? R.string.menu_group_leave : R.string.menu_channel_leave),
+                    this::confirmLeaveChannel));
         }
 
         /** Channel complaint reasons; the report itself goes to the owners, not to the room. */

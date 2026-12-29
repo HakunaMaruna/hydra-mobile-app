@@ -1002,7 +1002,11 @@ public final class MessageProcessor {
                 String markerId = (stableId != null && !stableId.isEmpty()) ? stableId : m.getStanzaId();
                 boolean markable = m.getExtensionElement("markable", "urn:xmpp:chat-markers:0") != null;
                 boolean active = peer.equalsIgnoreCase(com.haligali.messenger.data.ChatStore.getActivePeer());
-                if (markable && active && markerId != null && !markerId.isEmpty()) {
+                // Room posts often arrive without the markable hint; while the
+                // room is open on screen the user has seen them, so still send
+                // the displayed marker and let the author get green ticks.
+                boolean room = xmpp.isConferenceJid(peer);
+                if ((markable || room) && active && markerId != null && !markerId.isEmpty()) {
                     xmpp.sendDisplayed(peer, markerId);
                 }
             } catch (Throwable ignored) {}
