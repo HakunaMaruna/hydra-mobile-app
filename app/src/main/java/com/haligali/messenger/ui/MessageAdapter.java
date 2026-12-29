@@ -2966,6 +2966,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
         }
         boolean hasPhoto = false;
+        if (h.entityPhoto instanceof RoundImageView) {
+            // Round clip in the canvas: the bubble is software-layered and
+            // clipToOutline is ignored there, which left the photo square.
+            ((RoundImageView) h.entityPhoto).setCornerRadiusPx(dp(h, 22));
+        }
         if (h.entityPhoto != null) {
             try { hasPhoto = com.haligali.messenger.util.AvatarStore.setImage(h.entityPhoto, ctx, ent.jid); } catch (Exception ignored) {}
         }

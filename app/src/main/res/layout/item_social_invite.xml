@@ -30,13 +30,11 @@
                 android:textAppearance="@style/TextAppearance.HG.Title"
                 android:importantForAccessibility="no"/>
 
-            <ImageView
+            <com.haligali.messenger.ui.RoundImageView
                 android:id="@+id/invPhoto"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:background="@drawable/avatar_bg"
-                android:outlineProvider="background"
-                android:clipToOutline="true"
                 android:scaleType="centerCrop"
                 android:visibility="gone"
                 android:importantForAccessibility="no" android:contentDescription="@null"/>

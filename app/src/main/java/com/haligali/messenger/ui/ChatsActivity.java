@@ -1376,6 +1376,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private void bindInviteAvatar(View card, String peerJid, String fallbackName) {
         TextView letter = card.findViewById(R.id.invAvatar);
         ImageView photo = card.findViewById(R.id.invPhoto);
+        if (photo instanceof RoundImageView) {
+            ((RoundImageView) photo).setCornerRadiusPx(dp(20));
+        }
         boolean hasPhoto = false;
         if (photo != null && peerJid != null) {
             try {
