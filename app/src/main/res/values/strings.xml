@@ -847,7 +847,12 @@
     <string name="shops_create_soon">Создание магазина — в следующих версиях</string>
     <string name="err_checkout">Ошибка оформления: %1$s</string>
     <string name="demo_suffix">%1$s (демо)</string>
-    <string name="shops_rating">★ %1$.1f · %2$d отзывов · релевантность %3$.2f</string>
+    <plurals name="shops_rating">
+        <item quantity="one">★ %1$.1f · %2$d отзыв · релевантность %3$.2f</item>
+        <item quantity="few">★ %1$.1f · %2$d отзыва · релевантность %3$.2f</item>
+        <item quantity="many">★ %1$.1f · %2$d отзывов · релевантность %3$.2f</item>
+        <item quantity="other">★ %1$.1f · %2$d отзыва · релевантность %3$.2f</item>
+    </plurals>
 
     <!-- Optional island pet (build flag FEATURE_ISLAND_PET) -->
     <string name="pet_settings_title">Питомец на островке</string>
@@ -1688,7 +1693,12 @@
     <string name="miniapp_host_add_to_self">Добавить к себе</string>
     <string name="miniapp_host_rate">Оценить</string>
     <string name="miniapp_host_comment_hint">Комментарий (необязательно)</string>
-    <string name="miniapp_host_rating_label">Рейтинг: %1$s · отзывов: %2$d</string>
+    <plurals name="miniapp_host_rating_label">
+        <item quantity="one">Рейтинг: %1$s · %2$d отзыв</item>
+        <item quantity="few">Рейтинг: %1$s · %2$d отзыва</item>
+        <item quantity="many">Рейтинг: %1$s · %2$d отзывов</item>
+        <item quantity="other">Рейтинг: %1$s · %2$d отзыва</item>
+    </plurals>
     <string name="miniapp_host_rating_loading">Загрузка…</string>
     <string name="miniapp_host_rating_error">Не удалось загрузить рейтинг</string>
     <string name="miniapp_host_dialog_title">Оценка: %1$s</string>

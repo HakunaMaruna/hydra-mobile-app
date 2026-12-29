@@ -73,7 +73,8 @@ public class ShopsActivity extends BaseActivity {
             convertView.findViewById(R.id.verified).setVisibility(s.verified ? View.VISIBLE : View.GONE);
             ((TextView) convertView.findViewById(R.id.tagline)).setText(s.tagline);
             ((TextView) convertView.findViewById(R.id.rating)).setText(
-                    getContext().getString(R.string.shops_rating, s.rating, s.reviewCount, s.relevance));
+                    getContext().getResources().getQuantityString(
+                            R.plurals.shops_rating, s.reviewCount, s.rating, s.reviewCount, s.relevance));
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(s.jid);
             TextView ub = convertView.findViewById(R.id.unreadBadge);
             if (ub != null) {

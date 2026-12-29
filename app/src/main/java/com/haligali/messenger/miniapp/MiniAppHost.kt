@@ -1000,8 +1000,9 @@ object MiniAppHost {
     }
 
     private fun formatRatingLabel(activity: Activity, avg: Double, count: Int): CharSequence {
-        return activity.getString(
-            com.haligali.messenger.R.string.miniapp_host_rating_label,
+        return activity.resources.getQuantityString(
+            com.haligali.messenger.R.plurals.miniapp_host_rating_label,
+            count,
             String.format(java.util.Locale.US, "%.1f", avg),
             count
         )

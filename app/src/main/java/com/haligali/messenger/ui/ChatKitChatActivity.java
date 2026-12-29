@@ -4712,7 +4712,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             boolean room = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             if (!room) return;
-            if (peer.equals(roomAudiencePeer) && roomAudienceCount >= 0) return;
+            // A live member_joined/member_left event (the same source the chat
+            // list uses) always wins over a slow roster lookup, and a bigger
+            // live count must force a fresh read instead of keeping a stale one.
+            int liveKnown = com.haligali.messenger.data.RoomStatusStore.memberCount(peer);
+            if (peer.equals(roomAudiencePeer) && roomAudienceCount >= 0
+                    && roomAudienceCount >= liveKnown) return;
             roomAudienceFetching = true;
             final String p = peer;
             final android.content.Context app = getApplicationContext();
@@ -4720,6 +4725,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 java.util.Set<String> audience = new java.util.HashSet<>();
                 int count = 0;
                 try {
+                    com.haligali.messenger.data.RoomStatusStore.init(app);
                     XmppManager xm = XmppManager.get(app);
                     // One lookup right after opening a busy room often times out on
                     // the member list and returns only the owner, which showed
@@ -4739,7 +4745,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         // the affiliation lists; add the people now in the room so
                         // the header never shows fewer members than the chat list.
                         addLowercase(audience, "occupants", () -> xm.roomOccupantBareJids(p));
-                        count = serverCount >= 0 ? serverCount : audience.size();
+                        // Never show fewer people than the chat list: the live
+                        // event count and the roster size are both sources of
+                        // truth, so take the largest one.
+                        count = Math.max(audience.size(), Math.max(serverCount,
+                                com.haligali.messenger.data.RoomStatusStore.memberCount(p)));
                         if (count > 1) break;
                     }
                 } catch (Throwable t) {
@@ -4793,10 +4803,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     boolean isCh = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.CHANNEL;
                     // Показываем счётчик только когда он реально известен и больше нуля:
                     // «0 подписчиков» и @username под именем выглядят некрасиво.
-                    if (peer.equals(roomAudiencePeer) && roomAudienceCount > 0) {
+                    int shown = Math.max(roomAudienceCount,
+                            com.haligali.messenger.data.RoomStatusStore.memberCount(peer));
+                    if (peer.equals(roomAudiencePeer) && shown > 0) {
                         sub.setText(getResources().getQuantityString(
                                 isCh ? R.plurals.channel_subscribers_count : R.plurals.channel_members_count,
-                                roomAudienceCount, roomAudienceCount));
+                                shown, shown));
                     }
                     // Long-press the subtitle to copy the clean external channel link.
                     sub.setOnLongClickListener(v -> {

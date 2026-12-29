@@ -1317,7 +1317,10 @@ cache</string>
     <string name="shops_create_soon">Creating a shop is coming in future versions</string>
     <string name="err_checkout">Checkout error: %1$s</string>
     <string name="demo_suffix">%1$s (demo)</string>
-    <string name="shops_rating">★ %1$.1f · %2$d reviews · relevance %3$.2f</string>
+    <plurals name="shops_rating">
+        <item quantity="one">★ %1$.1f · %2$d review · relevance %3$.2f</item>
+        <item quantity="other">★ %1$.1f · %2$d reviews · relevance %3$.2f</item>
+    </plurals>
     <string name="notify_channel_messages">Messages</string>
     <string name="notify_channel_desc">Incoming Hydra messages with sound and a badge</string>
     <string name="notify_summary_title">Hydra</string>
@@ -1843,7 +1846,10 @@ cache</string>
     <string name="miniapp_host_add_to_self">Add to mine</string>
     <string name="miniapp_host_rate">Rate</string>
     <string name="miniapp_host_comment_hint">Comment (optional)</string>
-    <string name="miniapp_host_rating_label">Rating: %1$s · reviews: %2$d</string>
+    <plurals name="miniapp_host_rating_label">
+        <item quantity="one">Rating: %1$s · %2$d review</item>
+        <item quantity="other">Rating: %1$s · %2$d reviews</item>
+    </plurals>
     <string name="miniapp_host_rating_loading">Loading…</string>
     <string name="miniapp_host_rating_error">Could not load the rating</string>
     <string name="miniapp_host_dialog_title">Rating: %1$s</string>

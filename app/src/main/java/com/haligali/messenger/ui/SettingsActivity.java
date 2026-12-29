@@ -157,7 +157,10 @@ public class SettingsActivity extends BaseActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
-        BottomIsland.applyContentClearance(this, R.id.settingsScroll);
+        // Reserve room below the last row, not on the ScrollView itself: when
+        // the list is shorter than the screen the padding is inert there and the
+        // last rows sat under the floating island.
+        BottomIsland.applyContentClearance(this, R.id.settingsContent);
     }
 
     @Override protected void onNewIntent(Intent intent) {

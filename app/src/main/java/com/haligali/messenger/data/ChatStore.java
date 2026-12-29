@@ -1976,8 +1976,14 @@ public final class ChatStore {
         int res;
         if (text.contains("OMEMO decryption failed") || text.contains("не удалось расшифровать OMEMO")) {
             res = com.haligali.messenger.R.string.msg_omemo_decode_failed;
-        } else if (text.contains("waiting for encryption key")) {
+        } else if (text.contains("waiting for encryption key")
+                || text.contains("ожидание ключа")) {
             res = com.haligali.messenger.R.string.msg_waiting_key;
+        } else if (text.contains("could not be decrypted")) {
+            res = com.haligali.messenger.R.string.msg_encrypted_undecodable;
+        } else if (text.contains("could not decrypt")
+                || text.contains("не удалось расшифровать")) {
+            res = com.haligali.messenger.R.string.msg_omemo_decode_failed;
         } else if (text.contains("decryption failed")) {
             res = com.haligali.messenger.R.string.msg_decode_retry_tap;
         } else {
