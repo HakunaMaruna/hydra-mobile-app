@@ -91,11 +91,20 @@ public final class SpaceLinkPreview {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return "";
         String url = "https://panel.hydrachat.online/api/public/spaces/"
-                + URLEncoder.encode(canonical, StandardCharsets.UTF_8) + "/photo";
+                + encodeUtf8(canonical) + "/photo";
         if (token != null && !token.isEmpty()) {
-            url += "?t=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+            url += "?t=" + encodeUtf8(token);
         }
         return url;
+    }
+
+    /** URL-encode as UTF-8 on every Android version (the Charset overload needs API 33). */
+    private static String encodeUtf8(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return s == null ? "" : s;
+        }
     }
 
     /** Downscale/upscale blur suitable for a private space preview backdrop. */

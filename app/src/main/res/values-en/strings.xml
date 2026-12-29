@@ -183,6 +183,7 @@
     <string name="invite_channel_subtitle">You were invited to «%1$s»</string>
     <string name="invite_friend_title">Friend request</string>
     <string name="invite_friend_subtitle">%1$s wants to add you as a friend</string>
+    <string name="invite_friend_wants">wants to add you as a friend</string>
     <string name="invite_accept">Accept</string>
     <string name="invite_decline">Decline</string>
     <string name="invite_declined">Invitation declined</string>

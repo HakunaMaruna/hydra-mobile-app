@@ -1564,10 +1564,32 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     private View friendRequestCard(final String jid) {
         View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
-        String name = XmppManager.displayName(jid);
-        ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_friend_title);
+        final String name = XmppManager.displayName(jid);
+        TextView title = card.findViewById(R.id.invTitle);
+        title.setText(name);
+        title.setTextAppearance(R.style.TextAppearance_HG_Title);
+        title.setTextColor(getResources().getColor(R.color.hg_primary_text));
         ((TextView) card.findViewById(R.id.invSubtitle))
-                .setText(getString(R.string.invite_friend_subtitle, name));
+                .setText(R.string.invite_friend_wants);
+        View chevron = card.findViewById(R.id.invChevron);
+        if (chevron != null) chevron.setVisibility(View.VISIBLE);
+        // The sender's name and photo open the profile, as a link would.
+        View header = card.findViewById(R.id.invHeader);
+        if (header != null) {
+            android.util.TypedValue press = new android.util.TypedValue();
+            if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, press, true)) {
+                header.setBackgroundResource(press.resourceId);
+            }
+            header.setClickable(true);
+            header.setOnClickListener(v -> {
+                try {
+                    android.content.Intent i = new android.content.Intent(this, ProfileActivity.class);
+                    i.putExtra(ProfileActivity.EXTRA_JID, jid);
+                    i.putExtra(ProfileActivity.EXTRA_TITLE, name);
+                    startActivity(i);
+                } catch (Throwable ignored) {}
+            });
+        }
         bindInviteAvatar(card, jid, name);
         // Pull the sender's photo now; fetchAvatar caches it and nudges the
         // store, which re-renders this card with the photo (see signature).

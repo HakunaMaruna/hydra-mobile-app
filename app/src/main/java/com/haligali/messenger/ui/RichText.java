@@ -548,6 +548,10 @@ public final class RichText {
             if ((style & Typeface.ITALIC) != 0) tags.add(new Tag("<i>"));
         }
         for (UnderlineSpan s : text.getSpans(a, b, UnderlineSpan.class)) {
+            // The IME marks the word it is still composing with an underline
+            // span (SPAN_COMPOSING). That is not user formatting: sending while
+            // the keyboard still composes a word must not turn it into <u>.
+            if ((text.getSpanFlags(s) & Spanned.SPAN_COMPOSING) != 0) continue;
             if (covers(text, s, a, b)) tags.add(new Tag("<u>"));
         }
         for (StrikethroughSpan s : text.getSpans(a, b, StrikethroughSpan.class)) {

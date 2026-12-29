@@ -104,10 +104,19 @@ public final class BotPreviewLoader {
      * Synchronous fetch returning a result type (remediation 2.3.1):
      * failures are categorized via {@link AppException} instead of null.
      */
+    /** URL-encode as UTF-8 on every Android version (the Charset overload needs API 33). */
+    private static String encodeUtf8(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return s == null ? "" : s;
+        }
+    }
+
     static Result<JSONObject> fetchNow(String canonical) {
         HttpURLConnection conn = null;
         try {
-            String url = baseUrl + URLEncoder.encode(canonical, StandardCharsets.UTF_8);
+            String url = baseUrl + encodeUtf8(canonical);
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(connectTimeoutMs);

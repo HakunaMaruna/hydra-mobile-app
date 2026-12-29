@@ -1131,6 +1131,7 @@
     <string name="invite_group_subtitle">Вас пригласили в группу «%1$s»</string>
     <string name="invite_friend_title">Заявка в друзья</string>
     <string name="invite_friend_subtitle">%1$s хочет добавить вас в друзья</string>
+    <string name="invite_friend_wants">хочет добавить вас в друзья</string>
     <string name="invite_accept">Принять</string>
     <string name="invite_decline">Отклонить</string>
     <string name="invite_declined">Приглашение отклонено</string>
