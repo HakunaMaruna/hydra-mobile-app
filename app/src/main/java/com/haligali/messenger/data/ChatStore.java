@@ -600,23 +600,16 @@ public final class ChatStore {
     }
 
     /**
-     * Light listener ping for chat-state only: the header and the chat-list
-     * preview need to re-read isTyping(), but nothing in the store changed,
-     * so skip the flow snapshot and the background persist that notifyChanged()
-     * does on every message.
+     * Light ping for chat-state only. Screens subscribe through ChatStoreFlows
+     * (version flow), so bump it here: the header and the chat-list preview
+     * re-read isTyping() without the conversations snapshot rebuild and the
+     * background persist that notifyChanged() does on every message.
      */
     private static void notifyTypingChanged() {
-        List<StoreListener> copy;
-        synchronized (ChatStore.class) { copy = new ArrayList<>(listeners); }
-        if (copy.isEmpty()) return;
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            for (StoreListener l : copy) l.onStoreChanged();
-        } else {
-            mainHandler.post(() -> {
-                List<StoreListener> c2;
-                synchronized (ChatStore.class) { c2 = new ArrayList<>(listeners); }
-                for (StoreListener l : c2) l.onStoreChanged();
-            });
+        try {
+            ChatStoreFlows.onChanged();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STORE", "typing publish failed: " + t);
         }
     }
     public static synchronized boolean isTyping(@NonNull String peer) {
