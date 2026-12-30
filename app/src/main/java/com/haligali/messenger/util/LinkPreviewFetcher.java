@@ -35,6 +35,12 @@ public final class LinkPreviewFetcher {
             Pattern.CASE_INSENSITIVE);
     private static final ConcurrentHashMap<String, Preview> PREVIEWS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Bitmap> IMAGES = new ConcurrentHashMap<>();
+    // Coalesce simultaneous requests for one URL: a RecyclerView rebind or two
+    // bubbles with the same link must not start a second network fetch.
+    private static final ConcurrentHashMap<String, java.util.List<Callback>> INFLIGHT =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, java.util.List<ImageCallback>> IMAGES_INFLIGHT =
+            new ConcurrentHashMap<>();
 
     // Read limits: HTML is truncated to 512 KB, images to 5 MB.
     private static final int MAX_HTML_BYTES = 512 * 1024;
@@ -92,6 +98,13 @@ public final class LinkPreviewFetcher {
         if (url == null) return;
         Preview cached = PREVIEWS.get(url);
         if (cached != null) { if (cb != null) cb.onPreview(cached); return; }
+        final java.util.List<Callback> waiters = new java.util.concurrent.CopyOnWriteArrayList<>();
+        if (cb != null) waiters.add(cb);
+        java.util.List<Callback> existing = INFLIGHT.putIfAbsent(url, waiters);
+        if (existing != null) {
+            if (cb != null) existing.add(cb);
+            return;
+        }
         new Thread(() -> {
             Result<Preview> result = fetchResult(url);
             Preview p = result.getData();
@@ -99,7 +112,8 @@ public final class LinkPreviewFetcher {
                 if (PREVIEWS.size() >= MAX_CACHED_PREVIEWS) PREVIEWS.clear();
                 PREVIEWS.put(url, p);
             }
-            if (cb != null) cb.onPreview(p);
+            INFLIGHT.remove(url);
+            for (Callback c : waiters) { if (c != null) c.onPreview(p); }
         }, "link-preview").start();
     }
 
@@ -218,6 +232,13 @@ public final class LinkPreviewFetcher {
         if (!isHttpUrl(url)) { if (cb != null) cb.onImage(null); return; }
         Bitmap cached = IMAGES.get(url);
         if (cached != null) { if (cb != null) cb.onImage(cached); return; }
+        final java.util.List<ImageCallback> waiters = new java.util.concurrent.CopyOnWriteArrayList<>();
+        if (cb != null) waiters.add(cb);
+        java.util.List<ImageCallback> existing = IMAGES_INFLIGHT.putIfAbsent(url, waiters);
+        if (existing != null) {
+            if (cb != null) existing.add(cb);
+            return;
+        }
         new Thread(() -> {
             Bitmap bmp = null;
             try {
@@ -240,7 +261,8 @@ public final class LinkPreviewFetcher {
                 if (IMAGES.size() > 40) IMAGES.clear();
                 IMAGES.put(url, bmp);
             }
-            if (cb != null) cb.onImage(bmp);
+            IMAGES_INFLIGHT.remove(url);
+            for (ImageCallback c : waiters) { if (c != null) c.onImage(bmp); }
         }, "link-image").start();
     }
 

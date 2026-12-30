@@ -427,7 +427,7 @@ def update_bot(owner, name, payload):
             rec["tags"] = list(normalize_tags(payload.get("tags")) or [])
         if "photo" in payload:
             photo = str(payload.get("photo") or "").strip()[:PHOTO_MAX]
-            if photo and not (photo.startswith("https://") or photo.startswith("http://")):
+            if photo and not photo.startswith("https://"):
                 return None, "bad_url"
             rec["photo"] = photo
         if "category" in payload:
