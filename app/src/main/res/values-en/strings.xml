@@ -1228,6 +1228,7 @@ cache</string>
     <string name="file_file">File</string>
     <string name="chat_typing_title">%1$s · typing…</string>
     <string name="chat_typing_subtitle">typing…</string>
+    <string name="unread_separator">Unread messages</string>
     <string name="presence_online">Online</string>
     <string name="presence_away">Away</string>
     <string name="presence_offline">Offline</string>

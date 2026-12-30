@@ -15,6 +15,20 @@
         android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
         android:visibility="gone"/>
 
+    <TextView
+        android:id="@+id/unreadSeparator"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="6dp" android:layout_marginBottom="6dp"
+        android:background="@drawable/bg_unread_chip"
+        android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="4dp" android:paddingBottom="4dp"
+        android:text="@string/unread_separator"
+        android:textColor="@color/chats_accent"
+        android:textAppearance="@style/TextAppearance.HG.BodySmall"
+        android:textStyle="bold"
+        android:visibility="gone"/>
+
     <LinearLayout
         android:id="@+id/msgRow"
         android:layout_width="match_parent" android:layout_height="wrap_content"

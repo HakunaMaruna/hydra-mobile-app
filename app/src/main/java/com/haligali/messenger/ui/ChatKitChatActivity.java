@@ -5965,6 +5965,14 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 }
                 fp.append('\n');
             }
+            // Anchor for the "Unread messages" divider: first message below the
+            // unread count captured at open. Part of the fingerprint so the divider
+            // appears/disappears even when no message itself changed.
+            int unreadIdx = pendingUnread > 0 && !msgs.isEmpty()
+                    ? Math.max(0, msgs.size() - Math.min(pendingUnread, msgs.size())) : -1;
+            String firstUnreadId = unreadIdx >= 0 && msgs.get(unreadIdx) != null
+                    ? msgs.get(unreadIdx).id : null;
+            fp.append("u=").append(firstUnreadId).append('\n');
             String signature = fp.toString();
             if (signature.equals(lastRenderedSignature) && adapter.getItemCount() == msgs.size()) {
                 updateTypingTitle();
@@ -5990,6 +5998,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (child != null) anchorTop = child.getTop();
                 }
             }
+            adapter.setFirstUnreadId(firstUnreadId);
             adapter.setItems(msgs);
             try {
                 com.haligali.messenger.util.DiagLog.i("CHAT", "refresh peer=" + peer

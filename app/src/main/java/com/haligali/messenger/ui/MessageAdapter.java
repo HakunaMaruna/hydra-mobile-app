@@ -166,6 +166,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             };
     private boolean selectionMode = false;
     private String pulseId = null;
+    /** First message that was unread when the chat opened (draws the unread divider). */
+    private String firstUnreadId = null;
+
+    public void setFirstUnreadId(@Nullable String id) {
+        firstUnreadId = (id == null || id.isEmpty()) ? null : id;
+    }
     // Adapter creation time: a touch stream that opened this screen can leak
     // into the new window with its original downTime, firing a spurious
     // long-press right after entering a chat. Ignore long-presses briefly.
@@ -1173,6 +1179,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.dateSeparator.setText(formatDay(h.itemView.getContext(), m.timestamp));
         } else {
             h.dateSeparator.setVisibility(View.GONE);
+        }
+        // "Unread messages" divider above the first message that was unread
+        // when the chat opened (Telegram/Discord style start-of-unread marker).
+        if (h.unreadSeparator != null) {
+            boolean showUnread = m.id != null && !m.id.isEmpty() && m.id.equals(firstUnreadId);
+            h.unreadSeparator.setVisibility(showUnread ? View.VISIBLE : View.GONE);
         }
 
         // Group consecutive messages from the same sender: tighter gaps and a single
@@ -5450,7 +5462,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView image;
         final ImageButton voicePlay, voiceShare;
         final WaveformView voiceWave;
-        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
+        final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, unreadSeparator, replyPreview, replyAuthor, signature;
         final View retryAction; // 10.2.2: компактный значок повтора
         final TextView voiceTitle;
         final ImageView imageAction, fileAction;
@@ -5531,6 +5543,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             imageAction = v.findViewById(R.id.imageAction);
             fileAction = v.findViewById(R.id.fileAction);
             dateSeparator = v.findViewById(R.id.dateSeparator);
+            unreadSeparator = v.findViewById(R.id.unreadSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             authorRow = v.findViewById(R.id.authorRow);
             authorAvatar = v.findViewById(R.id.authorAvatar);
