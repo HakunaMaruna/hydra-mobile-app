@@ -1563,6 +1563,7 @@
   const friends = new Set();
   const outgoingRequests = new Set();
   const incomingRequests = new Set();
+  let friendRequestsExpanded = false;
   const peerPrivacyCache = new Map();
 
   const state = {
@@ -2742,6 +2743,7 @@
     friends.clear();
     outgoingRequests.clear();
     incomingRequests.clear();
+    friendRequestsExpanded = false;
     peerPrivacyCache.clear();
     try {
       for (const a of avatarCache.values()) {
@@ -2779,6 +2781,23 @@
     if (!el) return;
     const list = Array.from(incomingRequests);
     el.hidden = list.length === 0;
+    if (list.length === 0) { friendRequestsExpanded = false; el.innerHTML = ''; return; }
+    // A wave of requests collapses into one summary card so the chat list
+    // stays visible; "Показать все" opens the full list inline.
+    if (list.length > 2 && !friendRequestsExpanded) {
+      el.innerHTML = `
+        <div class="friend-request friend-request-summary">
+          <div class="friend-request-main">
+            <div class="friend-request-name">Заявки в друзья</div>
+            <div class="friend-request-sub">${list.length} человек хотят добавить вас в друзья</div>
+          </div>
+          <div class="friend-request-actions">
+            <button type="button" class="friend-request-btn accept" data-accept-all-requests="1">Принять все</button>
+            <button type="button" class="friend-request-btn decline" data-show-requests="1">Показать все</button>
+          </div>
+        </div>`;
+      return;
+    }
     el.innerHTML = list.map((jid) => `
       <div class="friend-request" data-request-jid="${esc(jid)}">
         <div class="friend-request-main">
@@ -3523,7 +3542,16 @@
       const accept = e.target.closest('[data-accept-request]');
       if (accept) { acceptFriend(accept.dataset.acceptRequest); toast('Заявка принята'); return; }
       const decline = e.target.closest('[data-decline-request]');
-      if (decline) { declineFriend(decline.dataset.declineRequest); toast('Заявка отклонена'); }
+      if (decline) { declineFriend(decline.dataset.declineRequest); toast('Заявка отклонена'); return; }
+      const showAll = e.target.closest('[data-show-requests]');
+      if (showAll) { friendRequestsExpanded = true; renderFriendRequests(); return; }
+      const acceptAll = e.target.closest('[data-accept-all-requests]');
+      if (acceptAll) {
+        const all = Array.from(incomingRequests);
+        all.forEach((jid) => acceptFriend(jid));
+        friendRequestsExpanded = false;
+        toast('Заявки приняты');
+      }
     });
     $$('#chats-filters .chip').forEach((chip) => chip.addEventListener('click', () => { state.filter = chip.dataset.filter; renderChats(); }));
     $('#chat-list').addEventListener('click', (e) => {

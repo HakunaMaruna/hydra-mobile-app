@@ -1892,4 +1892,12 @@ cache</string>
         <item quantity="one">%1$d chat selected</item>
         <item quantity="other">%1$d chats selected</item>
     </plurals>
+    <string name="friend_requests_title">Friend requests</string>
+    <plurals name="friend_requests_count">
+        <item quantity="one">%d person wants to add you as a friend</item>
+        <item quantity="other">%d people want to add you as a friend</item>
+    </plurals>
+    <string name="friend_requests_show_all">Show all</string>
+    <string name="friend_requests_accept_all">Accept all</string>
+    <string name="friend_requests_all_accepted">Requests accepted</string>
 </resources>

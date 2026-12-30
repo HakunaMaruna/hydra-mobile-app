@@ -4871,6 +4871,8 @@ public class XmppManager {
             String modeName = p.getMode() == null ? null : p.getMode().name();
             String status = com.haligali.messenger.util.PresenceRosterHelper.statusForPresence(typeName, modeName);
             if (status == null) return; // subscribe/unsubscribe/error/probe/etc
+            com.haligali.messenger.util.DiagLog.i("PRESENCE", "from=" + fromBare
+                    + " resource=" + from.getResourceOrEmpty() + " status=" + status);
             com.haligali.messenger.data.ChatStore.setStatus(fromBare, status);
             try {
                 com.haligali.messenger.data.ChatStore.setCustomStatus(fromBare, p.getStatus());

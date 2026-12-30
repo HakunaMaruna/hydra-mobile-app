@@ -1939,4 +1939,14 @@ Fingerprint: %2$s</string>
     <string name="donate_copied">Адрес скопирован</string>
     <string name="donate_copy_failed">Не удалось скопировать</string>
     <string name="donate_open_failed">Не удалось открыть браузер</string>
+    <string name="friend_requests_title">Заявки в друзья</string>
+    <plurals name="friend_requests_count">
+        <item quantity="one">%d человек хочет добавить вас в друзья</item>
+        <item quantity="few">%d человека хотят добавить вас в друзья</item>
+        <item quantity="many">%d человек хотят добавить вас в друзья</item>
+        <item quantity="other">%d человека хотят добавить вас в друзья</item>
+    </plurals>
+    <string name="friend_requests_show_all">Показать все</string>
+    <string name="friend_requests_accept_all">Принять все</string>
+    <string name="friend_requests_all_accepted">Заявки приняты</string>
 </resources>

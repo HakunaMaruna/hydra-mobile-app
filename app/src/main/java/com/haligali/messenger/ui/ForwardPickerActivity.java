@@ -86,6 +86,15 @@ public class ForwardPickerActivity extends BaseActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_forward_picker);
+        // Favourites is derived from the account localpart; make sure the store
+        // is initialised even when this screen starts in a fresh process.
+        ChatStore.init(this);
+        try {
+            String own = XmppManager.get(this).ownBareJid();
+            if (own != null && !own.isEmpty()) ChatStore.setOwnLocal(own.split("@")[0]);
+        } catch (Exception e) {
+            com.haligali.messenger.util.DiagLog.w("FWD", "own bare unavailable: " + e);
+        }
         msg = new Msg();
         msg.peer = getIntent().getStringExtra(EXTRA_PEER);
         msg.id = getIntent().getStringExtra(EXTRA_ID);
@@ -247,6 +256,18 @@ public class ForwardPickerActivity extends BaseActivity {
         new Thread(() -> {
             try {
                 XmppManager xmpp = XmppManager.get(this);
+                // "Избранное" is both a local chat thread and the star list
+                // (FavoritesActivity). Forwarding there must also bookmark the
+                // source post, otherwise the Favorites screen stays empty.
+                if (ChatStore.isFavoritesPeer(toPeer)
+                        || ChatStore.isFavoritesPeer(xmpp.normalizeJid(toPeer))) {
+                    boolean ok = saveToFavorites(m);
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, ok ? R.string.msg_forwarded : R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
+                        finish();
+                    });
+                    return;
+                }
                 if (m.mediaKind != null) {
                     String local = m.mediaLocalPath != null ? m.mediaLocalPath : m.imageUri;
                     Uri uri = null;
@@ -298,6 +319,67 @@ public class ForwardPickerActivity extends BaseActivity {
                 });
             }
         }, "forward-msg").start();
+    }
+
+    /**
+     * Save a forwarded post to Favorites: bookmark entry for the star list,
+     * metadata with the source chat, and a local copy in the favorites thread.
+     */
+    private boolean saveToFavorites(Msg m) {
+        if (m == null) return false;
+        String favPeer = ChatStore.favoritesPeer();
+        if (favPeer == null || favPeer.isEmpty()) return false;
+        ChatStore.ensureThread(favPeer, getString(R.string.favorites_title), ChatType.FAVORITES);
+        ChatStore.setType(favPeer, ChatType.FAVORITES);
+        String srcPeer = (sourcePeer != null && !sourcePeer.isEmpty()) ? sourcePeer : m.peer;
+        String id = (m.id != null && !m.id.isEmpty()) ? m.id : java.util.UUID.randomUUID().toString();
+        long now = System.currentTimeMillis();
+        long ts = m.timestamp > 0 ? m.timestamp : now;
+        String title = null;
+        if (srcPeer != null && !srcPeer.isEmpty()) {
+            title = ChatStore.titleFor(srcPeer);
+            if (title == null || title.trim().isEmpty()) title = XmppManager.displayName(srcPeer);
+        }
+        if (title == null || title.trim().isEmpty()) title = getString(R.string.favorites_title);
+        String preview = favoritesPreview(m);
+        if (!com.haligali.messenger.util.ChatFolders.isFavorite(this, id)) {
+            com.haligali.messenger.util.ChatFolders.toggleFavorite(this, id);
+        }
+        com.haligali.messenger.util.ChatFolders.saveFavoriteMeta(this, id, srcPeer, title, preview, ts);
+        Msg copy = new Msg();
+        copy.id = id;
+        copy.peer = favPeer;
+        copy.outgoing = false;
+        copy.text = m.text;
+        copy.encrypted = m.encrypted;
+        copy.timestamp = now;
+        copy.imageUri = m.imageUri;
+        copy.status = 2;
+        copy.mediaUrl = m.mediaUrl;
+        copy.mediaKey = m.mediaKey;
+        copy.mime = m.mime;
+        copy.fileName = m.fileName;
+        copy.durationMs = m.durationMs;
+        copy.waveform = m.waveform;
+        copy.mediaLocalPath = m.mediaLocalPath;
+        copy.mediaKind = m.mediaKind;
+        copy.author = m.author;
+        ChatStore.addMessage(copy);
+        return true;
+    }
+
+    private String favoritesPreview(Msg m) {
+        if (m == null) return "";
+        String label = null;
+        if (m.mediaKind != null && !m.mediaKind.isEmpty() && !"text".equals(m.mediaKind)) {
+            try { label = MediaStore.displayLabel(m); } catch (Exception e) { label = null; }
+            if (label != null && !label.isEmpty()) return label;
+        }
+        String text = m.text == null ? "" : m.text;
+        if (com.haligali.messenger.util.Article.isArticle(text)) {
+            return com.haligali.messenger.util.Article.title(text);
+        }
+        return RichText.toPlain(text).replace("\n", " ");
     }
 
     private int dp(float v) {

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One compact friend request row inside the "Friend requests" dialog. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp">
+
+    <FrameLayout
+        android:layout_width="40dp"
+        android:layout_height="40dp">
+
+        <TextView
+            android:id="@+id/invAvatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/avatar_bg"
+            android:gravity="center"
+            android:textColor="@color/hg_on_primary"
+            android:textAppearance="@style/TextAppearance.HG.Title"
+            android:importantForAccessibility="no"/>
+
+        <com.haligali.messenger.ui.RoundImageView
+            android:id="@+id/invPhoto"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/avatar_bg"
+            android:scaleType="centerCrop"
+            android:visibility="gone"
+            android:importantForAccessibility="no" android:contentDescription="@null"/>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/invTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:textColor="@color/text_primary"
+        android:textAppearance="@style/TextAppearance.HG.Body"
+        android:singleLine="true"
+        android:ellipsize="end"/>
+
+    <TextView
+        android:id="@+id/invAccept"
+        android:layout_width="wrap_content"
+        android:layout_height="30dp"
+        android:layout_marginStart="8dp"
+        android:gravity="center"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:background="@drawable/bg_invite_accept"
+        android:text="@string/invite_accept"
+        android:textColor="@color/text_primary"
+        android:textAppearance="@style/TextAppearance.HG.Label"/>
+
+    <TextView
+        android:id="@+id/invDecline"
+        android:layout_width="wrap_content"
+        android:layout_height="30dp"
+        android:layout_marginStart="2dp"
+        android:gravity="center"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:text="@string/invite_decline"
+        android:textColor="@color/hg_danger"
+        android:textAppearance="@style/TextAppearance.HG.Label"
+        android:background="?attr/selectableItemBackgroundBorderless"/>
+</LinearLayout>

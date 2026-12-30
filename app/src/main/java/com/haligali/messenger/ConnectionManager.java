@@ -375,6 +375,12 @@ public final class ConnectionManager {
                     + " jid=" + (connection.getUser() == null ? "?" : connection.getUser()));
             // Fresh proof of life: the liveness probe counts from here.
             lastInboundAt = System.currentTimeMillis();
+            // A brand-new session invalidates every old peer status; the server
+            // will announce the currently online contacts right after our
+            // initial presence. A resumed stream keeps its presence state.
+            if (!resumed) {
+                com.haligali.messenger.data.ChatStore.resetPeerPresence();
+            }
             if (connection instanceof AbstractXMPPConnection) {
                 AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
                 xmpp.conn = c;
@@ -444,12 +450,14 @@ public final class ConnectionManager {
 
         @Override public void connectionClosed() {
             com.haligali.messenger.util.DiagLog.i("XMPP", "connection closed (clean)");
+            com.haligali.messenger.data.ChatStore.resetPeerPresence();
             xmpp.emitDisconnected("closed");
         }
 
         @Override public void connectionClosedOnError(Exception e) {
             com.haligali.messenger.util.DiagLog.w("XMPP",
                     "connection closed on error: " + xmpp.describe(e));
+            com.haligali.messenger.data.ChatStore.resetPeerPresence();
             xmpp.emitDisconnected(xmpp.describe(e));
             com.haligali.messenger.util.ResendWorker.enqueue(xmpp.ctx);
         }

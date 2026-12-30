@@ -760,6 +760,24 @@ public final class ChatStore {
     }
 
     public static synchronized void setStatus(@Nullable String peer, @Nullable String status) { if (peer != null && status != null) { statuses.put(peer, status); notifyChanged(); } }
+
+    /**
+     * Stale-presence guard: on disconnect and on a fresh login every peer is
+     * treated as offline until the server sends fresh presence. Without this,
+     * a peer that went offline while we were disconnected stayed "online"
+     * forever (green dot on bob/alice). Own mirrored status is kept.
+     */
+    public static synchronized void resetPeerPresence() {
+        boolean changed = false;
+        String self = (ownLocal == null || ownLocal.isEmpty()) ? null
+                : ownLocal + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
+        for (Map.Entry<String, String> e : statuses.entrySet()) {
+            if (self != null && e.getKey() != null && e.getKey().equalsIgnoreCase(self)) continue;
+            if (!STATUS_OFFLINE.equals(e.getValue())) { e.setValue(STATUS_OFFLINE); changed = true; }
+        }
+        if (changed) notifyChanged();
+    }
+
     @Nullable public static synchronized String getStatus(@NonNull String peer) {
         String s = statuses.get(peer);
         if (s != null) return s;

@@ -1368,9 +1368,18 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites) {
             host.addView(channelInviteCard(inv));
         }
-        for (String jid : requests) host.addView(friendRequestCard(jid));
+        // One or two requests keep the full inline card. A wave of requests
+        // collapses into one summary card so the chat list stays reachable;
+        // the full list opens in a themed dialog with Accept/Decline per row.
+        if (requests.size() > FRIEND_REQUESTS_MAX_INLINE) {
+            host.addView(friendRequestsSummaryCard(requests));
+        } else {
+            for (String jid : requests) host.addView(friendRequestCard(jid));
+        }
         host.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
+
+    private static final int FRIEND_REQUESTS_MAX_INLINE = 2;
 
     /** Photo when cached, otherwise the letter avatar (friend cards also kick off a fetch). */
     private void bindInviteAvatar(View card, String peerJid, String fallbackName) {
@@ -1615,6 +1624,85 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             refresh();
         });
         return card;
+    }
+
+    /** Collapsed card for many incoming friend requests: count, Accept all, Show all. */
+    private View friendRequestsSummaryCard(final java.util.List<String> requests) {
+        View card = getLayoutInflater().inflate(R.layout.item_friend_requests_summary, null, false);
+        final int n = requests.size();
+        ((TextView) card.findViewById(R.id.friendRequestsCount)).setText(String.valueOf(n));
+        ((TextView) card.findViewById(R.id.friendRequestsSubtitle))
+                .setText(getResources().getQuantityString(R.plurals.friend_requests_count, n, n));
+        card.findViewById(R.id.friendRequestsShowAll).setOnClickListener(v -> showFriendRequestsDialog());
+        card.findViewById(R.id.friendRequestsAcceptAll).setOnClickListener(v -> {
+            int accepted = 0;
+            for (String jid : new java.util.ArrayList<>(
+                    com.haligali.messenger.util.FriendsStore.incoming(this))) {
+                if (XmppManager.get(this).acceptFriend(jid)) accepted++;
+            }
+            if (accepted > 0) {
+                SuccessCheckView.show(this);
+                Toast.makeText(this, R.string.friend_requests_all_accepted, Toast.LENGTH_SHORT).show();
+            }
+            refresh();
+        });
+        return card;
+    }
+
+    /** Themed dialog with every incoming friend request and per-row actions. */
+    private void showFriendRequestsDialog() {
+        View content = getLayoutInflater().inflate(R.layout.dialog_friend_requests, null, false);
+        final androidx.appcompat.app.AlertDialog dialog =
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                        .setView(content).create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
+        com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
+                content.findViewById(R.id.friendRequestsDialogHeader), dialog::dismiss);
+        final android.widget.LinearLayout listView = content.findViewById(R.id.friendRequestsList);
+        final android.widget.ScrollView scroll = content.findViewById(R.id.friendRequestsScroll);
+        final Runnable[] rebuild = new Runnable[1];
+        rebuild[0] = () -> {
+            java.util.List<String> now = com.haligali.messenger.util.FriendsStore.incoming(this);
+            listView.removeAllViews();
+            if (now.isEmpty()) {
+                dialog.dismiss();
+                return;
+            }
+            for (final String jid : now) {
+                View row = getLayoutInflater().inflate(R.layout.item_friend_request_row, null, false);
+                final String name = XmppManager.displayName(jid);
+                ((TextView) row.findViewById(R.id.invTitle)).setText(name);
+                bindInviteAvatar(row, jid, name);
+                if (com.haligali.messenger.util.AvatarStore.load(this, jid) == null) {
+                    try { XmppManager.get(this).fetchAvatar(jid); } catch (Exception e) { /* optional */ }
+                }
+                row.findViewById(R.id.invAccept).setOnClickListener(v -> {
+                    boolean ok = XmppManager.get(this).acceptFriend(jid);
+                    if (ok) {
+                        SuccessCheckView.show(this);
+                        Toast.makeText(this, R.string.friend_accepted, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.invite_accept_failed, Toast.LENGTH_SHORT).show();
+                    }
+                    refresh();
+                    rebuild[0].run();
+                });
+                row.findViewById(R.id.invDecline).setOnClickListener(v -> {
+                    XmppManager.get(this).declineFriend(jid);
+                    Toast.makeText(this, R.string.invite_declined, Toast.LENGTH_SHORT).show();
+                    refresh();
+                    rebuild[0].run();
+                });
+                listView.addView(row);
+            }
+            android.view.ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+            int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
+            lp.height = now.size() > 5 ? maxH : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            scroll.setLayoutParams(lp);
+        };
+        rebuild[0].run();
+        dialog.show();
     }
 
     // ---- XmppListener ----
