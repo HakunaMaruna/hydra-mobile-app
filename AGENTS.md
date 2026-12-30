@@ -46,3 +46,11 @@ All APK builds come from the GitHub Actions workflow `build-apk.yml`
 (push to `main` → `build-<run>` release with alice/bob/hydra-beta).
 Never assemble or deploy APKs locally, and never invent manual
 version numbers. See `.opencode/skills/github-workflow-builds/SKILL.md`.
+
+## Codespace-ресурс для агентов
+
+У проекта есть GitHub Codespace `sturdy-guacamole-6wvxw9pp75wf5g6w` (2 vCPU / 8 GB / 32 GB, Ubuntu + Docker).
+Бесплатная квота: ~120 core-часов/мес ≈ ~2 ч/день на 2-core машине.
+Можно использовать для серверов, сервисов, БД, эмуляторов, Docker-контейнеров, тестов и любых нужных ресурсов.
+Auto-stop после 30 мин бездействия; не для 24/7 продакшен.
+Подробнее: `docs/CODESPACE.md`.
