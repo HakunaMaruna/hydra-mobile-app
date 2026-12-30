@@ -1583,8 +1583,6 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         title.setTextColor(getResources().getColor(R.color.hg_primary_text));
         ((TextView) card.findViewById(R.id.invSubtitle))
                 .setText(R.string.invite_friend_wants);
-        View chevron = card.findViewById(R.id.invChevron);
-        if (chevron != null) chevron.setVisibility(View.VISIBLE);
         // The sender's name and photo open the profile, as a link would.
         View header = card.findViewById(R.id.invHeader);
         if (header != null) {
