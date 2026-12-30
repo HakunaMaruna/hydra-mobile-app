@@ -98,6 +98,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private TextView jumpBottomBadge;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
+    private boolean pendingUnreadCaptured = false;
     private boolean archiveResyncTried;
     /** OWNER / ADMIN / SUBSCRIBER of the current channel; empty when unknown. */
     private volatile String channelRole = "";
@@ -5667,6 +5668,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             com.haligali.messenger.miniapp.MiniAppHost.updateJumpBottom(this);
             // MAM is synced on login/reconnect; don't re-read the archive on every
             // onResume — that used to re-add old messages and bury new ones.
+            // Capture the unread count BEFORE setActivePeer()/markRead() zero it:
+            // the header "к первому непрочитанному" button and the "Unread
+            // messages" divider both need the count from the moment of opening.
+            // Only once per open: a later onResume (returning from a dialog or
+            // another screen) must not overwrite it with the now-zero value.
+            if (!pendingUnreadCaptured) {
+                pendingUnread = ChatStore.unreadCount(peer);
+                pendingUnreadCaptured = true;
+            }
             ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
             ChatStore.setActivePeer(peer);
             // Self-heal divergence: chat list preview exists but the opened
@@ -5695,9 +5705,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     }
                 } catch (Throwable ignored) {}
             }
-            // Capture the unread count before markRead() resets it: the header button
-            // "к первому непрочитанному" needs to know how many messages were unread.
-            pendingUnread = ChatStore.unreadCount(peer);
             ChatStore.markRead(peer);
             com.haligali.messenger.util.Notifier.clear(this, peer);
             // Remove tombstones left from previous session / older than grace period.
