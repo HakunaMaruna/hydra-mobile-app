@@ -94,7 +94,7 @@
             android:paddingEnd="18dp"
             android:background="@drawable/bg_invite_accept"
             android:text="@string/invite_accept"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/hg_on_primary"
             android:textAppearance="@style/TextAppearance.HG.Label"/>
 
         <TextView

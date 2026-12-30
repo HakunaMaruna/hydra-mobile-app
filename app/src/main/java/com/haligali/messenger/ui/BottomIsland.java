@@ -162,7 +162,12 @@ public final class BottomIsland {
             View tab = root.findViewById(TABS[i]);
             ImageView icon = root.findViewById(ICONS[i]);
 
-            if (tab != null) tab.setSelected(selected);
+            if (tab != null) {
+                tab.setSelected(selected);
+                // Активная вкладка получает мягкую акцентную капсулу (Telegram/Discord-стиль).
+                tab.setBackgroundResource(selected
+                        ? R.drawable.bg_island_tab_selected : R.drawable.bg_tab_ripple);
+            }
             if (icon != null) {
                 // The profile tab can hold the user's photo: tinting it would paint over the face.
                 if (i == TAB_PROFILE && icon.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) {
@@ -172,8 +177,21 @@ public final class BottomIsland {
                     icon.setColorFilter(selected ? active : idle, PorterDuff.Mode.SRC_IN);
                     icon.setAlpha(selected ? 1f : 0.75f);
                 }
+                // Пружинный «поп» иконки при переключении вкладки.
+                if (selected && lastSelectedTab != selectedTab) {
+                    icon.setScaleX(0.82f);
+                    icon.setScaleY(0.82f);
+                    icon.animate().scaleX(1f).scaleY(1f).setDuration(240)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(2.6f))
+                            .start();
+                } else if (!selected) {
+                    icon.animate().cancel();
+                    icon.setScaleX(1f);
+                    icon.setScaleY(1f);
+                }
             }
         }
+        lastSelectedTab = selectedTab;
         if (pulseAnim != null) {
             pulseAnim.cancel();
             pulseAnim = null;
@@ -182,6 +200,8 @@ public final class BottomIsland {
     }
 
     private static ObjectAnimator pulseAnim;
+    /** Какая вкладка была выбрана в прошлом attach — чтобы анимировать только смену. */
+    private static int lastSelectedTab = Integer.MIN_VALUE;
 
     private static void pulse(View root, int iconId) {
         View v = root.findViewById(iconId);

@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Счётчик непрочитанных на иконке «Чаты».
-    Акцентная зелёная подложка темы (hg_primary) с тёмным текстом (hg_on_primary):
+    Счётчик непрочитанных (остров, список чатов, магазины, кнопка «вниз»).
+    Диагональный градиент зелёный → бирюзовый (hg_badge_grad_*), текст — hg_on_primary:
     высокий контраст и в тёмной «Noir», и в светлой теме; форма — компактная капсула.
 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_primary"/>
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="@color/hg_badge_grad_start"
+        android:endColor="@color/hg_badge_grad_end"/>
     <corners android:radius="10dp"/>
     <padding android:left="5dp" android:top="1dp" android:right="5dp" android:bottom="1dp"/>
 </shape>

@@ -28,6 +28,12 @@
     <color name="hg_on_primary_container">#0E2B1D</color>
     <!-- Ripple-подсветка нажатий (акцент бренда @ ~10%): одинаковая для капсул вкладок и чипсов. -->
     <color name="hg_ripple">#1A20A56A</color>
+    <!-- Градиент счётчиков непрочитанных (зелёный → бирюзовый) и подсветка
+         активной вкладки нижнего острова. -->
+    <color name="hg_badge_grad_start">#20A56A</color>
+    <color name="hg_badge_grad_end">#14B8A6</color>
+    <color name="hg_island_tab_selected">#2420A56A</color>
+    <color name="hg_island_tab_selected_stroke">#4D20A56A</color>
 
     <!-- Semantic accents -->
     <color name="hg_accent">#20A56A</color>
@@ -217,7 +223,7 @@
     <color name="chats_action_selected_bg">#FFE8F6EE</color>
     <color name="chats_action_selected_stroke">#FF9BD6B6</color>
     <color name="chats_action_icon_bg">#FFE3F3EA</color>
-    <color name="chats_unread_text">#FFFFFFFF</color>
+    <color name="chats_unread_text">@color/hg_on_primary</color>
 
 
     <!-- Палитра аватаров (Telegram-подобная): насыщенные оттенки с белой буквой,

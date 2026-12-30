@@ -27,6 +27,12 @@
     <color name="hg_on_primary_container">#BDEFD0</color>
     <!-- Ripple-подсветка нажатий: брендовый зелёный @ ~15% на тёмном фоне. -->
     <color name="hg_ripple">#265ED98A</color>
+    <!-- Градиент счётчиков непрочитанных (зелёный → бирюзовый) и подсветка
+         активной вкладки нижнего острова. -->
+    <color name="hg_badge_grad_start">#5ED98A</color>
+    <color name="hg_badge_grad_end">#2DD4BF</color>
+    <color name="hg_island_tab_selected">#265ED98A</color>
+    <color name="hg_island_tab_selected_stroke">#595ED98A</color>
 
     <!-- Semantic accents -->
     <color name="hg_accent">#5ED98A</color>
@@ -128,7 +134,7 @@
     <color name="chats_action_selected_bg">#FF1C2A22</color>
     <color name="chats_action_selected_stroke">#FF2F5B43</color>
     <color name="chats_action_icon_bg">#FF1B2A21</color>
-    <color name="chats_unread_text">#FFFFFFFF</color>
+    <color name="chats_unread_text">@color/hg_on_primary</color>
 
     <!-- Multi-select rows and bottom actions on dark theme. -->
     <color name="hg_select_row">#4D2F80D8</color>

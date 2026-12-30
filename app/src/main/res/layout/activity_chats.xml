@@ -109,7 +109,10 @@
             <EditText android:id="@+id/search" android:layout_width="0dp" android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_chats_search"
-                android:paddingStart="14dp" android:paddingEnd="14dp"
+                android:drawableStart="@drawable/ic_search"
+                android:drawablePadding="8dp"
+                android:drawableTint="@color/chats_text_muted"
+                android:paddingStart="12dp" android:paddingEnd="14dp"
                 android:gravity="center_vertical" android:includeFontPadding="false"
                 android:hint="@string/search_hint" android:textColor="@color/chats_text_primary"
                 android:textColorHint="@color/chats_text_muted"
@@ -157,6 +160,7 @@
         <!-- Pending friend requests and channel invitations, filled at runtime. -->
         <LinearLayout android:id="@+id/invitesHost" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical"
+            android:animateLayoutChanges="true"
             android:paddingStart="16dp" android:paddingEnd="16dp"
             android:layout_marginBottom="4dp"
             android:visibility="gone"/>

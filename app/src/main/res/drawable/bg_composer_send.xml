@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Кнопка отправки в composer: пустая — нейтральная, с текстом/записью — акцентная. -->
+<!-- Кнопка отправки в composer: пустая — нейтральная, с текстом/записью — акцентный
+     градиент (зелёный → бирюзовый, как бейджи и главные действия). -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true" android:state_pressed="true">
         <shape android:shape="oval">
@@ -8,7 +9,11 @@
     </item>
     <item android:state_selected="true">
         <shape android:shape="oval">
-            <solid android:color="@color/hg_primary"/>
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="@color/hg_badge_grad_start"
+                android:endColor="@color/hg_badge_grad_end"/>
         </shape>
     </item>
     <item android:state_pressed="true">
