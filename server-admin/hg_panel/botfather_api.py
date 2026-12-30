@@ -12,6 +12,8 @@
 
 Хранилище ботов: ``/opt/botfather/bots.json`` (env ``BOTS_FILE``).
 """
+import base64
+import binascii
 import contextlib
 import fcntl
 import hashlib
@@ -77,6 +79,106 @@ CATEGORY_MAX = 32
 COMMANDS_MAX = 100
 COMMAND_NAME_MAX = 32
 COMMAND_DESC_MAX = 256
+
+# Фото/аватар: клиент уже режет квадрат и сжимает, сервер повторно проверяет
+# формат, магические байты и размер, чтобы нельзя было прислать произвольный
+# файл под видом картинки.
+PHOTO_DATA_MAX_BYTES = 2 * 1024 * 1024
+PHOTO_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+PHOTO_EXT_MIME = {".png": "image/png", ".jpg": "image/jpeg",
+                  ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def _avatars_dir():
+    return os.environ.get("BOT_AVATARS_DIR", "/opt/botfather/avatars")
+
+
+def _miniapp_photos_dir():
+    return os.environ.get("MINIAPP_PHOTOS_DIR", "/opt/botfather/miniapp_photos")
+
+
+def _photo_file(directory, base):
+    """-> (path, ext) первого существующего файла фото или (None, None)."""
+    for ext in PHOTO_EXTS:
+        path = os.path.join(directory, str(base) + ext)
+        if os.path.isfile(path):
+            return path, ext
+    return None, None
+
+
+def _remove_photo_files(directory, base):
+    for ext in PHOTO_EXTS:
+        path = os.path.join(directory, str(base) + ext)
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+        except Exception:
+            pass
+
+
+def _write_photo_file(directory, base, data, ext):
+    """Atomic replace фото; старые расширения удаляются после успешной записи."""
+    os.makedirs(directory, exist_ok=True)
+    tmp = os.path.join(directory, ".%s.%d.tmp" % (base, os.getpid()))
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        try:
+            os.chmod(tmp, 0o644)
+        except Exception:
+            pass
+        target = os.path.join(directory, str(base) + ext)
+        os.replace(tmp, target)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+    for other in PHOTO_EXTS:
+        if other == ext:
+            continue
+        p = os.path.join(directory, str(base) + other)
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+
+def _decode_photo_data_url(raw):
+    """Проверить data URL картинки. -> (bytes, ext, mime, code).
+
+    Принимаем только JPEG/PNG/WebP; расширение определяем по магическим
+    байтам и сверяем с заявленным MIME, чтобы не сохранить HTML/SVG под
+    видом изображения.
+    """
+    m = re.match(r"^data:image/(png|jpe?g|webp);base64,([A-Za-z0-9+/=\s]+)$",
+                 str(raw or "").strip(), re.I)
+    if not m:
+        return None, None, None, "bad_photo_format"
+    try:
+        data = base64.b64decode(re.sub(r"\s+", "", m.group(2)), validate=True)
+    except (binascii.Error, ValueError):
+        return None, None, None, "bad_photo_format"
+    if not data:
+        return None, None, None, "bad_photo_format"
+    if len(data) > PHOTO_DATA_MAX_BYTES:
+        return None, None, None, "photo_too_large"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        ext, mime, declared = ".png", "image/png", "png"
+    elif data[:3] == b"\xff\xd8\xff":
+        ext, mime, declared = ".jpg", "image/jpeg", "jpeg"
+    elif len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        ext, mime, declared = ".webp", "image/webp", "webp"
+    else:
+        return None, None, None, "bad_photo_format"
+    want = m.group(1).lower()
+    if want == "jpg":
+        want = "jpeg"
+    if want != declared:
+        return None, None, None, "bad_photo_format"
+    return data, ext, mime, ""
 
 
 def _env_int(name, default):
@@ -218,6 +320,8 @@ def bot_view(name, rec):
         except Exception:
             token = ""
     token = token or str(rec.get("token") or "")
+    has_avatar = bool(_photo_file(_avatars_dir(), name)[0])
+    version = str(rec.get("updated_at") or rec.get("created") or "")
     return {
         "name": name,
         "jid": name + "@" + DOMAIN,
@@ -227,6 +331,8 @@ def bot_view(name, rec):
         "description": rec.get("description") or "",
         "about_text": rec.get("about_text") or rec.get("about") or "",
         "photo": str(rec.get("photo") or ""),
+        "has_avatar": has_avatar,
+        "avatar_url": ("/api/v1/botfather/bots/%s/photo?v=%s" % (name, urllib.parse.quote(version, safe=""))) if has_avatar else "",
         "category": str(rec.get("category") or ""),
         "commands": list(rec.get("commands") or []) if isinstance(rec.get("commands"), (list, tuple)) else [],
         "tags": normalize_tags(rec.get("tags")),
@@ -238,6 +344,8 @@ def bot_view(name, rec):
                               in ("pending", "approved", "rejected") else "approved"),
         "moderation_note": str(rec.get("moderation_note") or ""),
         "created": rec.get("created") or "",
+        "updated_at": str(rec.get("updated_at") or rec.get("created") or ""),
+        "last_modified": str(rec.get("updated_at") or rec.get("created") or ""),
         "profile_url": profile_url(name),
         "has_token": bool(token or rec.get("token_sha256") or rec.get("api_token_sha256")),
         "token_masked": _masked(token),
@@ -444,9 +552,72 @@ def update_bot(owner, name, payload):
             # Модерация ботов отключена: владелец сам решает, показывать ли
             # бота в каталоге (public on/off). Модерация — только для мини-приложений.
             rec["public"] = bool(payload.get("public"))
+        rec["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         bots[name] = rec
         _write_bots(bots)
     return bot_view(name, rec), None
+
+
+def save_bot_photo(owner, name, data_url=None, remove=False):
+    """Загрузить/заменить/удалить аватар бота.
+
+    -> ({"ok","bot"}, None) | (None, code). Владелец проверяется под тем же
+    flock, что и запись bots.json; файлы удаляются/заменяются атомарно.
+    """
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    name = str(name or "").strip().lower().lstrip("@")
+    with _bots_lock():
+        bots = _read_bots()
+        rec = bots.get(name)
+        if not rec:
+            return None, "not_found"
+        if str(rec.get("owner") or "") != uid:
+            return None, "forbidden"
+        if remove:
+            _remove_photo_files(_avatars_dir(), name)
+            rec["photo"] = ""
+            rec["avatar_updated"] = ""
+            rec["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            bots[name] = rec
+            _write_bots(bots)
+            return {"ok": True, "bot": bot_view(name, rec), "removed": True}, None
+        data, ext, _mime, code = _decode_photo_data_url(data_url)
+        if code:
+            return None, code
+        try:
+            _write_photo_file(_avatars_dir(), name, data, ext)
+        except Exception:
+            return None, "photo_save_failed"
+        rec["photo"] = ""
+        rec["avatar_updated"] = str(int(time.time()))
+        rec["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        bots[name] = rec
+        _write_bots(bots)
+    return {"ok": True, "bot": bot_view(name, rec)}, None
+
+
+def bot_photo(owner, name):
+    """Фото бота для владельца (в т.ч. приватного). -> ((bytes,mime), None)|(None,code)."""
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    name = str(name or "").strip().lower()
+    with _bots_lock():
+        rec = _read_bots().get(name)
+    if not rec:
+        return None, "not_found"
+    if str(rec.get("owner") or "") != uid:
+        return None, "forbidden"
+    path, ext = _photo_file(_avatars_dir(), name)
+    if not path:
+        return None, "not_found"
+    try:
+        with open(path, "rb") as f:
+            return (f.read(), PHOTO_EXT_MIME.get(ext, "application/octet-stream")), None
+    except Exception:
+        return None, "not_found"
 
 
 def _norm_commands(raw):
@@ -512,13 +683,7 @@ def delete_bot(owner, name):
         if isinstance(cur, dict) and str(cur.get("owner") or "") == uid:
             bots.pop(name, None)
             _write_bots(bots)
-    try:
-        for ext in (".png", ".jpg", ".jpeg", ".webp"):
-            p = os.path.join(os.environ.get("BOT_AVATARS_DIR", "/opt/botfather/avatars"), name + ext)
-            if os.path.isfile(p):
-                os.remove(p)
-    except Exception:
-        pass
+    _remove_photo_files(_avatars_dir(), name)
     _sync_dns(name, delete=True)
     invalidate_caches()
     return {"name": name, "deleted": True}, None
@@ -847,6 +1012,188 @@ def publish_widget(owner, payload):
         "api_url": "%s/api/v1/widgets/%s" % (public_base, item["id"]),
         "review_url": submissions._review_url(submission),
     }, None
+
+
+# --- Управление мини-приложениями владельцем (панель BotFather) ---------------
+
+def _decorate_miniapp(item, submission=None):
+    """Дополнить запись каталога полями, нужными панели управления."""
+    it = dict(item or {})
+    iid = str(it.get("id") or "")
+    has_file = bool(_photo_file(_miniapp_photos_dir(), iid)[0])
+    has_photo = bool(it.get("has_photo")) or has_file
+    version = str(it.get("photo_updated") or it.get("updated_at") or "")
+    it["public"] = submissions.is_item_public(it)
+    it["has_photo"] = has_photo
+    it["photo_owner_url"] = (
+        "/api/v1/botfather/miniapps/%s/photo?v=%s" %
+        (iid, urllib.parse.quote(version, safe=""))) if has_photo else ""
+    it["missing"] = submissions.miniapp_missing_fields(it)
+    it["last_modified"] = str(it.get("updated_at") or it.get("created_at") or "")
+    if submission is not None:
+        it["submission"] = submission
+    return it
+
+
+def list_miniapps(owner):
+    """Мои мини-приложения для панели управления (без виджетов)."""
+    entries, err = submissions.list_mine(owner)
+    if err:
+        return None, err
+    out = []
+    for entry in entries or []:
+        raw = entry.get("item") if isinstance(entry, dict) and "item" in entry else entry
+        if not isinstance(raw, dict):
+            continue
+        if str(raw.get("type") or "").lower() not in ("miniapp", ""):
+            continue
+        out.append(_decorate_miniapp(raw, entry.get("submission") if isinstance(entry, dict) else None))
+    return {"ok": True, "items": out}, None
+
+
+def create_miniapp(owner, payload):
+    """Создать приватное мини-приложение (по умолчанию public=False).
+
+    Публикация — отдельным явным переключателем set_miniapp_public после
+    заполнения обязательных полей. -> ({"ok","item"}, None) | (None, code).
+    """
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    payload = payload if isinstance(payload, dict) else {}
+    title = str(payload.get("title") or "").strip()
+    if not title:
+        return None, "bad_title"
+    url = str(payload.get("url") or "").strip()
+    if not url.startswith("https://"):
+        return None, "bad_url"
+    short_name = str(payload.get("short_name") or payload.get("id") or "").strip().lower()
+    if short_name:
+        if not submissions.SHORT_NAME_RE.match(short_name):
+            return None, "bad_short_name"
+        item_id = short_name
+    else:
+        short_name = "app_" + uuid.uuid4().hex[:10] + "_app"
+        item_id = short_name
+    if not catalog.catalog_valid_item_id(item_id):
+        return None, "bad_short_name"
+    draft = {
+        "id": item_id,
+        "type": "miniapp",
+        "title": title,
+        "url": url,
+        "short_name": short_name,
+        "description": payload.get("description") or "",
+        "icon": payload.get("icon") or "",
+        "photo": "",
+        "category": payload.get("category") or "",
+        "tags": payload.get("tags") or [],
+    }
+    if "permissions" in payload:
+        draft["permissions"] = payload.get("permissions")
+    item, err = submissions.create_draft(uid, draft)
+    if err:
+        return None, err
+    # Явно фиксируем private-состояние; в каталог элемент не попадает.
+    item, err = submissions.set_item_public(uid, item_id, False)
+    if err:
+        return None, err
+    return {"ok": True, "item": _decorate_miniapp(item)}, None
+
+
+def update_miniapp(owner, item_id, payload):
+    """Обновить настройки мини-приложения владельца (без смены приватности)."""
+    item, err = submissions.get_owned_item(owner, item_id)
+    if err:
+        return None, err
+    if str(item.get("type") or "").lower() not in ("miniapp", ""):
+        return None, "bad_type"
+    updated, err = submissions.update_owned_item(owner, item_id, payload)
+    if err:
+        return None, err
+    return {"ok": True, "item": _decorate_miniapp(updated)}, None
+
+
+def set_miniapp_public(owner, item_id, make_public):
+    """Переключить приватность мини-приложения. -> ({"ok","item"}, None)|(None, code)."""
+    item, err = submissions.get_owned_item(owner, item_id)
+    if err:
+        return None, err
+    if str(item.get("type") or "").lower() not in ("miniapp", ""):
+        return None, "bad_type"
+    item, err = submissions.set_item_public(owner, item_id, bool(make_public))
+    if err:
+        return None, err
+    return {"ok": True, "item": _decorate_miniapp(item)}, None
+
+
+def save_miniapp_photo(owner, item_id, data_url=None, remove=False):
+    """Загрузить/заменить/удалить фото мини-приложения (owner-scoped)."""
+    item, err = submissions.get_owned_item(owner, item_id)
+    if err:
+        return None, err
+    if str(item.get("type") or "").lower() not in ("miniapp", ""):
+        return None, "bad_type"
+    if remove:
+        _remove_photo_files(_miniapp_photos_dir(), item_id)
+        updated, err = submissions.set_item_photo(owner, item_id, "", False)
+        if err:
+            return None, err
+        return {"ok": True, "item": _decorate_miniapp(updated)}, None
+    data, ext, _mime, code = _decode_photo_data_url(data_url)
+    if code:
+        return None, code
+    try:
+        _write_photo_file(_miniapp_photos_dir(), item_id, data, ext)
+    except Exception:
+        return None, "photo_save_failed"
+    version = str(int(time.time()))
+    public_url = "%s/api/public/miniapps/%s/photo?v=%s" % (
+        PUBLIC_BASE.rstrip("/"), item_id, version)
+    updated, err = submissions.set_item_photo(owner, item_id, public_url, True, version)
+    if err:
+        return None, err
+    return {"ok": True, "item": _decorate_miniapp(updated)}, None
+
+
+def miniapp_photo(owner, item_id):
+    """Фото мини-приложения для владельца. -> ((bytes,mime), None)|(None,code)."""
+    item, err = submissions.get_owned_item(owner, item_id)
+    if err:
+        return None, err
+    if str(item.get("type") or "").lower() not in ("miniapp", ""):
+        return None, "bad_type"
+    path, ext = _photo_file(_miniapp_photos_dir(), item_id)
+    if not path:
+        return None, "not_found"
+    try:
+        with open(path, "rb") as f:
+            return (f.read(), PHOTO_EXT_MIME.get(ext, "application/octet-stream")), None
+    except Exception:
+        return None, "not_found"
+
+
+def public_miniapp_photo(item_id):
+    """Публичное фото только для опубликованного и не приватного элемента."""
+    item_id = str(item_id or "")
+    if not catalog.catalog_valid_item_id(item_id):
+        return None
+    with catalog._CATALOG_LOCK:
+        item = catalog._load_items_locked().get(item_id)
+        if not isinstance(item, dict):
+            return None
+        if str(item.get("type") or "").lower() not in ("miniapp", ""):
+            return None
+        if not submissions.is_item_public(item):
+            return None
+    path, ext = _photo_file(_miniapp_photos_dir(), item_id)
+    if not path:
+        return None
+    try:
+        with open(path, "rb") as f:
+            return (f.read(), PHOTO_EXT_MIME.get(ext, "application/octet-stream"))
+    except Exception:
+        return None
 
 
 # --- initData signing (P3.5) -------------------------------------------------

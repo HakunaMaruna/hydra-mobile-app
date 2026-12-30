@@ -3,248 +3,455 @@
 <head>
 <meta charset="utf-8">
 <meta property="og:title" content="BotFather — Hydra">
-<meta property="og:description" content="BotFather — мини-приложение для создания и управления ботами и публикации своих мини-приложений в каталог Hydra.
-
-Что умеет:
-• Создание бота: имя (username) и описание, токен показывается один раз
-• Управление ботами: показать/перевыпустить токен, включить публичность, редактировать имя, описание, «о боте» и теги
-• Публикация приложений: название, HTTPS-URL, short name, описание, иконка, категория и теги → заявка на модерацию
-• «Мои публикации»: статусы (Черновик/На модерации/Опубликовано/Отклонено), отправка, отзыв и апелляция
-
-Идентичность — через подписанный initData мини-приложения Hydra; открывается только из приложения.">
-<meta name="description" content="BotFather — мини-приложение для создания и управления ботами и публикации своих мини-приложений в каталог Hydra.
-
-Что умеет:
-• Создание бота: имя (username) и описание, токен показывается один раз
-• Управление ботами: показать/перевыпустить токен, включить публичность, редактировать имя, описание, «о боте» и теги
-• Публикация приложений: название, HTTPS-URL, short name, описание, иконка, категория и теги → заявка на модерацию
-• «Мои публикации»: статусы (Черновик/На модерации/Опубликовано/Отклонено), отправка, отзыв и апелляция
-
-Идентичность — через подписанный initData мини-приложения Hydra; открывается только из приложения.">
+<meta property="og:description" content="BotFather — панель управления ботами и мини-приложениями Hydra: приватность, фото, каталог и безопасное удаление.">
+<meta name="description" content="BotFather — панель управления ботами и мини-приложениями Hydra: приватность, фото, каталог и безопасное удаление.">
 <meta property="og:image" content="https://hydrachat.online/bots/avatars/botfather.png">
 <script src="/miniapps/hydra-gate.js"></script>
-
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>BotFather</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#111318;--card:#1A1D24;--line:#2A2D34;--accent:#4A90D9;--muted:#A9ABB1;--err:#FF6B6B;--ok:#4CAF7D}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:#fff;min-height:100vh;padding:16px 16px 32px}
-.hdr{margin-bottom:12px}
-.hdr-title{font-size:22px;font-weight:700}
-.hdr-sub{color:var(--muted);font-size:13px;margin-top:2px}
-
-/* Вкладки sticky: при длинных списках ботов переключение всегда под рукой. */
-.tabs{display:flex;gap:6px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin-bottom:8px;overflow-x:auto}
-.tab{flex:0 0 auto;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
-.tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
-
+:root{
+  --bg:#0b0e14; --bg-soft:#10141d; --card:#151b26; --card-2:#1a2130;
+  --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.15);
+  --text:#f3f6fb; --muted:#9aa6b8; --muted-2:#7d8a9e;
+  --accent:#7c9cff; --accent-strong:#5f82f5; --accent-soft:rgba(124,156,255,.14);
+  --ok:#5bd6a0; --ok-bg:rgba(91,214,160,.12); --ok-line:rgba(91,214,160,.28);
+  --warn:#f0c56a; --warn-bg:rgba(240,197,106,.12); --warn-line:rgba(240,197,106,.28);
+  --err:#ff8585; --err-bg:rgba(255,133,133,.11); --err-line:rgba(255,133,133,.3);
+  --shadow:0 18px 50px rgba(0,0,0,.35); --radius:18px;
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,system-ui,sans-serif;
+  background:radial-gradient(900px 460px at 8% -8%,rgba(95,130,245,.15),transparent 60%),radial-gradient(700px 420px at 100% 0%,rgba(91,214,160,.06),transparent 55%),var(--bg);
+  color:var(--text);min-height:100vh;line-height:1.45;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+button,input,textarea,select{font:inherit}
+button{color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.hidden{display:none!important}
+.shell{max-width:1120px;margin:0 auto;padding:22px 20px 64px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand-mark{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#8aa6ff,#4c6fe8);display:grid;place-items:center;box-shadow:0 8px 24px rgba(76,111,232,.35);flex:0 0 auto}
+.brand-mark svg{width:26px;height:26px}
+.brand-title{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1.1}
+.brand-sub{font-size:12.5px;color:var(--muted);margin-top:3px}
+.who{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.035);color:var(--muted);font-size:12.5px;white-space:nowrap;max-width:40vw;overflow:hidden;text-overflow:ellipsis}
+.who-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(91,214,160,.14);flex:0 0 auto}
+.tabs-wrap{position:sticky;top:0;z-index:10;padding:8px 0 12px;background:linear-gradient(180deg,var(--bg) 75%,transparent);margin:0 -4px 6px}
+.tabs{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:rgba(16,20,29,.88);backdrop-filter:blur(14px);width:fit-content;max-width:100%;overflow-x:auto}
+.tab{border:0;background:transparent;color:var(--muted);padding:9px 14px;border-radius:10px;font-size:13.5px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;transition:background .18s,color .18s}
+.tab:hover{color:var(--text)}
+.tab.active{background:var(--accent);color:#081021;box-shadow:0 4px 14px rgba(124,156,255,.25)}
+.tab-count{font-size:11.5px;font-weight:750;background:rgba(255,255,255,.1);color:inherit;border-radius:999px;padding:1px 7px;min-width:22px;text-align:center}
+.tab.active .tab-count{background:rgba(8,16,33,.14)}
 .view{display:none}
-.view.show{display:block}
-
-.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;border:1px solid var(--line)}
-.label{color:var(--muted);font-size:12px;margin:10px 0 6px}
-.label:first-child{margin-top:0}
-input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);color:#fff;border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit}
-textarea{resize:vertical;min-height:64px}
-.btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;margin-top:12px}
-.btn:active{opacity:.8}
-.btn.block{width:100%}
-.btn.sm{padding:7px 10px;font-size:12.5px;border-radius:9px;margin:0}
-.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
-.btn.danger{background:transparent;border:1px solid var(--err);color:var(--err)}
-
-.muted{color:var(--muted);font-size:13px}
-.err{color:var(--err);font-size:13px;margin-top:8px}
-.hint{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.45}
-
-.bot-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.bot-head-l{display:flex;align-items:center;gap:10px;min-width:0}
-.bot-name{font-size:16px;font-weight:700;word-break:break-all}
-.bot-meta{color:var(--muted);font-size:12px;margin-top:4px;word-break:break-all}
-.bot-desc{font-size:13px;margin-top:8px;color:#D8DADF}
-.bot-token{margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
-.bot-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.pub-preview{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.03)}
-.pub-preview img{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:0 0 auto}
-.pub-preview-body{min-width:0}
-.pub-preview-title{font-weight:600;font-size:14px}
-.pub-preview-desc{font-size:12px;color:var(--muted);margin-top:3px;white-space:pre-wrap}
-.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
-.pill.on{background:#1E3A2A;color:var(--ok);border:1px solid #2C5A40}
-.pill.off{background:#2A2D34;color:var(--muted);border:1px solid #3A3D44}
-.pill.st{padding:3px 10px}
-.pill.widget{background:#102F3A;color:#8CC8FF;border:1px solid #1E4B5C;margin-left:6px}
-.st-draft{background:#2A2D34;color:#C9CBD0}
-.st-pending{background:#3A3320;color:#E8C45A}
-.st-published{background:#1E3A2A;color:var(--ok)}
-.st-rejected{background:#3A2222;color:var(--err)}
-
-/* Модалка токена и тост. */
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
-.modal.show{display:flex}
-.modal-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:420px;max-height:88vh;overflow:auto}
-.modal-title{font-size:17px;font-weight:700;margin-bottom:8px}
-.token-box{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;word-break:break-all;margin:10px 0}
-.warn{color:#E8C45A;font-size:12.5px;line-height:1.45;margin-top:8px}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);background:#22252C;border:1px solid var(--line);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
+.view.show{display:block;animation:viewIn .22s ease both}
+.view-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:10px 0 14px}
+.view-title{font-size:19px;font-weight:750;letter-spacing:-.01em}
+.view-sub{color:var(--muted);font-size:13px;margin-top:3px}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-bottom:16px}
+.search-wrap{position:relative;flex:1 1 220px;min-width:180px}
+.search-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--muted-2);pointer-events:none}
+.search-input{width:100%;min-height:42px;padding:10px 12px 10px 36px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:13.5px}
+.search-input::placeholder{color:var(--muted-2)}
+.filter-chips{display:inline-flex;padding:3px;gap:2px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.chip-btn{border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:9px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.chip-btn:hover{color:var(--text)}
+.chip-btn.active{background:var(--card-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.sort-select{min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:0 34px 0 12px;font-size:13px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa6b8' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:10px 15px;border-radius:12px;border:1px solid transparent;font-size:13.5px;font-weight:650;cursor:pointer;transition:transform .12s,background .16s,border-color .16s,opacity .16s;white-space:nowrap}
+.btn svg{width:16px;height:16px}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+.btn-primary{background:var(--accent);color:#081021;box-shadow:0 6px 18px rgba(124,156,255,.22)}
+.btn-primary:hover:not(:disabled){background:#90adff}
+.btn-secondary{background:var(--card-2);border-color:var(--line-strong);color:var(--text)}
+.btn-secondary:hover:not(:disabled){border-color:rgba(255,255,255,.25)}
+.btn-ghost{background:rgba(255,255,255,.035);border-color:var(--line);color:var(--text)}
+.btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.07);border-color:var(--line-strong)}
+.btn-danger{background:#e05c5c;color:#fff;box-shadow:0 6px 18px rgba(224,92,92,.22)}
+.btn-danger:hover:not(:disabled){background:#ee6f6f}
+.btn-danger-soft{background:transparent;border-color:var(--err-line);color:var(--err)}
+.btn-sm{min-height:36px;padding:7px 11px;font-size:12.5px;border-radius:10px}
+.btn-block{width:100%}
+.icon-btn{width:38px;height:38px;min-height:38px;padding:0;display:inline-grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--muted);cursor:pointer;transition:background .16s,color .16s,border-color .16s;flex:0 0 auto}
+.icon-btn svg{width:17px;height:17px}
+.icon-btn:hover:not(:disabled){color:var(--text);background:rgba(255,255,255,.07);border-color:var(--line-strong)}
+.icon-btn.danger:hover:not(:disabled){color:var(--err);border-color:var(--err-line);background:var(--err-bg)}
+.icon-btn:disabled{opacity:.5;cursor:default}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
+.entity-card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent),var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:11px;min-width:0;animation:cardIn .28s ease both;transition:border-color .18s,transform .18s,box-shadow .18s}
+.entity-card:hover{border-color:var(--line-strong);transform:translateY(-1px);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.entity-card:nth-child(2){animation-delay:.03s}.entity-card:nth-child(3){animation-delay:.06s}.entity-card:nth-child(4){animation-delay:.09s}.entity-card:nth-child(5){animation-delay:.12s}.entity-card:nth-child(6){animation-delay:.15s}
+.card-top{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.avatar{position:relative;width:56px;height:56px;border-radius:16px;overflow:hidden;flex:0 0 auto;background:linear-gradient(145deg,#2a3859,#1b2436);display:grid;place-items:center;border:1px solid var(--line);font-weight:750;font-size:20px;color:#dbe6ff}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.avatar.app{background:linear-gradient(145deg,#1f3a35,#17282a)}
+.card-title-wrap{min-width:0;flex:1}
+.card-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.card-title{font-size:16px;font-weight:720;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere;word-break:break-word}
+.card-handle{color:var(--muted);font-size:12.5px;margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.card-desc{font-size:13.5px;color:#d5dcea;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-height:20px}
+.placeholder-text{color:var(--muted-2)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap;flex:0 0 auto;border:1px solid transparent}
+.badge svg{width:11px;height:11px}
+.badge-public{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+.badge-private{background:rgba(255,255,255,.05);color:#c5cfdf;border-color:var(--line)}
+.visibility-note{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);background:rgba(255,255,255,.025);border:1px dashed var(--line);border-radius:9px;padding:6px 9px}
+.visibility-note svg{width:13px;height:13px;flex:0 0 auto}
+.visibility-note.visibility-public{color:#b9e8d5;border-color:var(--ok-line);background:rgba(91,214,160,.05)}
+.card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;padding:3px 8px;border-radius:7px;white-space:nowrap}
+.chip svg{width:11px;height:11px}
+.chip-type{background:var(--accent-soft);color:#b9c9ff}
+.chip-ok{background:var(--ok-bg);color:var(--ok)}
+.chip-warn{background:var(--warn-bg);color:var(--warn)}
+.chip-danger{background:var(--err-bg);color:var(--err)}
+.chip-muted{background:rgba(255,255,255,.055);color:var(--muted)}
+.meta-date{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted-2)}
+.meta-date svg{width:11px;height:11px}
+.token-line{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.token-line code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:#cfd8e8}
+.card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:auto;padding-top:2px}
+.card-actions .btn{flex:0 0 auto}
+.card-actions .icon-btn{width:36px;height:36px;min-height:36px}
+.empty-state{grid-column:1/-1;border:1px dashed var(--line-strong);border-radius:22px;padding:44px 22px;text-align:center;background:radial-gradient(400px 180px at 50% 0%,rgba(124,156,255,.08),transparent 70%),rgba(21,27,38,.55);animation:cardIn .25s ease both}
+.empty-art{width:72px;height:72px;border-radius:22px;margin:0 auto 14px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);border:1px solid rgba(124,156,255,.22)}
+.empty-art svg{width:34px;height:34px}
+.empty-title{font-size:17px;font-weight:720;margin-bottom:6px}
+.empty-text{color:var(--muted);font-size:13.5px;max-width:420px;margin:0 auto 18px;line-height:1.55}
+.error-state{grid-column:1/-1;border:1px solid var(--err-line);background:var(--err-bg);border-radius:18px;padding:26px 20px;text-align:center}
+.error-state .empty-art{background:var(--err-bg);color:var(--err);border-color:var(--err-line)}
+.skeleton-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.sk{position:relative;overflow:hidden;background:rgba(255,255,255,.06);border-radius:8px}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);transform:translateX(-100%);animation:shimmer 1.4s infinite}
+.sk-row{display:flex;gap:12px;align-items:center}
+.sk-avatar{width:56px;height:56px;border-radius:16px;flex:0 0 auto}
+.sk-line{height:12px}.sk-line.w40{width:40%}.sk-line.w70{width:70%}.sk-line.w90{width:90%}.sk-line.w60{width:60%}.sk-actions{height:36px;width:100%;margin-top:6px}
+.help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.help-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.help-icon{width:38px;height:38px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;margin-bottom:11px}
+.help-icon svg{width:18px;height:18px}
+.help-title{font-size:15px;font-weight:700;margin-bottom:6px}
+.help-text{color:var(--muted);font-size:13px;line-height:1.6}
+.help-link{display:inline-flex;align-items:center;gap:6px;margin-top:14px;font-size:13px;font-weight:600;text-decoration:none}
+.help-link svg{width:14px;height:14px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;color:var(--muted);font-size:12.5px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{width:14px;height:14px;color:var(--accent)}
+/* Drawer / create & settings panel */
+.overlay{position:fixed;inset:0;z-index:40;background:rgba(3,6,12,.66);backdrop-filter:blur(4px);display:none;align-items:stretch;justify-content:flex-end}
+.overlay.show{display:flex;animation:overlayIn .18s ease both}
+.panel{width:min(480px,100%);height:100%;background:var(--bg-soft);border-left:1px solid var(--line-strong);box-shadow:var(--shadow);display:flex;flex-direction:column;animation:panelIn .26s cubic-bezier(.2,.8,.2,1) both}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 20px 14px;border-bottom:1px solid var(--line)}
+.panel-eyebrow{font-size:11px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:5px}
+.panel-title{font-size:20px;font-weight:760;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
+.panel-sub{font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+.panel-body{flex:1;overflow-y:auto;padding:18px 20px 22px;overscroll-behavior:contain}
+.panel-foot{border-top:1px solid var(--line);padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:rgba(16,20,29,.96)}
+.panel-error{color:var(--err);font-size:12.5px;line-height:1.45;margin-bottom:8px;min-height:0;overflow-wrap:anywhere}
+.panel-error:empty{display:none}
+.panel-foot-actions{display:flex;gap:8px;justify-content:flex-end}
+.panel-foot-actions .btn{flex:1}
+.field{margin-bottom:15px;min-width:0}
+.field:last-child{margin-bottom:0}
+.field label,.field-label{display:block;font-size:12.5px;font-weight:650;color:#cdd6e5;margin-bottom:6px}
+.field input,.field textarea,.field select{width:100%;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:11px 12px;font-size:14px;min-height:44px}
+.field textarea{resize:vertical;min-height:86px;line-height:1.5}
+.field input::placeholder,.field textarea::placeholder{color:var(--muted-2)}
+.field input:focus,.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field input[aria-invalid="true"],.field textarea[aria-invalid="true"]{border-color:var(--err-line);box-shadow:0 0 0 3px var(--err-bg)}
+.field-hint{font-size:11.5px;color:var(--muted-2);margin-top:5px;line-height:1.45}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.info-box{display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border-radius:12px;background:rgba(124,156,255,.07);border:1px solid rgba(124,156,255,.18);color:#c9d4e8;font-size:12.5px;line-height:1.5;margin:14px 0}
+.info-box svg{width:16px;height:16px;flex:0 0 auto;margin-top:1px;color:var(--accent)}
+.info-box.info-warn{background:var(--warn-bg);border-color:var(--warn-line);color:#ead9b4}
+.info-box.info-warn svg{color:var(--warn)}
+.info-box b{color:var(--text)}
+.photo-field{display:flex;gap:14px;align-items:flex-start;margin-bottom:18px;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.photo-preview{width:82px;height:82px;border-radius:18px;overflow:hidden;flex:0 0 auto;background:linear-gradient(145deg,#2a3859,#1b2436);display:grid;place-items:center;border:1px solid var(--line-strong);color:#cfdcff}
+.photo-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-placeholder svg{width:26px;height:26px}
+.photo-controls{min-width:0;flex:1}
+.photo-label{font-size:13px;font-weight:650;color:#cdd6e5;margin-bottom:3px}
+.photo-hint{font-size:11.5px;color:var(--muted-2);line-height:1.4;margin-bottom:9px}
+.photo-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.privacy-options{display:grid;gap:8px}
+.privacy-option{position:relative;display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;transition:border-color .16s,background .16s}
+.privacy-option:hover{border-color:var(--line-strong)}
+.privacy-option input{position:absolute;opacity:0;pointer-events:none}
+.privacy-radio{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--muted-2);flex:0 0 auto;margin-top:1px;display:grid;place-items:center}
+.privacy-radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);transform:scale(0);transition:transform .14s}
+.privacy-option input:checked ~ .privacy-radio{border-color:var(--accent)}
+.privacy-option input:checked ~ .privacy-radio::after{transform:scale(1)}
+.privacy-option:has(input:checked){border-color:rgba(124,156,255,.55);background:rgba(124,156,255,.07)}
+.privacy-option input:focus-visible ~ .privacy-radio{outline:2px solid var(--accent);outline-offset:2px}
+.privacy-option input:disabled ~ *{opacity:.5}
+.privacy-option-title{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:650}
+.privacy-option-title svg{width:14px;height:14px;color:var(--accent)}
+.privacy-option-desc{display:block;font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px}
+.readonly-block{border:1px solid var(--line);border-radius:13px;background:var(--card);padding:12px;margin:14px 0}
+.readonly-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;font-size:12.5px;min-width:0}
+.readonly-row + .readonly-row{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
+.readonly-key{color:var(--muted);flex:0 0 auto}
+.readonly-val{display:flex;align-items:center;gap:6px;min-width:0;justify-content:flex-end;flex-wrap:wrap;color:#dfe6f3;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.readonly-val .icon-btn{width:30px;height:30px;min-height:30px}
+.token-panel-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.missing-box{background:var(--err-bg);border:1px solid var(--err-line);color:#ffd0d0;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin:0 0 14px}
+/* Token modal / confirm dialog */
+.modal{position:fixed;inset:0;z-index:55;background:rgba(3,6,12,.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:16px}
+.modal.show{display:flex;animation:overlayIn .16s ease both}
+.modal-box{background:var(--bg-soft);border:1px solid var(--line-strong);border-radius:20px;padding:20px;width:100%;max-width:430px;max-height:88vh;overflow:auto;box-shadow:var(--shadow);animation:modalIn .22s cubic-bezier(.2,.8,.2,1) both}
+.modal#modal{z-index:65}
+.modal-icon{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;margin-bottom:12px;background:var(--err-bg);color:var(--err);border:1px solid var(--err-line)}
+.modal-icon svg{width:20px;height:20px}
+.modal-title{font-size:18px;font-weight:750;letter-spacing:-.01em;margin-bottom:7px;overflow-wrap:anywhere}
+.modal-text{font-size:13.5px;color:var(--muted);line-height:1.55;overflow-wrap:anywhere}
+.modal-text strong{color:var(--text);font-weight:650}
+.modal-actions{display:flex;gap:8px;margin-top:18px}
+.modal-actions .btn{flex:1}
+.token-box{background:var(--card);border:1px solid var(--line-strong);border-radius:12px;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;word-break:break-all;margin:12px 0;color:#e8edf8}
+.warn{color:var(--warn);font-size:12.5px;line-height:1.5;margin-top:8px}
+.toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-12px);background:#222b3b;border:1px solid var(--line-strong);color:#fff;padding:11px 16px;border-radius:13px;font-size:13px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:80;max-width:min(92vw,460px);text-align:center;line-height:1.45;box-shadow:var(--shadow)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-.toast.err{border-color:var(--err);color:#FFD3D3}
-
-/* Экран «откройте из приложения» перекрывает всё, пока нет моста Hydra. */
-.gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px;z-index:40;text-align:center}
+.toast.err{border-color:var(--err-line);color:#ffd3d3;background:#2b1d22}
+.toast.ok{border-color:var(--ok-line)}
+/* Gate */
+.gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px;z-index:100;text-align:center}
 .gate.show{display:flex}
-.gate-box{max-width:420px}
-.gate-title{font-size:20px;font-weight:700;margin-bottom:10px}
-.gate-text{color:var(--muted);font-size:14px;line-height:1.5}
-.gate-link{display:inline-block;margin-top:16px;color:var(--accent);font-size:14px;text-decoration:none}
-select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit}
-.perms{display:flex;flex-wrap:wrap;gap:8px 14px;margin:2px 0 8px;font-size:13px;color:#D8DADF}
-.perms label,.check{display:flex;align-items:center;gap:6px;font-size:13px;color:#D8DADF}
-.check{margin:8px 0 12px}
+.gate-box{max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 22px;box-shadow:var(--shadow)}
+.gate-title{font-size:20px;font-weight:750;margin-bottom:10px}
+.gate-text{color:var(--muted);font-size:13.5px;line-height:1.55}
+.gate-link{display:inline-block;margin-top:16px;color:var(--accent);font-size:13.5px;text-decoration:none}
+@keyframes viewIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes overlayIn{from{opacity:0}to{opacity:1}}
+@keyframes panelIn{from{opacity:.6;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes modalIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes shimmer{100%{transform:translateX(100%)}}
+@media(max-width:720px){
+  .shell{padding:14px 13px 52px}
+  .topbar{margin-bottom:12px;gap:10px}
+  .brand-mark{width:38px;height:38px;border-radius:12px}
+  .brand-title{font-size:19px}
+  .brand-sub{font-size:11.5px}
+  .tabs-wrap{top:0;margin-left:-13px;margin-right:-13px;padding-left:13px;padding-right:13px}
+  .view-head{align-items:flex-start;flex-direction:column;gap:10px;margin-top:4px}
+  .view-head .btn{width:100%}
+  .toolbar{gap:8px}
+  .search-wrap{flex-basis:100%}
+  .filter-chips{flex:1 1 auto;justify-content:space-between}
+  .tabs{width:100%;gap:2px}
+  .tab{padding:8px 10px;font-size:12.5px;gap:5px;flex:0 0 auto}
+  .tab-count{display:none}
+  .chip-btn{flex:1;min-height:36px}
+  .sort-select{flex:1 1 140px}
+  .panel{width:100%;border-left:0;border-top:1px solid var(--line-strong);height:94vh;margin-top:6vh;border-radius:22px 22px 0 0;animation:sheetIn .25s cubic-bezier(.2,.8,.2,1) both}
+  .overlay.show{align-items:flex-end}
+  .panel-head{padding:16px 16px 12px}
+  .panel-body{padding:15px 16px 18px}
+  .panel-foot{padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .field-row{grid-template-columns:1fr}
+  .card-actions .btn:not(.btn-danger-soft){flex:1 1 auto}
+  .modal-actions{flex-direction:column-reverse}
+  .modal-actions .btn{width:100%}
+}
+@keyframes sheetIn{from{opacity:.6;transform:translateY(28px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
-
-<header class="hdr">
-  <div class="hdr-title">BotFather</div>
-  <div class="hdr-sub">Боты и публикация мини-приложений</div>
-</header>
-
-<nav class="tabs" id="tabs">
-  <button class="tab active" id="tabbtn-bots" data-tab="bots" type="button">Боты</button>
-  <button class="tab" id="tabbtn-publish" data-tab="publish" type="button">Публикация</button>
-  <button class="tab" id="tabbtn-mine" data-tab="mine" type="button">Мои публикации</button>
-  <button class="tab" id="tabbtn-help" data-tab="help" type="button">Помощь</button>
-</nav>
-
-<main id="views">
-  <section class="view show" id="view-bots">
-    <form class="card" id="newbot-form">
-      <div class="label">Имя бота (username)</div>
-      <input id="newbot-name" placeholder="my_helper_bot" autocomplete="off" spellcheck="false">
-      <div class="label">Описание (необязательно)</div>
-      <input id="newbot-desc" placeholder="Что делает бот" autocomplete="off">
-      <button class="btn block" type="submit">Создать бота</button>
-      <div class="hint">После создания токен показывается один раз — сохраните его.</div>
-    </form>
-    <div id="bots-list"></div>
-  </section>
-
-  <section class="view" id="view-publish">
-    <form class="card" id="pub-form">
-      <div class="label">Название приложения *</div>
-      <input id="pub-title" placeholder="Мой бот-помощник" autocomplete="off">
-      <div class="label">URL (обязательно https) *</div>
-      <input id="pub-url" placeholder="https://example.com/app" autocomplete="off" spellcheck="false">
-      <div class="label">Короткое имя (slug)</div>
-      <input id="pub-short" placeholder="my_helper" autocomplete="off" spellcheck="false">
-      <div class="label">Описание</div>
-      <textarea id="pub-desc" placeholder="Что умеет приложение"></textarea>
-      <div class="label">Иконка (URL или emoji)</div>
-      <input id="pub-icon" placeholder="emoji или https://…/icon.png" autocomplete="off">
-      <div class="label">Категория</div>
-      <input id="pub-cat" placeholder="utilities" autocomplete="off">
-      <div class="label">Теги (через запятую)</div>
-      <input id="pub-tags" placeholder="бот, помощник, утилита" autocomplete="off">
-      <button class="btn block" type="submit">Отправить на модерацию</button>
-      <div class="hint">Сервер проверит, что приложение открывается по HTTPS-ссылке, и сразу добавит рабочую ссылку с превью в заявку на модерацию. Статус смотрите во вкладке «Мои публикации».</div>
-    </form>
-  </section>
-
-  <section class="view" id="view-mine">
-    <div id="mine-list"></div>
-  </section>
-
-  <section class="view" id="view-help">
-    <div class="card">
-      <div class="hdr-title" style="font-size:17px">Как создать бота</div>
-      <div class="hint">Вкладка «Боты» → введите username (например <b>my_helper_bot</b>) → «Создать бота». Сервер вернёт токен — это пароль бота, храните его в секрете и никому не показывайте. Токен виден полностью только при создании и перевыпуске; в списке он замаскирован.</div>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#081021" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="4"/><path d="M9 3v4M15 3v4"/><circle cx="9.5" cy="13" r="1" fill="#081021"/><circle cx="14.5" cy="13" r="1" fill="#081021"/><path d="M9 16.5h6"/></svg>
+      </div>
+      <div style="min-width:0">
+        <div class="brand-title">BotFather</div>
+        <div class="brand-sub">Панель ботов и мини-приложений</div>
+      </div>
     </div>
-    <div class="card">
-      <div class="hdr-title" style="font-size:17px">Как опубликовать приложение</div>
-      <div class="hint">Вкладка «Публикация» → заполните название и HTTPS-ссылку → «Отправить на модерацию». После проверки модератором приложение появится в каталоге. Отклонили — во вкладке «Мои публикации» можно «Оспорить» с пояснением.</div>
-    </div>
-    <div class="card">
-      <div class="hdr-title" style="font-size:17px">Лимиты</div>
-      <div class="hint">До 5 ботов всего и до 3 новых в сутки. Зарезервированные имена (botfather, support, admin и т.п.) недоступны.</div>
-      <a class="gate-link" href="https://hydrachat.online/docs/ru/miniapps.html" target="_blank" rel="noopener">Документация для разработчиков →</a>
-    </div>
-  </section>
-</main>
+    <div class="who" id="who" title="Вы вошли через Hydra"><span class="who-dot"></span><span id="who-name">Hydra</span></div>
+  </header>
 
-<div class="modal" id="modal">
+  <div class="tabs-wrap">
+    <nav class="tabs" id="tabs" aria-label="Разделы BotFather">
+      <button class="tab active" id="tabbtn-bots" data-tab="bots" type="button">Мои боты <span class="tab-count" id="count-bots">0</span></button>
+      <button class="tab" id="tabbtn-apps" data-tab="apps" type="button">Мои мини-приложения <span class="tab-count" id="count-apps">0</span></button>
+      <button class="tab" id="tabbtn-help" data-tab="help" type="button">Помощь</button>
+    </nav>
+  </div>
+
+  <main id="views">
+    <section class="view show" id="view-bots" aria-labelledby="title-bots">
+      <div class="view-head">
+        <div>
+          <h1 class="view-title" id="title-bots">Мои боты</h1>
+          <p class="view-sub">Новые боты приватные — доступны только по ссылке, пока вы не опубликуете их.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-new-bot" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Новый бот</button>
+      </div>
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input class="search-input" id="bot-search" type="search" placeholder="Поиск по ботам…" aria-label="Поиск по ботам" autocomplete="off">
+        </div>
+        <div class="filter-chips" id="filter-bots" role="group" aria-label="Фильтр приватности ботов">
+          <button class="chip-btn active" id="fbots-all" data-scope="bots" data-filter="all" type="button" aria-pressed="true">Все</button>
+          <button class="chip-btn" id="fbots-private" data-scope="bots" data-filter="private" type="button" aria-pressed="false">Приватные</button>
+          <button class="chip-btn" id="fbots-public" data-scope="bots" data-filter="public" type="button" aria-pressed="false">Публичные</button>
+        </div>
+        <select class="sort-select" id="bot-sort" aria-label="Сортировка ботов">
+          <option value="updated">Сначала изменённые</option>
+          <option value="name">По имени</option>
+        </select>
+      </div>
+      <div class="cards" id="bots-list" aria-live="polite"></div>
+    </section>
+
+    <section class="view" id="view-apps" aria-labelledby="title-apps">
+      <div class="view-head">
+        <div>
+          <h1 class="view-title" id="title-apps">Мои мини-приложения</h1>
+          <p class="view-sub">Приватные видны только по ссылке. Публичные сразу появляются в каталоге Hydra.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-new-app" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Новое приложение</button>
+      </div>
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input class="search-input" id="app-search" type="search" placeholder="Поиск по приложениям…" aria-label="Поиск по мини-приложениям" autocomplete="off">
+        </div>
+        <div class="filter-chips" id="filter-apps" role="group" aria-label="Фильтр приватности мини-приложений">
+          <button class="chip-btn active" id="fapps-all" data-scope="apps" data-filter="all" type="button" aria-pressed="true">Все</button>
+          <button class="chip-btn" id="fapps-private" data-scope="apps" data-filter="private" type="button" aria-pressed="false">Приватные</button>
+          <button class="chip-btn" id="fapps-public" data-scope="apps" data-filter="public" type="button" aria-pressed="false">Публичные</button>
+        </div>
+        <select class="sort-select" id="app-sort" aria-label="Сортировка мини-приложений">
+          <option value="updated">Сначала изменённые</option>
+          <option value="name">По имени</option>
+        </select>
+      </div>
+      <div class="cards" id="apps-list" aria-live="polite"></div>
+    </section>
+
+    <section class="view" id="view-help" aria-labelledby="title-help">
+      <div class="view-head">
+        <div>
+          <h1 class="view-title" id="title-help">Помощь</h1>
+          <p class="view-sub">Коротко о приватности, каталоге и безопасности.</p>
+        </div>
+      </div>
+      <div class="help-grid">
+        <div class="help-card">
+          <div class="help-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <div class="help-title">Приватность</div>
+          <div class="help-text">Приватный бот или мини-приложение не показывается в каталоге — открыть его можно только по прямой ссылке. Публичный появляется в каталоге сразу после переключения.</div>
+          <div class="legend"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Приватный — только по ссылке</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 2.5 3 13.5 0 16M12 4c-3 2.5-3 13.5 0 16"/></svg>Публичный — в каталоге</span></div>
+        </div>
+        <div class="help-card">
+          <div class="help-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l7 3v6c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+          <div class="help-title">Что нужно для публикации</div>
+          <div class="help-text">У мини-приложения должны быть название, описание и фото или иконка. Если чего-то не хватает, панель покажет список и подсветит поля. Для бота публикация доступна сразу.</div>
+        </div>
+        <div class="help-card">
+          <div class="help-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 8v4M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg></div>
+          <div class="help-title">Фото и удаление</div>
+          <div class="help-text">Загружайте JPG, PNG или WebP до 5 МБ — фото автоматически кадрируется в квадрат и сжимается. Удаление необратимо: бот перестаёт работать, а мини-приложение исчезает из каталога и списка.</div>
+          <a class="help-link" href="https://hydrachat.online/docs/ru/miniapps.html" target="_blank" rel="noopener">Документация для разработчиков <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Скрытый legacy-блок: старые хуки self-test и совместимость публикации через модерацию. -->
+<div id="legacy-mine" class="hidden" aria-hidden="true">
+  <form id="pub-form">
+    <input id="pub-title"><input id="pub-url"><input id="pub-short"><textarea id="pub-desc"></textarea>
+    <input id="pub-icon"><input id="pub-cat"><input id="pub-tags">
+  </form>
+  <div id="mine-list"></div>
+</div>
+
+<!-- Панель создания/настроек -->
+<div class="overlay" id="panel-overlay" aria-hidden="true">
+  <aside class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1">
+    <header class="panel-head">
+      <div style="min-width:0">
+        <div class="panel-eyebrow" id="panel-eyebrow"></div>
+        <h2 class="panel-title" id="panel-title"></h2>
+        <p class="panel-sub" id="panel-sub"></p>
+      </div>
+      <button class="icon-btn" id="panel-close" type="button" aria-label="Закрыть панель"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="panel-body" id="panel-body"></div>
+    <footer class="panel-foot">
+      <div class="panel-error" id="panel-error" role="alert"></div>
+      <div class="panel-foot-actions">
+        <button class="btn btn-ghost" id="panel-cancel" type="button">Отмена</button>
+        <button class="btn btn-primary" id="panel-save" type="button">Сохранить</button>
+      </div>
+    </footer>
+  </aside>
+</div>
+
+<!-- Модалка токена -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <div class="modal-box">
     <div class="modal-title" id="modal-title">Токен</div>
     <div class="token-box" id="modal-token"></div>
     <div class="warn" id="modal-warn"></div>
-    <button class="btn block" id="modal-copy" type="button">Скопировать токен</button>
-    <button class="btn block ghost" id="modal-close" type="button">Закрыть</button>
+    <button class="btn btn-primary btn-block" id="modal-copy" type="button" style="margin-top:14px">Скопировать токен</button>
+    <button class="btn btn-ghost btn-block" id="modal-close" type="button" style="margin-top:8px">Закрыть</button>
   </div>
 </div>
 
-<div class="modal" id="edit-modal">
+<!-- Подтверждение опасных действий -->
+<div class="modal" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
   <div class="modal-box">
-    <div class="modal-title" id="edit-title">Редактировать бота</div>
-    <div class="label">Отображаемое имя</div>
-    <input id="edit-display" autocomplete="off">
-    <div class="label">Описание</div>
-    <textarea id="edit-desc"></textarea>
-    <div class="label">О боте</div>
-    <textarea id="edit-about"></textarea>
-    <div class="label">Фото (HTTPS-ссылка на картинку)</div>
-    <input id="edit-photo" placeholder="https://…/photo.png" autocomplete="off" spellcheck="false">
-    <div class="label">Категория</div>
-    <input id="edit-cat" placeholder="utilities" autocomplete="off">
-    <div class="label">Команды (каждая с новой строки: /команда описание)</div>
-    <textarea id="edit-commands" placeholder="/start Запустить бота&#10;/help Помощь"></textarea>
-    <div class="label">Теги (через запятую)</div>
-    <input id="edit-tags" autocomplete="off">
-    <label class="check"><input type="checkbox" id="edit-public"> Показывать в каталоге (публичный бот)</label>
-    <div class="hint">Приватный бот виден только вам; публичный появляется в каталоге сразу — модерация для ботов не нужна.</div>
-    <button class="btn block" id="edit-save" type="button">Сохранить</button>
-    <button class="btn block ghost" id="edit-cancel" type="button">Отмена</button>
+    <div class="modal-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 8v5M12 17h.01"/><path d="M10.3 4.6L3 17.5A2 2 0 0 0 4.7 20.5h14.6a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0z"/></svg></div>
+    <div class="modal-title" id="confirm-title">Подтвердите действие</div>
+    <div class="modal-text" id="confirm-text"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="confirm-cancel" type="button">Отмена</button>
+      <button class="btn btn-danger" id="confirm-ok" type="button">Подтвердить</button>
+    </div>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<div class="gate" id="gate">
+<div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
   <div class="gate-box">
-    <div class="gate-title">Откройте из приложения Hydra</div>
-    <div class="gate-text">Эта страница — мини-приложение BotFather. Она работает только внутри мессенджера Hydra: в браузере нет подписи пользователя, и сервер не пустит к ботам.</div>
+    <div class="gate-title" id="gate-title">Откройте из приложения Hydra</div>
+    <div class="gate-text">Эта страница — мини-приложение BotFather. Она работает только внутри мессенджера Hydra: в браузере нет подписи пользователя, и сервер не пустит к вашим ботам и приложениям.</div>
     <div class="gate-text" style="margin-top:10px">Откройте Hydra → раздел ботов → «Создать бота» или «Опубликовать приложение».</div>
-    <button class="btn block" id="gate-retry" type="button" style="margin-top:14px">Повторить</button>
+    <button class="btn btn-primary btn-block" id="gate-retry" type="button" style="margin-top:16px">Повторить</button>
   </div>
 </div>
 
 <script>
 (function(){
   'use strict';
-
-  // Захватываем мост один раз: дальше обращаемся к нему через обёртки,
-  // которые безопасны, если методов нет (старые устройства / обычный браузер).
   var Hydra = window.Hydra || null;
-
   function hasHydra(){ return !!(Hydra && typeof Hydra.initData === 'function'); }
-
-  // Строка идентичности для сервера. Пустая строка — тоже сигнал «нет входа»,
-  // сервер ответит bad_signature/bad_user, это ожидаемо вне приложения.
   function initData(){
     try {
-      // Подписанная строка может приехать позже загрузки страницы: Android
-      // пушит её в window.__HYDRA_INIT_DATA, когда fetch initdata успеет.
-      // Она приоритетнее моста: мост до подписи отдаёт неподписанный фолбэк
-      // без hash=, и сервер его отклоняет (bad_signature) — именно так
-      // приложение показывало гейт, хотя открыто было из Hydra.
       var pushed = window.__HYDRA_INIT_DATA || '';
       if (pushed && pushed.indexOf('hash=') >= 0) return pushed;
       return hasHydra() ? (Hydra.initData() || '') : pushed;
     } catch(e){ return ''; }
   }
   function hasSignedInitData(){ return initData().indexOf('hash=') >= 0; }
-  // Коротко ждём подписанный initData (до ~8 с), вместо мгновенного гейта
-  // по первой неподписанной попытке.
   function signedReady(){
     if (hasSignedInitData() || typeof setInterval !== 'function') return Promise.resolve(initData());
     return new Promise(function(resolve){
@@ -265,7 +472,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     try { if(Hydra && Hydra.hapticSelection) Hydra.hapticSelection(); } catch(e){}
   }
   function applyTheme(){
-    // Необязательно: если клиент прислал цвета — подставим их в CSS-переменные.
     try {
       if(!Hydra || !Hydra.themeParams) return;
       var t = JSON.parse(Hydra.themeParams()) || {};
@@ -277,73 +483,86 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     } catch(e){}
   }
 
-  var API = '/api/v1'; // тот же origin, что и страница мини-приложения
+  var API = '/api/v1';
+  var PUBLIC_BASE = 'https://hydrachat.online';
 
-  // Экранирование пользовательских строк перед вставкой в innerHTML —
-  // имена ботов и описания приходят с сервера/от пользователя.
   function esc(s){
     return String(s == null ? '' : s)
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
 
-  // Человеческие тексты по кодам ошибок контракта.
   var ERR = {
-    bad_bot_name:'Имя бота недопустимо. Нужно 5–32 символа: латиница, цифры и «_», и имя должно заканчиваться на «bot».',
+    bad_bot_name:'Имя бота недопустимо. Нужно 6–30 символов: латиница, цифры и «_», и имя должно заканчиваться на «_bot».',
     reserved:'Это имя зарезервировано сервером. Выберите другое.',
     bot_exists:'Бот с таким именем уже существует. Выберите другое.',
     quota_exceeded:'Достигнут лимит: не более 5 ботов всего и 3 в сутки.',
     register_failed:'Сервер не смог зарегистрировать бота. Попробуйте позже.',
     not_found:'Не найдено.',
+    forbidden:'Нет доступа к этому объекту.',
     no_token:'У бота ещё нет токена.',
-    bad_url:'Некорректная ссылка — нужен рабочий HTTPS-адрес.',
+    bad_url:'Некорректная ссылка — нужен рабочий HTTPS-адрес (https://…).',
     url_unreachable:'Приложение по этой ссылке не открывается. Проверьте URL и повторите.',
     url_private:'Ссылка ведёт на локальный или приватный адрес — нужен публичный HTTPS-адрес.',
     url_redirect:'Ссылка слишком долго перенаправляет или редирект без адреса.',
     url_too_many_redirects:'Слишком много перенаправлений по ссылке.',
-    bad_title:'Некорректное название.',
+    bad_title:'Введите название (до 64 символов).',
     bad_short_name:'Некорректное имя/slug. Нужно 3–32 символа: латиница, цифры и «_».',
     bad_permissions:'Недопустимое разрешение. Доступны: network, vpn_status, storage, chat.',
-    moderation_pending:'Бот ещё на модерации — публикация станет доступна после одобрения.',
-    moderation_rejected:'Бот отклонён модератором — публикация недоступна.',
+    moderation_pending:'Элемент ещё на модерации — действие станет доступно после решения.',
+    moderation_rejected:'Элемент отклонён или скрыт модератором — публикация недоступна.',
     bad_commands:'Некорректная команда. Формат: /команда описание, латиница/цифры/_, до 100 команд.',
     bad_category:'Некорректная категория: латиница, цифры, пробел, «_» или «-», до 32 символов.',
+    bad_display_name:'Отображаемое имя слишком длинное (до 64 символов).',
+    bad_about_text:'Текст «О боте» слишком длинный (до 120 символов).',
     delete_failed:'Не удалось удалить бота на сервере. Попробуйте позже.',
     bad_miniapp_id:'Некорректный id мини-приложения.',
     miniapp_not_found:'Мини-приложение не найдено.',
     miniapp_forbidden:'Это мини-приложение принадлежит другому владельцу.',
     miniapp_not_published:'Мини-приложение ещё не опубликовано — виджет можно привязать после публикации.',
     bad_type:'Некорректный тип элемента.',
-    exists:'Элемент с таким id уже существует.',
+    exists:'Элемент с таким id уже существует. Укажите другой slug.',
     bad_signature:'Не удалось проверить вход. Откройте приложение из Hydra.',
     bad_user:'Пользователь не распознан. Откройте приложение из Hydra.',
-    rate_limited:'Слишком много запросов. Подождите немного.'
+    rate_limited:'Слишком много запросов. Подождите немного.',
+    bad_photo_format:'Неподдерживаемый формат фото. Загрузите JPG, PNG или WebP.',
+    photo_too_large:'Фото слишком большое. Максимум 5 МБ (после сжатия — до 2 МБ).',
+    photo_save_failed:'Не удалось сохранить фото на сервере. Попробуйте позже.',
+    missing_fields:'Заполните обязательные поля для публикации.',
+    bad_id:'Некорректный идентификатор.',
+    empty:'Введите текст.',
+    bad_status:'Действие недоступно в текущем статусе.'
   };
-  function errorText(code, status, serverMsg){
+  var MISSING_LABEL = { title:'название', description:'описание', photo:'фото или иконка' };
+  function missingText(list){
+    return (list || []).map(function(x){ return MISSING_LABEL[x] || x; }).join(', ');
+  }
+  function errorText(code, status, serverMsg, data){
+    if(code === 'missing_fields'){
+      var m = (data && data.missing) || [];
+      return 'Для публикации не хватает: ' + (missingText(m) || 'обязательных полей') + '.';
+    }
     if(code && ERR[code]) return ERR[code];
     if(code && String(code).indexOf('url_http_') === 0){
       return 'Приложение ответило ошибкой HTTP ' + String(code).slice('url_http_'.length) + '. Проверьте, что ссылка открывается без входа.';
     }
-    if(serverMsg) return serverMsg;                 // сервер иногда даёт свой текст
+    if(serverMsg) return serverMsg;
     if(status === 403) return ERR.bad_signature;
     if(status === 401) return ERR.bad_user;
     if(status === 429) return ERR.rate_limited;
     return 'Ошибка запроса (' + (status || 'сеть') + ').';
   }
-  // На ошибках подписи подсказываем «открой из приложения».
   function isIdentityError(e){ return e && (e.code === 'bad_signature' || e.code === 'bad_user' || e.status === 403 || e.status === 401); }
 
-  // GET: initData уходит в query-строке (по контракту). POST: полем в JSON-теле.
   function apiGet(path){
     var sep = path.indexOf('?') >= 0 ? '&' : '?';
     var url = path + sep + 'initData=' + encodeURIComponent(initData());
-    return fetch(url, { method:'GET', headers:{ 'Accept':'application/json' } })
-      .then(handleResponse);
+    return fetch(url, { method:'GET', headers:{ 'Accept':'application/json' } }).then(handleResponse);
   }
   function apiPost(path, payload){
     var body = {};
     if(payload) for(var k in payload) if(Object.prototype.hasOwnProperty.call(payload,k)) body[k] = payload[k];
-    body.initData = initData(); // всегда добавляем идентичность последней
+    body.initData = initData();
     return fetch(path, {
       method:'POST',
       headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
@@ -356,231 +575,364 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       try { data = text ? JSON.parse(text) : null; } catch(e){}
       if(!res.ok){
         var code = data && (data.error || data.code);
-        var err = new Error(errorText(code, res.status, data && data.message));
+        var err = new Error(errorText(code, res.status, data && data.message, data));
         err.code = code;
         err.status = res.status;
+        err.data = data;
         throw err;
       }
       return data || {};
     });
   }
 
-  // --- Мелкий UI: тост и модалки -------------------------------------------
+  function withInit(url){
+    if(!url) return '';
+    if(url.indexOf('initData=') >= 0) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'initData=' + encodeURIComponent(initData());
+  }
+
   var toastTimer = null;
   function toast(msg, kind){
     var el = document.getElementById('toast');
+    if(!el) return;
     el.textContent = msg;
-    el.className = 'toast show' + (kind === 'err' ? ' err' : '');
+    el.className = 'toast show' + (kind === 'err' ? ' err' : (kind === 'ok' ? ' ok' : ''));
     if(toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ el.className = 'toast'; }, 2800);
+    toastTimer = setTimeout(function(){ el.className = 'toast'; }, 3400);
   }
 
-  // Токен показывается один раз: модалка читает его из textContent,
-  // чтобы никакая разметка в токене не выполнилась.
   function showTokenModal(title, token){
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-token').textContent = token || '';
     document.getElementById('modal-warn').textContent =
-      'Токен — это пароль бота. Любой, кто его знает, управляет ботом. ' +
-      'Сохраните его сейчас: позже токен виден только в маске, и его можно лишь перевыпустить (старый перестанет работать).';
+      'Токен — это пароль бота. Любой, кто его знает, управляет ботом. Сохраните его сейчас: позже токен виден только в маске, и его можно лишь перевыпустить (старый перестанет работать).';
     document.getElementById('modal').classList.add('show');
     haptic('success');
   }
   function closeModal(){ document.getElementById('modal').classList.remove('show'); }
   function copyToken(){
     var t = document.getElementById('modal-token').textContent || '';
+    copyRaw(t, 'Токен скопирован', 'Скопируйте токен вручную');
+    hapticSelection();
+  }
+  function copyRaw(t, okMsg, errMsg){
+    t = String(t || '');
+    if(!t){ toast(errMsg || 'Нечего копировать', 'err'); return; }
     try {
       if(navigator && navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(t);
+        try { navigator.clipboard.writeText(t); } catch(e){}
       } else {
-        // Фолбэк для WebView без Clipboard API.
         var ta = document.createElement('textarea');
         ta.value = t; document.body.appendChild(ta); ta.select();
         try { document.execCommand && document.execCommand('copy'); } catch(e){}
         document.body.removeChild(ta);
       }
-      toast('Токен скопирован');
-    } catch(e){ toast('Скопируйте токен вручную', 'err'); }
-    hapticSelection();
+      toast(okMsg || 'Скопировано');
+    } catch(e){ toast(errMsg || 'Не удалось скопировать', 'err'); }
+  }
+  function copyText(t, isPrivate){
+    copyRaw(t, isPrivate ? 'Ссылка скопирована. Доступ только по ссылке.' : 'Ссылка скопирована', 'Не удалось скопировать');
   }
 
-  // --- Вкладки --------------------------------------------------------------
-  var TABS = ['bots','publish','mine','help'];
-  function showTab(name){
-    if(TABS.indexOf(name) < 0) name = 'bots';
-    for(var i=0;i<TABS.length;i++){
-      var t = TABS[i];
-      document.getElementById('view-' + t).classList.toggle('show', t === name);
-      document.getElementById('tabbtn-' + t).classList.toggle('active', t === name);
+  function icon(name){
+    var p = {
+      copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+      trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+      lock:'<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+      globe:'<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 2.5 3 13.5 0 16M12 4c-3 2.5-3 13.5 0 16"/>',
+      link:'<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
+      clock:'<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+      image:'<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="M5 17l4.5-4 3 2.5L16 12l3 3"/>',
+      key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/>',
+      bot:'<rect x="4" y="7" width="16" height="12" rx="4"/><path d="M9 3v4M15 3v4"/><circle cx="9.5" cy="13" r="1"/><circle cx="14.5" cy="13" r="1"/><path d="M9 16.5h6"/>',
+      app:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+      edit:'<path d="M4 20h4l11-11-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+      external:'<path d="M7 17L17 7M9 7h8v8"/>',
+      plus:'<path d="M12 5v14M5 12h14"/>'
+    };
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (p[name] || '') + '</svg>';
+  }
+
+  var state = {
+    bots: [], apps: [],
+    loading: { bots:false, apps:false },
+    errors: { bots:'', apps:'' },
+    filter: { bots:{ q:'', privacy:'all', sort:'updated' }, apps:{ q:'', privacy:'all', sort:'updated' } },
+    panel: null, confirm: null, busy: {}
+  };
+
+  var MONTHS = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+  function formatDate(raw){
+    if(!raw) return '';
+    var d = new Date(raw);
+    if(isNaN(d.getTime())) return String(raw).slice(0,10);
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function isAppPublic(a){ return !!(a && (a.public === true || (a.status === 'published' && a.public !== false))); }
+  function appLink(a){ return PUBLIC_BASE + '/' + encodeURIComponent((a && a.id) || ''); }
+  function trimVal(id){ var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+  function valOf(id){ var el = document.getElementById(id); return el ? String(el.value || '') : ''; }
+  function isChecked(id){ var el = document.getElementById(id); return !!(el && el.checked); }
+  function parseTags(raw){ return String(raw || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean); }
+  function updateWho(){
+    var name = 'Hydra';
+    try {
+      var raw = initData().split('&');
+      for(var i=0;i<raw.length;i++){
+        var kv = raw[i].split('=');
+        if(decodeURIComponent(kv[0] || '') === 'user'){
+          var u = decodeURIComponent((kv[1] || '').replace(/\+/g,' ')).split('@')[0];
+          if(u) name = '@' + u;
+          break;
+        }
+      }
+    } catch(e){}
+    var el = document.getElementById('who-name'); if(el) el.textContent = name;
+  }
+
+  function avatarHtml(kind, e){
+    var title = kind === 'bot' ? (e.display_name || ('@' + e.name)) : (e.title || e.id || '');
+    var fallback = String(title || '?').trim().charAt(0).toUpperCase() || '?';
+    if(kind === 'app' && e.icon && String(e.icon).length <= 4 && !/^https?:/i.test(e.icon)) fallback = String(e.icon);
+    var src = '';
+    if(kind === 'bot'){
+      if(e.has_avatar && e.avatar_url) src = withInit(e.avatar_url);
+      else if(e.photo) src = e.photo;
+    } else {
+      if(e.has_photo && e.photo_owner_url) src = withInit(e.photo_owner_url);
+      else if(e.photo) src = e.photo;
+      else if(e.icon && /^https:\/\//i.test(e.icon)) src = e.icon;
     }
-    if(name === 'bots') loadBots();
-    if(name === 'mine') loadMine();
+    return '<div class="avatar ' + (kind === 'app' ? 'app' : 'bot') + '"><span class="avatar-fallback" aria-hidden="true">' + esc(fallback) + '</span>'
+      + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + '</div>';
   }
 
-  // --- Вкладка «Боты» -------------------------------------------------------
-  function loadBots(){
+  function skeletonCards(n){
+    var out = '';
+    for(var i=0;i<(n||3);i++){
+      out += '<div class="skeleton-card" aria-hidden="true"><div class="sk-row"><div class="sk sk-avatar"></div><div style="flex:1"><div class="sk sk-line w60"></div><div class="sk sk-line w40" style="margin-top:9px"></div></div></div><div class="sk sk-line w90"></div><div class="sk sk-line w70"></div><div class="sk sk-actions"></div></div>';
+    }
+    return out;
+  }
+  function emptyState(scope, filtered){
+    if(filtered){
+      return '<div class="empty-state"><div class="empty-art">' + icon('app') + '</div><div class="empty-title">Ничего не найдено</div><div class="empty-text">Попробуйте изменить поисковый запрос или фильтр приватности.</div><button class="btn btn-secondary" type="button" data-empty="reset-' + scope + '">Сбросить фильтры</button></div>';
+    }
+    if(scope === 'bots'){
+      return '<div class="empty-state"><div class="empty-art">' + icon('bot') + '</div><div class="empty-title">Ботов пока нет</div><div class="empty-text">Создайте первого бота — он появится здесь приватным и будет доступен только по ссылке. Публикация в каталоге включается в настройках.</div><button class="btn btn-primary" type="button" data-empty="create-bot">' + icon('plus') + 'Создать бота</button></div>';
+    }
+    return '<div class="empty-state"><div class="empty-art">' + icon('app') + '</div><div class="empty-title">Мини-приложений пока нет</div><div class="empty-text">Добавьте HTTPS-ссылку, название и описание. Новое приложение по умолчанию приватное — в каталог оно попадёт только после включения публичности.</div><button class="btn btn-primary" type="button" data-empty="create-app">' + icon('plus') + 'Добавить приложение</button></div>';
+  }
+  function errorState(msg, scope){
+    return '<div class="error-state"><div class="empty-art">' + icon('bot') + '</div><div class="empty-title">Не удалось загрузить список</div><div class="empty-text">' + esc(msg || 'Проверьте соединение и попробуйте ещё раз.') + '</div><button class="btn btn-secondary" type="button" data-retry="' + scope + '">Повторить</button></div>';
+  }
+
+  function filterList(list, scope){
+    var f = state.filter[scope];
+    var q = String(f.q || '').trim().toLowerCase();
+    var rows = (list || []).filter(function(item){
+      if(q){
+        var hay = [item.display_name, item.name, item.title, item.id, item.description, item.tags && item.tags.join(' ')].join(' ').toLowerCase();
+        if(hay.indexOf(q) < 0) return false;
+      }
+      var pub = scope === 'bots' ? !!item.public : isAppPublic(item);
+      if(f.privacy === 'public' && !pub) return false;
+      if(f.privacy === 'private' && pub) return false;
+      return true;
+    });
+    rows.sort(function(a,b){
+      if(f.sort === 'name'){
+        var an = scope === 'bots' ? (a.display_name || a.name || '') : (a.title || a.id || '');
+        var bn = scope === 'bots' ? (b.display_name || b.name || '') : (b.title || b.id || '');
+        return String(an).localeCompare(String(bn), 'ru');
+      }
+      var at = Date.parse(a.last_modified || a.updated_at || a.created_at || a.created || '') || 0;
+      var bt = Date.parse(b.last_modified || b.updated_at || b.created_at || b.created || '') || 0;
+      return bt - at;
+    });
+    return rows;
+  }
+  function updateFilterUI(scope){
+    var vals = ['all','private','public'];
+    for(var i=0;i<vals.length;i++){
+      var el = document.getElementById('f' + scope + '-' + vals[i]);
+      if(!el) continue;
+      var on = state.filter[scope].privacy === vals[i];
+      el.classList.toggle('active', on);
+      if(el.setAttribute) el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    var search = document.getElementById(scope === 'bots' ? 'bot-search' : 'app-search');
+    if(search && String(search.value || '') !== String(state.filter[scope].q || '')) search.value = state.filter[scope].q || '';
+    var sort = document.getElementById(scope === 'bots' ? 'bot-sort' : 'app-sort');
+    if(sort) sort.value = state.filter[scope].sort || 'updated';
+  }
+  function updateCounts(){
+    var cb = document.getElementById('count-bots'); if(cb) cb.textContent = String(state.bots.length);
+    var ca = document.getElementById('count-apps'); if(ca) ca.textContent = String(state.apps.length);
+  }
+
+  function renderBotCard(b){
+    var name = esc(b.name);
+    var pub = !!b.public;
+    var title = esc(b.display_name || ('@' + b.name));
+    var desc = b.description ? esc(b.description) : '<span class="placeholder-text">Без описания</span>';
+    var updated = formatDate(b.last_modified || b.updated_at || b.created || b.created_at);
+    var mod = b.moderation_status || 'approved';
+    var statusChip = mod === 'pending' ? '<span class="chip chip-warn">На модерации</span>'
+      : mod === 'rejected' ? '<span class="chip chip-danger">Отклонён</span>'
+      : '<span class="chip chip-ok">Активен</span>';
+    var busy = !!state.busy['bot:' + b.name];
+    var tokenLine = b.has_token ? '<div class="token-line">Токен: <code>' + esc(b.token_masked || '•••') + '</code></div>' : '';
+    var note = pub ? '' : '<div class="visibility-note">' + icon('link') + 'Доступен только по ссылке</div>';
+    var profile = b.profile_url || (PUBLIC_BASE + '/' + encodeURIComponent(b.name || ''));
+    return '<article class="entity-card" data-entity="bot" data-name="' + name + '">'
+      + '<div class="card-top">' + avatarHtml('bot', b)
+      + '<div class="card-title-wrap"><div class="card-title-row"><h3 class="card-title">' + title + '</h3>'
+      + '<span class="badge ' + (pub ? 'badge-public' : 'badge-private') + '">' + (pub ? icon('globe') + 'Публичный' : icon('lock') + 'Приватный') + '</span></div>'
+      + '<div class="card-handle">@' + name + '</div></div></div>'
+      + '<div class="card-desc">' + desc + '</div>' + note
+      + '<div class="card-meta"><span class="chip chip-type">' + icon('bot') + 'Бот</span>' + statusChip
+      + (updated ? '<span class="meta-date">' + icon('clock') + 'Изменён ' + esc(updated) + '</span>' : '') + '</div>'
+      + tokenLine
+      + '<div class="card-actions">'
+      + '<button class="btn btn-sm btn-ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Сохраняем…' : (pub ? 'Сделать приватным' : 'Сделать публичным')) + '</button>'
+      + '<button class="btn btn-sm btn-ghost" type="button" data-act="token" data-name="' + name + '">Токен</button>'
+      + '<button class="btn btn-sm btn-ghost" type="button" data-act="edit" data-name="' + name + '">Настроить</button>'
+      + '<button class="icon-btn" type="button" data-act="copy" data-url="' + esc(profile) + '" data-private="' + (pub ? '0' : '1') + '" aria-label="Копировать ссылку на бота" title="Копировать ссылку">' + icon('copy') + '</button>'
+      + '<button class="btn btn-sm btn-danger-soft" type="button" data-act="delete" data-name="' + name + '" aria-label="Удалить бота @' + name + '">' + icon('trash') + 'Удалить</button>'
+      + '</div></article>';
+  }
+
+  function appCanToggle(a){
+    var st = (a && a.status) || 'draft';
+    return st !== 'pending' && st !== 'rejected' && st !== 'hidden' && st !== 'moderation';
+  }
+  function renderAppCard(a){
+    var id = esc(a.id);
+    var pub = isAppPublic(a);
+    var title = esc(a.title || a.id);
+    var desc = a.description ? esc(a.description) : '<span class="placeholder-text">Без описания</span>';
+    var updated = formatDate(a.last_modified || a.updated_at || a.created_at);
+    var st = a.status || 'draft';
+    var statusChip = pub ? '<span class="chip chip-ok">В каталоге</span>'
+      : st === 'pending' ? '<span class="chip chip-warn">На модерации</span>'
+      : st === 'rejected' ? '<span class="chip chip-danger">Отклонено</span>'
+      : st === 'hidden' ? '<span class="chip chip-muted">Скрыто</span>'
+      : '<span class="chip chip-muted">Не опубликовано</span>';
+    var busy = !!state.busy['app:' + a.id];
+    var can = appCanToggle(a);
+    var toggleText = busy ? 'Сохраняем…' : (pub ? 'Сделать приватным' : (can ? 'Сделать публичным' : 'Недоступно'));
+    var note = pub ? '<div class="visibility-note visibility-public">' + icon('globe') + 'Видно в каталоге</div>'
+      : '<div class="visibility-note">' + icon('link') + 'Доступно только по ссылке</div>';
+    var actions = '';
+    actions += '<button class="btn btn-sm btn-ghost" type="button" data-aact="toggle" data-id="' + id + '" data-public="' + (pub ? '1' : '0') + '"' + ((busy || !can) ? ' disabled' : '') + '>' + toggleText + '</button>';
+    actions += '<button class="btn btn-sm btn-ghost" type="button" data-aact="edit" data-id="' + id + '">Настроить</button>';
+    if(a.url) actions += '<a class="icon-btn" href="' + esc(a.url) + '" target="_blank" rel="noopener" aria-label="Открыть приложение" title="Открыть приложение">' + icon('external') + '</a>';
+    actions += '<button class="icon-btn" type="button" data-aact="copy" data-id="' + id + '" aria-label="Копировать ссылку на приложение" title="Копировать ссылку">' + icon('copy') + '</button>';
+    if(st === 'pending') actions += '<button class="btn btn-sm btn-ghost" type="button" data-aact="withdraw" data-id="' + id + '">Отозвать</button>';
+    if(st === 'rejected') actions += '<button class="btn btn-sm btn-ghost" type="button" data-aact="appeal" data-id="' + id + '">Оспорить</button>';
+    actions += '<button class="btn btn-sm btn-danger-soft" type="button" data-aact="delete" data-id="' + id + '" aria-label="Удалить мини-приложение ' + title + '">' + icon('trash') + 'Удалить</button>';
+    return '<article class="entity-card" data-entity="app" data-id="' + id + '">'
+      + '<div class="card-top">' + avatarHtml('app', a)
+      + '<div class="card-title-wrap"><div class="card-title-row"><h3 class="card-title">' + title + '</h3>'
+      + '<span class="badge ' + (pub ? 'badge-public' : 'badge-private') + '">' + (pub ? icon('globe') + 'Публичный' : icon('lock') + 'Приватный') + '</span></div>'
+      + '<div class="card-handle">' + id + '</div></div></div>'
+      + '<div class="card-desc">' + desc + '</div>' + note
+      + '<div class="card-meta"><span class="chip chip-type">' + icon('app') + 'Мини-приложение</span>' + statusChip
+      + (updated ? '<span class="meta-date">' + icon('clock') + 'Изменён ' + esc(updated) + '</span>' : '') + '</div>'
+      + (a.review_note ? '<div class="visibility-note">Замечание: ' + esc(a.review_note) + '</div>' : '')
+      + '<div class="card-actions">' + actions + '</div></article>';
+  }
+
+  function renderBots(bots){
+    state.bots = Array.isArray(bots) ? bots.slice() : [];
+    updateCounts();
     var box = document.getElementById('bots-list');
-    box.innerHTML = '<div class="muted">Загрузка…</div>';
+    if(!box) return;
+    var rows = filterList(state.bots, 'bots');
+    if(!state.bots.length){ box.innerHTML = emptyState('bots', false); return; }
+    if(!rows.length){ box.innerHTML = emptyState('bots', true); return; }
+    box.innerHTML = rows.map(renderBotCard).join('');
+  }
+  function renderApps(apps){
+    state.apps = Array.isArray(apps) ? apps.slice() : [];
+    updateCounts();
+    var box = document.getElementById('apps-list');
+    if(!box) return;
+    var rows = filterList(state.apps, 'apps');
+    if(!state.apps.length){ box.innerHTML = emptyState('apps', false); return; }
+    if(!rows.length){ box.innerHTML = emptyState('apps', true); return; }
+    box.innerHTML = rows.map(renderAppCard).join('');
+  }
+
+  // --- Загрузка списков -----------------------------------------------------
+  function loadBots(showSkeleton){
+    var box = document.getElementById('bots-list');
+    state.loading.bots = true; state.errors.bots = '';
+    if(showSkeleton !== false && box) box.innerHTML = skeletonCards(3);
     return signedReady().then(function(){ return loadBotsAttempt(box, true); });
   }
   function loadBotsAttempt(box, allowRetry){
     return apiGet(API + '/botfather/bots').then(function(data){
+      state.loading.bots = false; state.errors.bots = '';
       renderBots((data && data.bots) || []);
     }).catch(function(e){
-      // Первая попытка могла уйти с неподписанным фолбэком, пока подпись
-      // ещё летела: дожидаемся её и повторяем один раз вместо гейта.
       if (allowRetry && isIdentityError(e) && !hasSignedInitData()) {
         return signedReady().then(function(){
           if (hasSignedInitData()) return loadBotsAttempt(box, false);
-          box.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>';
+          state.loading.bots = false; state.errors.bots = e.message || 'Ошибка';
+          if(box) box.innerHTML = errorState(e.message, 'bots');
           showGate();
         });
       }
-      box.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>';
+      state.loading.bots = false; state.errors.bots = e.message || 'Ошибка';
+      if(box) box.innerHTML = errorState(e.message, 'bots');
       if(isIdentityError(e)) showGate();
     });
   }
-
-  function renderBots(bots){
-    var box = document.getElementById('bots-list');
-    if(!bots.length){
-      box.innerHTML = '<div class="card"><div class="muted">У вас пока нет ботов. Создайте первого выше.</div></div>';
-      return;
-    }
-    var html = bots.map(function(b){
-      var name = esc(b.name);
-      var pub = !!b.public;
-      var token = b.has_token ? esc(b.token_masked || '•••') : 'нет';
-      var photo = b.photo ? '<img src="' + esc(b.photo) + '" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 auto" onerror="this.style.display=\'none\'">' : '';
-      return '<div class="card">'
-        + '<div class="bot-head"><div class="bot-head-l">' + photo
-        + '<div><div class="bot-name">@' + name + '</div>'
-        + (b.display_name ? '<div class="bot-meta">' + esc(b.display_name) + '</div>' : '') + '</div></div>'
-        + '<span class="pill ' + (pub ? 'on' : 'off') + '">' + (pub ? 'Публичный' : 'Приватный') + '</span>'
-        + '</div>'
-        + (b.category ? '<div class="bot-meta">Категория: ' + esc(b.category) + '</div>' : '')
-        + (b.description ? '<div class="bot-desc">' + esc(b.description) + '</div>' : '')
-        + ((b.commands && b.commands.length) ? '<div class="bot-meta">Команды: ' + esc((b.commands || []).map(function(c){ return c && c.command ? '/' + c.command : String(c || ''); }).join(' · ')) + '</div>' : '')
-        + '<div class="bot-token">Токен: ' + token + '</div>'
-        + '<div class="bot-actions">'
-        + '<button class="btn sm" type="button" data-act="token" data-name="' + name + '">Показать токен</button>'
-        + '<button class="btn sm ghost" type="button" data-act="reissue" data-name="' + name + '">Перевыпустить</button>'
-        + '<button class="btn sm ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '">' + (pub ? 'Сделать приватным' : 'Сделать публичным') + '</button>'
-        + '<button class="btn sm ghost" type="button" data-act="edit" data-name="' + name + '">Настройки</button>'
-        + '<button class="btn sm danger" type="button" data-act="delete" data-name="' + name + '">Удалить</button>'
-        + '</div></div>';
-    }).join('');
-    box.innerHTML = html;
+  function loadApps(showSkeleton){
+    var box = document.getElementById('apps-list');
+    state.loading.apps = true; state.errors.apps = '';
+    if(showSkeleton !== false && box) box.innerHTML = skeletonCards(3);
+    return signedReady().then(function(){ return loadAppsAttempt(box, true); });
   }
-
-  function botAction(act, name, isPublic){
-    hapticSelection();
-    if(act === 'token') return showBotToken(name, false);
-    if(act === 'reissue'){
-      if(!confirmDialog('Перевыпустить токен? Старый токен сразу перестанет работать.')) return;
-      return showBotToken(name, true);
-    }
-    if(act === 'toggle') return setPublic(name, isPublic !== '1');
-    if(act === 'edit') return openEdit(name);
-    if(act === 'delete') return deleteBot(name);
-  }
-
-  function deleteBot(name){
-    if(!confirmDialog('Удалить бота @' + name + '? Токен сразу перестанет работать, бота нельзя будет восстановить.')) return;
-    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/delete', {})
-      .then(function(){ toast('Бот @' + name + ' удалён'); haptic('success'); return loadBots(); })
-      .catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
-  }
-
-  function confirmDialog(msg){
-    // confirm есть не везде (WebView) — при отсутствии считаем, что подтвердили.
-    try { return window.confirm ? window.confirm(msg) : true; } catch(e){ return true; }
-  }
-
-  function showBotToken(name, reissue){
-    var path = API + '/botfather/bots/' + encodeURIComponent(name) + '/token';
-    var req = reissue ? apiPost(path, {}) : apiGet(path);
-    return req.then(function(d){
-      showTokenModal(reissue ? 'Новый токен @' + name : 'Токен @' + name, d && d.token);
+  function loadAppsAttempt(box, allowRetry){
+    return apiGet(API + '/botfather/miniapps').then(function(data){
+      state.loading.apps = false; state.errors.apps = '';
+      renderApps((data && data.items) || []);
     }).catch(function(e){
-      toast(e.message, 'err');
+      if (allowRetry && isIdentityError(e) && !hasSignedInitData()) {
+        return signedReady().then(function(){
+          if (hasSignedInitData()) return loadAppsAttempt(box, false);
+          state.loading.apps = false; state.errors.apps = e.message || 'Ошибка';
+          if(box) box.innerHTML = errorState(e.message, 'apps');
+          showGate();
+        });
+      }
+      state.loading.apps = false; state.errors.apps = e.message || 'Ошибка';
+      if(box) box.innerHTML = errorState(e.message, 'apps');
       if(isIdentityError(e)) showGate();
     });
   }
 
-  function setPublic(name, makePublic){
-    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/update', { 'public': !!makePublic })
-      .then(function(){
-        toast(makePublic ? 'Бот теперь публичный' : 'Бот теперь приватный');
-        haptic('success');
-        return loadBots();
-      }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  // --- Вкладки --------------------------------------------------------------
+  var VIEWS = ['bots','apps','help'];
+  function showTab(name){
+    if(name === 'publish') name = 'apps';
+    if(name === 'mine'){ loadMine(); return; }
+    if(VIEWS.indexOf(name) < 0) name = 'bots';
+    for(var i=0;i<VIEWS.length;i++){
+      var t = VIEWS[i];
+      var v = document.getElementById('view-' + t); if(v) v.classList.toggle('show', t === name);
+      var btn = document.getElementById('tabbtn-' + t); if(btn) btn.classList.toggle('active', t === name);
+    }
+    if(name === 'bots') loadBots();
+    if(name === 'apps') loadApps();
   }
 
-  function createBot(){
-    var name = (document.getElementById('newbot-name').value || '').trim();
-    var desc = (document.getElementById('newbot-desc').value || '').trim();
-    if(!name){ toast('Введите имя бота', 'err'); return Promise.resolve(); }
-    var payload = { name: name };
-    if(desc) payload.description = desc;
-    return apiPost(API + '/botfather/bots', payload).then(function(d){
-      document.getElementById('newbot-name').value = '';
-      document.getElementById('newbot-desc').value = '';
-      showTokenModal('Бот создан — сохраните токен', d && d.token);
-      return loadBots();
-    }).catch(function(e){
-      toast(e.message, 'err');
-      if(isIdentityError(e)) showGate();
-    });
-  }
-
-  // --- Редактирование бота --------------------------------------------------
-  var editName = '';
-  function openEdit(name){
-    editName = name;
-    document.getElementById('edit-title').textContent = 'Редактировать @' + name;
-    // Пока подставляем пустое: полные данные при необходимости подтянем деталью.
-    apiGet(API + '/botfather/bots/' + encodeURIComponent(name)).then(function(d){
-      var b = (d && d.bot) || {};
-      document.getElementById('edit-display').value = b.display_name || '';
-      document.getElementById('edit-desc').value = b.description || '';
-      document.getElementById('edit-about').value = b.about_text || '';
-      document.getElementById('edit-photo').value = b.photo || '';
-      document.getElementById('edit-cat').value = b.category || '';
-      document.getElementById('edit-commands').value = (b.commands || []).map(function(c){
-        if(c && typeof c === 'object') return '/' + (c.command || '') + (c.description ? ' ' + c.description : '');
-        return String(c || '');
-      }).join('\n');
-      document.getElementById('edit-tags').value = (b.tags || []).join(', ');
-      var pubBox = document.getElementById('edit-public'); if(pubBox) pubBox.checked = !!b.public;
-      document.getElementById('edit-modal').classList.add('show');
-    }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
-  }
-  function saveEdit(){
-    var payload = {
-      display_name: (document.getElementById('edit-display').value || '').trim(),
-      description: (document.getElementById('edit-desc').value || '').trim(),
-      about_text: (document.getElementById('edit-about').value || '').trim(),
-      photo: (document.getElementById('edit-photo').value || '').trim(),
-      category: (document.getElementById('edit-cat').value || '').trim(),
-      commands: (document.getElementById('edit-commands').value || '').split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
-      tags: parseTags(document.getElementById('edit-tags').value)
-    };
-    var pubBox = document.getElementById('edit-public');
-    if(pubBox) payload['public'] = !!pubBox.checked;
-    return apiPost(API + '/botfather/bots/' + encodeURIComponent(editName) + '/update', payload)
-      .then(function(){
-        document.getElementById('edit-modal').classList.remove('show');
-        toast('Сохранено'); haptic('success');
-        return loadBots();
-      }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
-  }
-
-  function parseTags(raw){
-    return String(raw || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
-  }
-
-  // --- Вкладка «Публикация» -------------------------------------------------
+  // --- Совместимость: старая публикация на модерацию и «Мои публикации» -----
+  // Эти функции не видны в новом интерфейсе, но используются старыми
+  // self-test'ами и оставлены для обратной совместимости API-контракта.
   function submitApp(){
     var title = (document.getElementById('pub-title').value || '').trim();
     var url = (document.getElementById('pub-url').value || '').trim();
@@ -599,7 +951,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     if(tags.length) payload.tags = tags;
     return apiPost(API + '/botfather/apps', payload).then(function(){
       ['pub-title','pub-url','pub-short','pub-desc','pub-icon','pub-cat','pub-tags'].forEach(function(id){
-        document.getElementById(id).value = '';
+        var el = document.getElementById(id); if(el) el.value = '';
       });
       toast('Отправлено на модерацию'); haptic('success');
       showTab('mine');
@@ -607,12 +959,12 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
   }
 
-  // --- Вкладка «Мои публикации» --------------------------------------------
   var STATUS = { draft:'Черновик', pending:'На модерации', published:'Опубликовано', rejected:'Отклонено', moderation:'Скрыто модерацией', hidden:'Скрыто админом' };
   function statusLabel(s){ return STATUS[s] || s || 'Неизвестно'; }
 
   function loadMine(){
     var box = document.getElementById('mine-list');
+    if(!box) return Promise.resolve();
     box.innerHTML = '<div class="muted">Загрузка…</div>';
     return apiGet(API + '/miniapps/mine').then(function(data){
       var raw = (data && (data.items || data.apps || data.list)) || (Array.isArray(data) ? data : []);
@@ -626,6 +978,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
 
   function renderMine(items){
     var box = document.getElementById('mine-list');
+    if(!box) return;
     if(!items.length){
       box.innerHTML = '<div class="card"><div class="muted">Публикаций пока нет. Отправьте приложение во вкладке «Публикация».</div></div>';
       return;
@@ -666,20 +1019,8 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     box.innerHTML = html;
   }
 
-  function copyText(t){
-    t = String(t || '');
-    if(!t) return;
-    try {
-      if(navigator && navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(t);
-      } else {
-        var ta = document.createElement('textarea');
-        ta.value = t; document.body.appendChild(ta); ta.select();
-        try { document.execCommand && document.execCommand('copy'); } catch(e){}
-        document.body.removeChild(ta);
-      }
-      toast('Ссылка скопирована');
-    } catch(e){ toast('Не удалось скопировать', 'err'); }
+  function confirmDialog(msg){
+    try { return window.confirm ? window.confirm(msg) : true; } catch(e){ return true; }
   }
   function mineAction(id, act){
     hapticSelection();
@@ -690,16 +1031,730 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       .catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
   }
 
-  // --- Экран «открой из приложения» ----------------------------------------
-  function showGate(){ document.getElementById('gate').classList.add('show'); }
-  function hideGate(){ document.getElementById('gate').classList.remove('show'); }
+  function showGate(){ var el = document.getElementById('gate'); if(el) el.classList.add('show'); }
+  function hideGate(){ var el = document.getElementById('gate'); if(el) el.classList.remove('show'); }
+
+  // --- Подтверждение действий ------------------------------------------------
+  function openConfirm(opts){
+    opts = opts || {};
+    state.confirm = {
+      title: opts.title || 'Подтвердите действие',
+      html: opts.html || esc(opts.text || ''),
+      confirmLabel: opts.confirmLabel || 'Подтвердить',
+      loadingLabel: opts.loadingLabel || 'Выполняем…',
+      danger: opts.danger !== false,
+      onConfirm: opts.onConfirm,
+      busy: false
+    };
+    document.getElementById('confirm-title').textContent = state.confirm.title;
+    document.getElementById('confirm-text').innerHTML = state.confirm.html;
+    var ok = document.getElementById('confirm-ok');
+    ok.textContent = state.confirm.confirmLabel;
+    ok.className = 'btn ' + (state.confirm.danger ? 'btn-danger' : 'btn-primary');
+    ok.disabled = false;
+    document.getElementById('confirm-modal').classList.add('show');
+    var cancel = document.getElementById('confirm-cancel');
+    if(typeof setTimeout === 'function') setTimeout(function(){ try{ cancel.focus && cancel.focus(); }catch(e){} }, 20);
+  }
+  function closeConfirm(){
+    var cm = document.getElementById('confirm-modal'); if(cm) cm.classList.remove('show');
+    state.confirm = null;
+  }
+  function confirmOk(){
+    var c = state.confirm;
+    if(!c || c.busy || typeof c.onConfirm !== 'function') return;
+    c.busy = true;
+    var btn = document.getElementById('confirm-ok');
+    btn.disabled = true;
+    btn.textContent = c.loadingLabel;
+    var p;
+    try { p = c.onConfirm(); } catch(e){ p = Promise.reject(e); }
+    Promise.resolve(p).then(function(){
+      if(state.confirm === c) closeConfirm();
+    }).catch(function(e){
+      if(state.confirm === c){
+        c.busy = false;
+        btn.disabled = false;
+        btn.textContent = c.confirmLabel;
+      }
+      toast((e && e.message) || 'Не удалось выполнить действие', 'err');
+      haptic('error');
+    });
+  }
+
+  // --- Панель создания/настроек ---------------------------------------------
+  function setSaveLoading(busy, text){
+    var btn = document.getElementById('panel-save');
+    if(!btn) return;
+    if(busy){
+      btn.disabled = true;
+      btn.textContent = text || 'Сохраняем…';
+    } else {
+      btn.disabled = false;
+      var idle = btn.getAttribute('data-idle');
+      if(idle) btn.textContent = idle;
+    }
+    var cancel = document.getElementById('panel-cancel');
+    if(cancel) cancel.disabled = !!busy;
+  }
+  function setPanelError(msg){
+    var el = document.getElementById('panel-error');
+    if(el) el.textContent = msg || '';
+  }
+  function clearPanelError(){ setPanelError(''); }
+  function setSaveIdleLabel(label){
+    var btn = document.getElementById('panel-save');
+    if(!btn) return;
+    btn.setAttribute('data-idle', label || 'Сохранить');
+    btn.textContent = label || 'Сохранить';
+  }
+
+  function panelPhoto(){ return (state.panel && state.panel.photo) || { dataUrl:null, remove:false, existing:false }; }
+  function botPhotoSrc(b){
+    if(b.has_avatar && b.avatar_url) return withInit(b.avatar_url);
+    if(b.photo) return b.photo;
+    return '';
+  }
+  function appPhotoSrc(a){
+    if(a.has_photo && a.photo_owner_url) return withInit(a.photo_owner_url);
+    if(a.photo) return a.photo;
+    if(a.icon && /^https:\/\//i.test(a.icon)) return a.icon;
+    return '';
+  }
+  function photoPickerHtml(opts){
+    opts = opts || {};
+    var preview = opts.preview || '';
+    return '<div class="photo-field" id="photo-field">'
+      + '<div class="photo-preview" id="photo-preview">' + (preview ? '<img src="' + esc(preview) + '" alt="Предпросмотр фото">' : '<span class="photo-placeholder">' + icon('image') + '</span>') + '</div>'
+      + '<div class="photo-controls"><div class="photo-label">Фото или иконка</div>'
+      + '<div class="photo-hint">JPG, PNG или WebP · до 5 МБ. Кадрируем в квадрат и сжимаем автоматически.</div>'
+      + '<div class="photo-buttons">'
+      + '<button class="btn btn-sm btn-secondary" type="button" id="photo-choose" data-photo="choose">' + (preview ? 'Заменить фото' : 'Загрузить фото') + '</button>'
+      + '<button class="btn btn-sm btn-danger-soft' + (preview ? '' : ' hidden') + '" type="button" id="photo-remove" data-photo="remove">Удалить</button>'
+      + '</div><input type="file" id="photo-input" class="visually-hidden" accept="image/jpeg,image/png,image/webp"></div></div>';
+  }
+  function updatePhotoPreview(src, canRemove){
+    var box = document.getElementById('photo-preview');
+    if(box){ box.innerHTML = src ? '<img src="' + esc(src) + '" alt="Предпросмотр фото">' : '<span class="photo-placeholder">' + icon('image') + '</span>'; }
+    var rm = document.getElementById('photo-remove');
+    if(rm) rm.classList.toggle('hidden', !canRemove);
+    var ch = document.getElementById('photo-choose');
+    if(ch) ch.textContent = src ? 'Заменить фото' : 'Загрузить фото';
+  }
+  function handlePhotoFile(file, input){
+    if(!file) return;
+    var allowed = ['image/jpeg','image/png','image/webp'];
+    if(allowed.indexOf(String(file.type || '').toLowerCase()) < 0){
+      toast('Формат не поддерживается. Загрузите JPG, PNG или WebP.', 'err');
+      if(input) input.value = '';
+      return;
+    }
+    if(Number(file.size || 0) > 5 * 1024 * 1024){
+      toast('Файл слишком большой. Максимум 5 МБ.', 'err');
+      if(input) input.value = '';
+      return;
+    }
+    if(typeof FileReader === 'undefined' || typeof Image === 'undefined'){
+      toast('Загрузка фото недоступна в этом окне.', 'err');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          var side = Math.min(w, h);
+          if(!side) throw new Error('bad image');
+          var out = Math.min(512, side);
+          var canvas = document.createElement('canvas');
+          canvas.width = out; canvas.height = out;
+          var ctx = canvas.getContext('2d');
+          // Фон на случай прозрачного PNG: после сжатия в JPEG прозрачность
+          // стала бы чёрной, поэтому подкладываем цвет поверхности карточки.
+          ctx.fillStyle = '#151b22'; ctx.fillRect(0, 0, out, out);
+          var sx = (w - side) / 2, sy = (h - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+          var quality = 0.86, data = canvas.toDataURL('image/jpeg', quality), guard = 0;
+          while(data.length > 520 * 1024 && guard < 5){
+            quality -= 0.12;
+            data = canvas.toDataURL('image/jpeg', quality);
+            guard++;
+          }
+          if(data.length > 720 * 1024) throw new Error('too large');
+          if(!state.panel) return;
+          var existing = !!panelPhoto().existing;
+          state.panel.photo = { dataUrl: data, remove: false, existing: existing, name: file.name || '' };
+          updatePhotoPreview(data, true);
+          if(input) input.value = '';
+          clearPanelError();
+        } catch(err){
+          toast('Не удалось обработать фото. Попробуйте другой файл.', 'err');
+        }
+      };
+      img.onerror = function(){ toast('Не удалось прочитать изображение.', 'err'); };
+      img.src = reader.result;
+    };
+    reader.onerror = function(){ toast('Не удалось прочитать файл.', 'err'); };
+    reader.readAsDataURL(file);
+  }
+  function removePanelPhoto(){
+    if(!state.panel) return;
+    var existing = !!panelPhoto().existing;
+    state.panel.photo = { dataUrl:null, remove: existing, existing: existing };
+    updatePhotoPreview('', false);
+    hapticSelection();
+  }
+  function panelSnapshot(){
+    var kind = state.panel ? state.panel.kind : '';
+    var d = {};
+    if(kind === 'create-bot') d = { name:valOf('newbot-name'), desc:valOf('newbot-desc') };
+    else if(kind === 'create-app') d = { title:valOf('pa-title'), url:valOf('pa-url'), short:valOf('pa-short'), desc:valOf('pa-desc'), icon:valOf('pa-icon'), cat:valOf('pa-cat'), tags:valOf('pa-tags') };
+    else if(kind === 'settings-bot') d = { display:valOf('eb-display'), desc:valOf('eb-desc'), about:valOf('eb-about'), cat:valOf('eb-cat'), commands:valOf('eb-commands'), tags:valOf('eb-tags'), pub:isChecked('eb-public') };
+    else if(kind === 'settings-app') d = { title:valOf('ea-title'), desc:valOf('ea-desc'), url:valOf('ea-url'), icon:valOf('ea-icon'), cat:valOf('ea-cat'), tags:valOf('ea-tags'), pub:isChecked('ea-public') };
+    d.photo = panelPhoto();
+    return d;
+  }
+  function openPanel(kind, eyebrow, title, sub, html, saveLabel){
+    state.panel = { kind:kind, photo:{ dataUrl:null, remove:false, existing:false }, snapshot:'' };
+    document.getElementById('panel-eyebrow').textContent = eyebrow || '';
+    document.getElementById('panel-title').textContent = title || '';
+    document.getElementById('panel-sub').textContent = sub || '';
+    var panelBody = document.getElementById('panel-body');
+    panelBody.innerHTML = html;
+    document.getElementById('panel-error').textContent = '';
+    var cancel = document.getElementById('panel-cancel'); if(cancel) cancel.disabled = false;
+    var save = document.getElementById('panel-save'); if(save) { save.disabled = false; save.className = 'btn btn-primary'; }
+    setSaveIdleLabel(saveLabel || 'Сохранить');
+    var ov = document.getElementById('panel-overlay');
+    ov.classList.add('show'); if(ov.setAttribute) ov.setAttribute('aria-hidden', 'false');
+    // Панель переиспользуется между открытиями: сбрасываем прокрутку уже
+    // после показа (у display:none scrollTop не применяется), иначе на
+    // мобильном блок фото оказывается обрезан сверху.
+    panelBody.scrollTop = 0;
+    state.panel.snapshot = JSON.stringify(panelSnapshot());
+    if(typeof setTimeout === 'function'){
+      setTimeout(function(){
+        try {
+          // Фокус на контейнер панели, а не на первое поле: на мобильном
+          // фокус на input прокручивает body и прячет блок фото сверху.
+          var panel = document.getElementById('panel');
+          if(panel && panel.focus) panel.focus({ preventScroll:true });
+        } catch(e){}
+      }, 30);
+    }
+  }
+  function closePanelNow(){
+    var ov = document.getElementById('panel-overlay');
+    ov.classList.remove('show'); if(ov.setAttribute) ov.setAttribute('aria-hidden', 'true');
+    var body = document.getElementById('panel-body'); if(body) body.innerHTML = '';
+    state.panel = null;
+  }
+  function requestClosePanel(){
+    if(!state.panel){ closePanelNow(); return; }
+    var snap = JSON.stringify(panelSnapshot());
+    if(snap !== state.panel.snapshot){
+      openConfirm({
+        title:'Закрыть без сохранения?',
+        text:'В форме есть несохранённые изменения. Если закрыть панель сейчас, они пропадут.',
+        confirmLabel:'Закрыть без сохранения',
+        loadingLabel:'Закрываем…',
+        danger:true,
+        onConfirm:function(){ closePanelNow(); }
+      });
+      return;
+    }
+    closePanelNow();
+  }
+
+  // --- Панели: создание и настройки -----------------------------------------
+  function privacyOptionsHtml(prefix, radioName, pub, publicDisabled, privateDisabled, note){
+    return '<div class="field"><div class="field-label">Приватность</div><div class="privacy-options" role="radiogroup" aria-label="Приватность">'
+      + '<label class="privacy-option"><input type="radio" name="' + radioName + '" id="' + prefix + '-private" value="0"' + (!pub ? ' checked' : '') + (privateDisabled ? ' disabled' : '') + '><span class="privacy-radio"></span><span><span class="privacy-option-title">' + icon('lock') + 'Приватный</span><span class="privacy-option-desc">Доступен только по прямой ссылке, не показывается в каталоге.</span></span></label>'
+      + '<label class="privacy-option"><input type="radio" name="' + radioName + '" id="' + prefix + '-public" value="1"' + (pub ? ' checked' : '') + (publicDisabled ? ' disabled' : '') + '><span class="privacy-radio"></span><span><span class="privacy-option-title">' + icon('globe') + 'Публичный</span><span class="privacy-option-desc">Автоматически появляется в каталоге Hydra. Переключатель можно менять в любой момент.</span></span></label>'
+      + '</div>' + (note ? '<div class="field-hint">' + esc(note) + '</div>' : '') + '</div>';
+  }
+  function openCreateBot(){
+    var html = '<form id="panel-form" novalidate>'
+      + photoPickerHtml({ preview:'' })
+      + '<div class="field"><label for="newbot-name">Имя бота (username)</label><input id="newbot-name" placeholder="my_helper_bot" autocomplete="off" spellcheck="false" maxlength="32"><div class="field-hint">Латиница, цифры и «_», заканчивается на «_bot». Например, my_helper_bot.</div></div>'
+      + '<div class="field"><label for="newbot-desc">Описание</label><textarea id="newbot-desc" rows="3" maxlength="512" placeholder="Что делает бот"></textarea></div>'
+      + '<div class="info-box">' + icon('lock') + '<div><b>Новый бот приватный.</b> Он не появится в каталоге, пока вы не включите публичность в настройках. Ссылка на профиль будет доступна только по прямой ссылке.</div></div>'
+      + '<div class="info-box info-warn">' + icon('key') + '<div>После создания токен показывается один раз — сохраните его в надёжном месте.</div></div>'
+      + '</form>';
+    openPanel('create-bot', 'Новый бот', 'Создать бота', 'Имя, описание и фото можно изменить позже в настройках.', html, 'Создать бота');
+  }
+  function openCreateApp(){
+    var html = '<form id="panel-form" novalidate>'
+      + photoPickerHtml({ preview:'' })
+      + '<div class="field"><label for="pa-title">Название *</label><input id="pa-title" placeholder="Мой помощник" autocomplete="off" maxlength="64"></div>'
+      + '<div class="field"><label for="pa-url">URL приложения (HTTPS) *</label><input id="pa-url" placeholder="https://example.com/app" autocomplete="off" spellcheck="false" inputmode="url"></div>'
+      + '<div class="field"><label for="pa-desc">Описание</label><textarea id="pa-desc" rows="3" maxlength="512" placeholder="Что умеет приложение"></textarea></div>'
+      + '<div class="field-row"><div class="field"><label for="pa-short">Короткое имя (slug)</label><input id="pa-short" placeholder="my_helper" autocomplete="off" spellcheck="false" maxlength="32"><div class="field-hint">Необязательно. Латиница, цифры и «_», 3–32 символа.</div></div>'
+      + '<div class="field"><label for="pa-icon">Иконка (эмодзи)</label><input id="pa-icon" placeholder="🤖" autocomplete="off" maxlength="8"></div></div>'
+      + '<div class="field-row"><div class="field"><label for="pa-cat">Категория</label><input id="pa-cat" placeholder="utilities" autocomplete="off" maxlength="32"></div>'
+      + '<div class="field"><label for="pa-tags">Теги</label><input id="pa-tags" placeholder="помощник, утилита" autocomplete="off"></div></div>'
+      + '<div class="info-box">' + icon('lock') + '<div><b>Новое приложение приватное.</b> Оно не попадёт в каталог, пока вы не нажмёте «Сделать публичным». Для публикации понадобятся название, описание и фото или иконка.</div></div>'
+      + '</form>';
+    openPanel('create-app', 'Новое приложение', 'Добавить мини-приложение', 'Ссылка, описание и иконка. Приватность включается после создания.', html, 'Создать приложение');
+  }
+  function openEdit(name){
+    return apiGet(API + '/botfather/bots/' + encodeURIComponent(name)).then(function(d){
+      var b = (d && d.bot) || {};
+      var src = botPhotoSrc(b);
+      var cmds = (b.commands || []).map(function(c){
+        if(c && typeof c === 'object') return '/' + (c.command || '') + (c.description ? ' ' + c.description : '');
+        return String(c || '');
+      }).join('\n');
+      var pub = !!b.public;
+      var profile = b.profile_url || (PUBLIC_BASE + '/' + encodeURIComponent(b.name || name));
+      var html = '<form id="panel-form" novalidate>'
+        + photoPickerHtml({ preview: src })
+        + '<div class="field"><label for="eb-display">Отображаемое имя</label><input id="eb-display" value="' + esc(b.display_name || '') + '" autocomplete="off" maxlength="64"></div>'
+        + '<div class="field"><label for="eb-desc">Описание</label><textarea id="eb-desc" rows="3" maxlength="512">' + esc(b.description || '') + '</textarea></div>'
+        + '<div class="field"><label for="eb-about">О боте</label><textarea id="eb-about" rows="2" maxlength="120">' + esc(b.about_text || '') + '</textarea></div>'
+        + '<div class="field-row"><div class="field"><label for="eb-cat">Категория</label><input id="eb-cat" value="' + esc(b.category || '') + '" placeholder="utilities" autocomplete="off" maxlength="32"></div>'
+        + '<div class="field"><label for="eb-tags">Теги</label><input id="eb-tags" value="' + esc((b.tags || []).join(', ')) + '" autocomplete="off"></div></div>'
+        + '<div class="field"><label for="eb-commands">Команды</label><textarea id="eb-commands" rows="4" placeholder="/start Запустить бота&#10;/help Помощь">' + esc(cmds) + '</textarea><div class="field-hint">Каждая с новой строки: /команда описание. До 100 команд.</div></div>'
+        + privacyOptionsHtml('eb', 'bot-privacy', pub, false, false)
+        + '<div class="readonly-block">'
+        + '<div class="readonly-row"><span class="readonly-key">Имя</span><span class="readonly-val">@' + esc(b.name || name) + '</span></div>'
+        + '<div class="readonly-row"><span class="readonly-key">Ссылка</span><span class="readonly-val">' + esc(profile) + '<button class="icon-btn" type="button" data-pact="copy-url" data-url="' + esc(profile) + '" aria-label="Копировать ссылку" title="Копировать ссылку">' + icon('copy') + '</button></span></div>'
+        + '<div class="readonly-row"><span class="readonly-key">Токен</span><span class="readonly-val"><code>' + esc(b.has_token ? (b.token_masked || '•••') : 'нет') + '</code></span></div>'
+        + '<div class="token-panel-actions"><button class="btn btn-sm btn-ghost" type="button" data-pact="show-token" data-name="' + esc(b.name || name) + '">' + icon('key') + 'Показать токен</button><button class="btn btn-sm btn-ghost" type="button" data-pact="reissue-token" data-name="' + esc(b.name || name) + '">Перевыпустить</button></div>'
+        + '</div>'
+        + (pub ? '' : '<div class="info-box">' + icon('link') + '<div>Приватный бот доступен только по прямой ссылке и не показывается в каталоге.</div></div>')
+        + '</form>';
+      openPanel('settings-bot', 'Настройки бота', '@' + (b.name || name), b.description || 'Профиль, приватность и доступ', html, 'Сохранить изменения');
+      state.panel.entity = b;
+      state.panel.photo = { dataUrl:null, remove:false, existing:!!src };
+      state.panel.snapshot = JSON.stringify(panelSnapshot());
+    }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+  function openAppSettings(id){
+    var a = null;
+    for(var i=0;i<state.apps.length;i++) if(state.apps[i].id === id){ a = state.apps[i]; break; }
+    if(!a){ toast('Мини-приложение не найдено. Обновите список.', 'err'); return; }
+    var pub = isAppPublic(a);
+    var st = a.status || 'draft';
+    var canPublic = appCanToggle(a);
+    var pNote = st === 'pending' ? 'Элемент на модерации: публикацию можно включить после решения.' : (canPublic ? '' : 'Публикация недоступна из-за статуса элемента.');
+    var link = appLink(a);
+    var html = '<form id="panel-form" novalidate>'
+      + '<div id="ea-missing" class="missing-box hidden" role="alert"></div>'
+      + photoPickerHtml({ preview: appPhotoSrc(a) })
+      + '<div class="field"><label for="ea-title">Название *</label><input id="ea-title" value="' + esc(a.title || '') + '" autocomplete="off" maxlength="64"></div>'
+      + '<div class="field"><label for="ea-desc">Описание</label><textarea id="ea-desc" rows="3" maxlength="512">' + esc(a.description || '') + '</textarea><div class="field-hint">Для публикации в каталоге описание обязательно.</div></div>'
+      + '<div class="field"><label for="ea-url">URL приложения (HTTPS) *</label><input id="ea-url" value="' + esc(a.url || '') + '" autocomplete="off" spellcheck="false" inputmode="url"></div>'
+      + '<div class="field-row"><div class="field"><label for="ea-cat">Категория</label><input id="ea-cat" value="' + esc(a.category || '') + '" placeholder="utilities" autocomplete="off" maxlength="32"></div>'
+      + '<div class="field"><label for="ea-icon">Иконка (эмодзи)</label><input id="ea-icon" value="' + esc(a.icon && String(a.icon).length <= 8 ? a.icon : '') + '" placeholder="🤖" autocomplete="off" maxlength="8"></div></div>'
+      + '<div class="field"><label for="ea-tags">Теги</label><input id="ea-tags" value="' + esc((a.tags || []).join(', ')) + '" autocomplete="off"></div>'
+      + privacyOptionsHtml('ea', 'app-privacy', pub, !canPublic, false, pNote)
+      + '<div class="field-hint" style="margin:-6px 0 14px">Для публикации нужны название, описание и фото или иконка.</div>'
+      + '<div class="readonly-block">'
+      + '<div class="readonly-row"><span class="readonly-key">Идентификатор</span><span class="readonly-val">' + esc(a.id) + '</span></div>'
+      + '<div class="readonly-row"><span class="readonly-key">Ссылка</span><span class="readonly-val">' + esc(link) + '<button class="icon-btn" type="button" data-pact="copy-url" data-url="' + esc(link) + '" data-private="' + (pub ? '0' : '1') + '" aria-label="Копировать ссылку" title="Копировать ссылку">' + icon('copy') + '</button></span></div>'
+      + (a.url ? '<div class="readonly-row"><span class="readonly-key">URL</span><span class="readonly-val">' + esc(a.url) + '</span></div>' : '')
+      + '</div>'
+      + (a.review_note ? '<div class="info-box info-warn">' + icon('bot') + '<div>Замечание модератора: ' + esc(a.review_note) + '</div></div>' : '')
+      + '</form>';
+    openPanel('settings-app', 'Настройки приложения', a.title || a.id, 'Название, фото, ссылка и приватность', html, 'Сохранить изменения');
+    state.panel.entity = a;
+    state.panel.photo = { dataUrl:null, remove:false, existing:!!appPhotoSrc(a) };
+    state.panel.snapshot = JSON.stringify(panelSnapshot());
+  }
+
+  // --- Сохранение форм -------------------------------------------------------
+  function submitCreateBot(){
+    var name = trimVal('newbot-name'), desc = trimVal('newbot-desc');
+    if(!name){ setPanelError('Введите имя бота'); toast('Введите имя бота', 'err'); return Promise.resolve(); }
+    clearPanelError(); setSaveLoading(true, 'Создаём…');
+    var payload = { name:name };
+    if(desc) payload.description = desc;
+    return apiPost(API + '/botfather/bots', payload).then(function(d){
+      var photo = panelPhoto();
+      var p = Promise.resolve();
+      if(photo && photo.dataUrl){
+        p = apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/photo', { data_url:photo.dataUrl })
+          .catch(function(e){ toast('Бот создан, но фото не загрузилось: ' + e.message, 'err'); });
+      }
+      return p.then(function(){
+        closePanelNow();
+        ['newbot-name','newbot-desc'].forEach(function(id){ var el = document.getElementById(id); if(el) el.value = ''; });
+        showTokenModal('Бот создан — сохраните токен', d && d.token);
+        haptic('success');
+        return loadBots(false);
+      });
+    }).catch(function(e){
+      setSaveLoading(false); setPanelError(e.message); toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+  // Старый хук/быстрый вызов без открытой панели (используется self-test'ом).
+  function createBot(){
+    if(state.panel && state.panel.kind === 'create-bot') return submitCreateBot();
+    var name = trimVal('newbot-name'), desc = trimVal('newbot-desc');
+    if(!name){ toast('Введите имя бота', 'err'); return Promise.resolve(); }
+    var payload = { name:name };
+    if(desc) payload.description = desc;
+    return apiPost(API + '/botfather/bots', payload).then(function(d){
+      ['newbot-name','newbot-desc'].forEach(function(id){ var el = document.getElementById(id); if(el) el.value = ''; });
+      showTokenModal('Бот создан — сохраните токен', d && d.token);
+      return loadBots();
+    }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+  function submitCreateApp(){
+    var title = trimVal('pa-title'), url = trimVal('pa-url'), short = trimVal('pa-short').toLowerCase();
+    if(!title){ setPanelError('Введите название'); toast('Введите название', 'err'); return Promise.resolve(); }
+    if(!/^https:\/\//i.test(url)){ setPanelError('Нужен HTTPS-адрес (https://…)'); toast('Нужен HTTPS-адрес (https://…)', 'err'); return Promise.resolve(); }
+    if(short && !/^[a-z0-9_]{3,32}$/.test(short)){ setPanelError('Короткое имя: 3–32 символа, латиница, цифры и «_»'); toast('Некорректное короткое имя', 'err'); return Promise.resolve(); }
+    clearPanelError(); setSaveLoading(true, 'Создаём…');
+    var payload = { title:title, url:url };
+    var desc = trimVal('pa-desc'), icon = trimVal('pa-icon'), cat = trimVal('pa-cat'), tags = parseTags(valOf('pa-tags'));
+    if(short) payload.short_name = short;
+    if(desc) payload.description = desc;
+    if(icon) payload.icon = icon;
+    if(cat) payload.category = cat;
+    if(tags.length) payload.tags = tags;
+    return apiPost(API + '/botfather/miniapps', payload).then(function(res){
+      var item = (res && res.item) || {};
+      var id = item.id || short;
+      var photo = panelPhoto();
+      var p = Promise.resolve();
+      if(id && photo && photo.dataUrl){
+        p = apiPost(API + '/botfather/miniapps/' + encodeURIComponent(id) + '/photo', { data_url:photo.dataUrl })
+          .catch(function(e){ toast('Приложение создано, но фото не загрузилось: ' + e.message, 'err'); });
+      }
+      return p.then(function(){
+        closePanelNow();
+        toast('Мини-приложение создано. Приватное — доступно только по ссылке.', 'ok');
+        haptic('success');
+        return loadApps(false);
+      });
+    }).catch(function(e){
+      setSaveLoading(false); setPanelError(e.message); toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+  function submitBotSettings(){
+    if(!state.panel || !state.panel.entity) return Promise.resolve();
+    var b = state.panel.entity;
+    var name = b.name;
+    var payload = {
+      display_name: trimVal('eb-display'),
+      description: trimVal('eb-desc'),
+      about_text: trimVal('eb-about'),
+      category: trimVal('eb-cat'),
+      commands: valOf('eb-commands').split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
+      tags: parseTags(valOf('eb-tags')),
+      'public': isChecked('eb-public')
+    };
+    clearPanelError(); setSaveLoading(true);
+    var photo = panelPhoto();
+    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/update', payload).then(function(){
+      if(photo.dataUrl) return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/photo', { data_url:photo.dataUrl });
+      if(photo.remove) return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/photo', { remove:true });
+      return null;
+    }).then(function(){
+      closePanelNow();
+      toast('Изменения сохранены', 'ok'); haptic('success');
+      return loadBots(false);
+    }).catch(function(e){
+      setSaveLoading(false); setPanelError(e.message); toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+  function showMissingFields(list){
+    var labels = (list || []).map(function(x){ return MISSING_LABEL[x] || x; });
+    var box = document.getElementById('ea-missing');
+    if(box){
+      if(labels.length){
+        box.innerHTML = 'Не хватает для публикации: <b>' + esc(labels.join(', ')) + '</b>. Заполните поля и сохраните ещё раз.';
+        box.classList.remove('hidden');
+      } else { box.innerHTML = ''; box.classList.add('hidden'); }
+    }
+    var map = { title:'ea-title', description:'ea-desc', photo:'ea-icon' };
+    for(var key in map){
+      var el = document.getElementById(map[key]);
+      if(!el) continue;
+      if((list || []).indexOf(key) >= 0){ el.setAttribute('aria-invalid', 'true'); }
+      else { el.removeAttribute ? el.removeAttribute('aria-invalid') : el.setAttribute('aria-invalid','false'); }
+    }
+    var pf = document.getElementById('photo-field');
+    if(pf) pf.style.borderColor = (list || []).indexOf('photo') >= 0 ? 'var(--err-line)' : '';
+  }
+  function clearMissingFields(){
+    var box = document.getElementById('ea-missing');
+    if(box){ box.innerHTML = ''; box.classList.add('hidden'); }
+    ['ea-title','ea-desc','ea-icon'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.removeAttribute ? el.removeAttribute('aria-invalid') : el.setAttribute('aria-invalid','false');
+    });
+    var pf = document.getElementById('photo-field');
+    if(pf) pf.style.borderColor = '';
+  }
+  function replaceAppLocal(item){
+    if(!item || !item.id) return;
+    var found = false;
+    for(var i=0;i<state.apps.length;i++){
+      if(state.apps[i].id === item.id){ state.apps[i] = Object.assign({}, state.apps[i], item); found = true; break; }
+    }
+    if(!found) state.apps.unshift(item);
+  }
+  function submitAppSettings(){
+    if(!state.panel || !state.panel.entity) return Promise.resolve();
+    var a = state.panel.entity;
+    var id = a.id;
+    var title = trimVal('ea-title'), desc = trimVal('ea-desc'), url = trimVal('ea-url'), icon = trimVal('ea-icon');
+    var wantPublic = isChecked('ea-public');
+    var originalPublic = isAppPublic(a);
+    var photo = panelPhoto();
+    clearMissingFields(); setPanelError('');
+    if(!title){ setPanelError('Введите название'); showMissingFields(['title']); toast('Введите название', 'err'); return Promise.resolve(); }
+    if(!/^https:\/\//i.test(url)){
+      setPanelError('Нужен HTTPS-адрес (https://…)');
+      var u = document.getElementById('ea-url'); if(u) u.setAttribute('aria-invalid','true');
+      toast('Нужен HTTPS-адрес (https://…)', 'err'); return Promise.resolve();
+    }
+    var hasPhoto = !!(photo.dataUrl || (!photo.remove && (a.has_photo || (a.photo && /^https?:/i.test(a.photo)))));
+    if(wantPublic){
+      var miss = [];
+      if(!title) miss.push('title');
+      if(!desc) miss.push('description');
+      if(!(hasPhoto || icon)) miss.push('photo');
+      if(miss.length){
+        showMissingFields(miss);
+        var msg = 'Для публикации не хватает: ' + missingText(miss) + '.';
+        setPanelError(msg); toast(msg, 'err'); haptic('error');
+        return Promise.resolve();
+      }
+    }
+    // Если раньше иконкой служила HTTPS-ссылка (в поле эмодзи её не видно),
+    // не стираем её при сохранении, пока пользователь явно не удалил фото.
+    var keepIconUrl = (!photo.remove && a.icon && /^https?:\/\//i.test(a.icon)) ? a.icon : '';
+    var payload = { title:title, description:desc, url:url, icon:(icon || keepIconUrl), category:trimVal('ea-cat'), tags:parseTags(valOf('ea-tags')) };
+    setSaveLoading(true);
+    var latest = a;
+    return apiPost(API + '/botfather/miniapps/' + encodeURIComponent(id) + '/update', payload).then(function(res){
+      if(res && res.item) latest = res.item;
+      if(photo.dataUrl){
+        return apiPost(API + '/botfather/miniapps/' + encodeURIComponent(id) + '/photo', { data_url:photo.dataUrl }).then(function(r){ if(r && r.item) latest = r.item; });
+      }
+      if(photo.remove){
+        return apiPost(API + '/botfather/miniapps/' + encodeURIComponent(id) + '/photo', { remove:true }).then(function(r){ if(r && r.item) latest = r.item; });
+      }
+      return null;
+    }).then(function(){
+      if(wantPublic !== originalPublic){
+        return apiPost(API + '/botfather/miniapps/' + encodeURIComponent(id) + '/privacy', { 'public':wantPublic }).then(function(r){ if(r && r.item) latest = r.item; });
+      }
+      return null;
+    }).then(function(){
+      closePanelNow();
+      var msg = wantPublic !== originalPublic
+        ? (wantPublic ? 'Опубликовано в каталоге' : 'Приватность включена — доступно только по ссылке')
+        : 'Изменения сохранены';
+      toast(msg, 'ok'); haptic('success');
+      return loadApps(false);
+    }).catch(function(e){
+      setSaveLoading(false);
+      replaceAppLocal(latest); renderApps(state.apps);
+      if(e.code === 'missing_fields'){
+        var missing = (e.data && e.data.missing) || [];
+        showMissingFields(missing);
+      }
+      setPanelError(e.message); toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+  function savePanel(){
+    if(!state.panel) return Promise.resolve();
+    var kind = state.panel.kind;
+    if(kind === 'create-bot') return submitCreateBot();
+    if(kind === 'create-app') return submitCreateApp();
+    if(kind === 'settings-bot') return submitBotSettings();
+    if(kind === 'settings-app') return submitAppSettings();
+    return Promise.resolve();
+  }
+
+  // --- Действия над сущностями ----------------------------------------------
+  function findBot(name){ for(var i=0;i<state.bots.length;i++) if(state.bots[i].name === name) return state.bots[i]; return null; }
+  function findApp(id){ for(var i=0;i<state.apps.length;i++) if(state.apps[i].id === id) return state.apps[i]; return null; }
+
+  function showBotToken(name, reissue){
+    var path = API + '/botfather/bots/' + encodeURIComponent(name) + '/token';
+    var req = reissue ? apiPost(path, {}) : apiGet(path);
+    return req.then(function(d){
+      showTokenModal(reissue ? 'Новый токен @' + name : 'Токен @' + name, d && d.token);
+    }).catch(function(e){
+      toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+  function confirmReissue(name){
+    openConfirm({
+      title:'Перевыпустить токен?',
+      html:'Старый токен бота <strong>@' + esc(name) + '</strong> сразу перестанет работать. Все интеграции, использующие его, потеряют доступ, пока вы не обновите токен.',
+      confirmLabel:'Перевыпустить',
+      loadingLabel:'Перевыпускаем…',
+      danger:true,
+      onConfirm:function(){ return showBotToken(name, true); }
+    });
+  }
+
+  function setPublic(name, makePublic){
+    if(state.busy['bot:' + name]) return Promise.resolve();
+    state.busy['bot:' + name] = true; renderBots(state.bots); hapticSelection();
+    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/update', { 'public':!!makePublic })
+      .then(function(){
+        var b = findBot(name);
+        if(b){ b.public = !!makePublic; b.last_modified = new Date().toISOString(); }
+        delete state.busy['bot:' + name];
+        renderBots(state.bots);
+        toast(makePublic ? 'Бот теперь публичный — он появился в каталоге' : 'Бот теперь приватный — доступен только по ссылке', 'ok');
+        haptic('success');
+        return loadBots(false);
+      }).catch(function(e){
+        delete state.busy['bot:' + name]; renderBots(state.bots);
+        toast(e.message, 'err'); if(isIdentityError(e)) showGate();
+      });
+  }
+
+  function performDeleteBot(name){
+    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/delete', {}).then(function(){
+      state.bots = state.bots.filter(function(b){ return b.name !== name; });
+      delete state.busy['bot:' + name];
+      renderBots(state.bots);
+      toast('Бот @' + name + ' удалён', 'ok'); haptic('success');
+      loadBots(false);
+    });
+  }
+  function deleteBot(name){
+    openConfirm({
+      title:'Удалить бота?',
+      html:'Бот <strong>@' + esc(name) + '</strong> будет удалён без возможности восстановления. Его токен сразу перестанет работать, профиль исчезнет из каталога и у пользователей.',
+      confirmLabel:'Удалить бота',
+      loadingLabel:'Удаляем…',
+      danger:true,
+      onConfirm:function(){ return performDeleteBot(name); }
+    });
+  }
+  function botAction(act, name, isPublic, node){
+    hapticSelection();
+    if(act === 'token') return showBotToken(name, false);
+    if(act === 'reissue') return confirmReissue(name);
+    if(act === 'toggle') return setPublic(name, isPublic !== '1');
+    if(act === 'edit') return openEdit(name);
+    if(act === 'delete') return deleteBot(name);
+    if(act === 'copy' && node){
+      var b = findBot(name);
+      copyText(node.getAttribute('data-url') || (b && b.profile_url) || '', !!(b && !b.public));
+    }
+  }
+
+  function setAppPublic(id, makePublic){
+    var a = findApp(id);
+    if(!a || state.busy['app:' + id]) return Promise.resolve();
+    if(makePublic && !appCanToggle(a)){ toast('Публикация недоступна в текущем статусе', 'err'); return Promise.resolve(); }
+    if(makePublic && a.missing && a.missing.length){
+      openAppSettings(id);
+      showMissingFields(a.missing);
+      var msg = 'Для публикации не хватает: ' + missingText(a.missing) + '.';
+      setPanelError(msg); toast(msg, 'err'); haptic('error');
+      return Promise.resolve();
+    }
+    state.busy['app:' + id] = true; renderApps(state.apps); hapticSelection();
+    return apiPost(API + '/botfather/miniapps/' + encodeURIComponent(id) + '/privacy', { 'public':!!makePublic })
+      .then(function(res){
+        if(res && res.item) replaceAppLocal(res.item);
+        delete state.busy['app:' + id];
+        renderApps(state.apps);
+        toast(makePublic ? 'Приложение опубликовано в каталоге' : 'Приложение теперь приватное — доступно только по ссылке', 'ok');
+        haptic('success');
+        return loadApps(false);
+      }).catch(function(e){
+        delete state.busy['app:' + id]; renderApps(state.apps);
+        if(e.code === 'missing_fields'){
+          openAppSettings(id);
+          showMissingFields((e.data && e.data.missing) || []);
+        }
+        toast(e.message, 'err'); if(isIdentityError(e)) showGate();
+      });
+  }
+
+  function performDeleteApp(id){
+    var a = findApp(id);
+    var label = (a && (a.title || a.id)) || id;
+    return apiPost(API + '/miniapps/' + encodeURIComponent(id) + '/delete', {}).then(function(){
+      state.apps = state.apps.filter(function(x){ return x.id !== id; });
+      delete state.busy['app:' + id];
+      renderApps(state.apps);
+      toast('Мини-приложение «' + label + '» удалено', 'ok'); haptic('success');
+      loadApps(false);
+    });
+  }
+  function deleteApp(id){
+    var a = findApp(id);
+    var label = (a && (a.title || a.id)) || id;
+    openConfirm({
+      title:'Удалить мини-приложение?',
+      html:'Мини-приложение <strong>«' + esc(label) + '»</strong> будет удалено из каталога и из вашего списка. Ссылка перестанет открываться, восстановить элемент нельзя.',
+      confirmLabel:'Удалить мини-приложение',
+      loadingLabel:'Удаляем…',
+      danger:true,
+      onConfirm:function(){ return performDeleteApp(id); }
+    });
+  }
+  function appAction(act, id, node){
+    hapticSelection();
+    if(act === 'toggle'){
+      var a = findApp(id);
+      return setAppPublic(id, !(a && isAppPublic(a)));
+    }
+    if(act === 'edit') return openAppSettings(id);
+    if(act === 'delete') return deleteApp(id);
+    if(act === 'copy'){
+      var it = findApp(id);
+      return copyText(appLink(it || { id:id }), !(it && isAppPublic(it)));
+    }
+    if(act === 'withdraw'){
+      openConfirm({
+        title:'Отозвать заявку?',
+        html:'Заявка на модерацию будет отозвана, приложение вернётся в приватный черновик.',
+        confirmLabel:'Отозвать',
+        loadingLabel:'Отзываем…',
+        danger:false,
+        onConfirm:function(){
+          return apiPost(API + '/miniapps/' + encodeURIComponent(id) + '/withdraw', {}).then(function(){
+            toast('Заявка отозвана', 'ok'); haptic('success'); loadApps(false);
+          });
+        }
+      });
+      return;
+    }
+    if(act === 'appeal'){
+      openConfirm({
+        title:'Оспорить решение модератора?',
+        html:'Модератор получит апелляцию и пересмотрит заявку. Приложение останется приватным до решения.',
+        confirmLabel:'Отправить апелляцию',
+        loadingLabel:'Отправляем…',
+        danger:false,
+        onConfirm:function(){
+          return apiPost(API + '/miniapps/' + encodeURIComponent(id) + '/appeal', { text:'Оспариваю решение модератора' }).then(function(){
+            toast('Апелляция отправлена', 'ok'); haptic('success'); loadApps(false);
+          });
+        }
+      });
+    }
+  }
 
   // --- Привязка событий -----------------------------------------------------
   function on(id, type, fn){ var el = document.getElementById(id); if(el) el.addEventListener(type, fn); }
   function delegate(container, attr, handler){
-    on(container, 'click', function(ev){
+    var el = typeof container === 'string' ? document.getElementById(container) : container;
+    if(!el) return;
+    el.addEventListener('click', function(ev){
       var node = ev.target;
-      // Ищем ближайший элемент с нужным data-атрибутом (клик мог попасть в текст кнопки).
       while(node && node !== ev.currentTarget){
         if(node.getAttribute && node.getAttribute(attr) !== null && node.getAttribute(attr) !== undefined){
           if(node.getAttribute(attr)) return handler(node.getAttribute(attr), node);
@@ -708,40 +1763,120 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       }
     });
   }
-
+  function handleEmpty(action, scope){
+    if(action === 'create-bot') return openCreateBot();
+    if(action === 'create-app') return openCreateApp();
+    if(action === 'reset-bots' || action === 'reset-apps'){
+      state.filter[scope] = { q:'', privacy:'all', sort:'updated' };
+      updateFilterUI(scope);
+      if(scope === 'bots') renderBots(state.bots); else renderApps(state.apps);
+    }
+  }
   function wire(){
-    document.getElementById('tabs').addEventListener('click', function(ev){
+    var tabs = document.getElementById('tabs');
+    if(tabs) tabs.addEventListener('click', function(ev){
       var node = ev.target;
       while(node && node !== ev.currentTarget){
         var tab = node.getAttribute && node.getAttribute('data-tab');
-        if(tab) return showTab(tab);
+        if(tab){ showTab(tab); return; }
         node = node.parentNode;
       }
     });
-    on('gate-retry','click', function(){ hideGate(); loadBots(); });
-    on('newbot-form','submit', function(ev){ ev.preventDefault(); createBot(); });
-    on('pub-form','submit', function(ev){ ev.preventDefault(); submitApp(); });
-    on('modal-copy','click', copyToken);
-    on('modal-close','click', closeModal);
-    on('edit-save','click', saveEdit);
-    on('edit-cancel','click', function(){ document.getElementById('edit-modal').classList.remove('show'); });
-    delegate('bots-list','data-act', function(act, node){
-      botAction(act, node.getAttribute('data-name'), node.getAttribute('data-public'));
+    on('gate-retry', 'click', function(){
+      hideGate();
+      var appsView = document.getElementById('view-apps');
+      if(appsView && appsView.classList.contains('show')) loadApps(); else loadBots();
     });
-    delegate('mine-list','data-mact', function(act, node){
+    on('modal-copy', 'click', copyToken);
+    on('modal-close', 'click', closeModal);
+    on('modal', 'click', function(ev){ if(ev.target === ev.currentTarget) closeModal(); });
+    on('confirm-cancel', 'click', function(){ if(!state.confirm || !state.confirm.busy) closeConfirm(); });
+    on('confirm-ok', 'click', confirmOk);
+    on('confirm-modal', 'click', function(ev){ if(ev.target === ev.currentTarget && state.confirm && !state.confirm.busy) closeConfirm(); });
+    on('panel-close', 'click', requestClosePanel);
+    on('panel-cancel', 'click', requestClosePanel);
+    on('panel-save', 'click', function(){ savePanel(); });
+    on('panel-overlay', 'click', function(ev){ if(ev.target === ev.currentTarget) requestClosePanel(); });
+    on('panel-body', 'submit', function(ev){ ev.preventDefault(); savePanel(); });
+    on('panel-body', 'change', function(ev){
+      if(ev.target && ev.target.id === 'photo-input'){
+        var f = ev.target.files && ev.target.files[0];
+        handlePhotoFile(f, ev.target);
+      }
+    });
+    delegate('panel-body', 'data-photo', function(act){
+      if(act === 'choose'){ var inp = document.getElementById('photo-input'); if(inp && inp.click) inp.click(); }
+      if(act === 'remove') removePanelPhoto();
+    });
+    delegate('panel-body', 'data-pact', function(act, node){
+      if(act === 'copy-url'){
+        copyText(node.getAttribute('data-url') || '', node.getAttribute('data-private') === '1');
+      } else if(act === 'show-token'){
+        showBotToken(node.getAttribute('data-name'), false);
+      } else if(act === 'reissue-token'){
+        confirmReissue(node.getAttribute('data-name'));
+      }
+    });
+    on('btn-new-bot', 'click', openCreateBot);
+    on('btn-new-app', 'click', openCreateApp);
+    on('bot-search', 'input', function(ev){
+      state.filter.bots.q = (ev && ev.target && ev.target.value !== undefined) ? ev.target.value : (this.value || '');
+      renderBots(state.bots);
+    });
+    on('app-search', 'input', function(ev){
+      state.filter.apps.q = (ev && ev.target && ev.target.value !== undefined) ? ev.target.value : (this.value || '');
+      renderApps(state.apps);
+    });
+    on('bot-sort', 'change', function(ev){
+      state.filter.bots.sort = (ev && ev.target && ev.target.value) || 'updated';
+      renderBots(state.bots);
+    });
+    on('app-sort', 'change', function(ev){
+      state.filter.apps.sort = (ev && ev.target && ev.target.value) || 'updated';
+      renderApps(state.apps);
+    });
+    delegate('filter-bots', 'data-filter', function(val){
+      state.filter.bots.privacy = val; updateFilterUI('bots'); renderBots(state.bots);
+    });
+    delegate('filter-apps', 'data-filter', function(val){
+      state.filter.apps.privacy = val; updateFilterUI('apps'); renderApps(state.apps);
+    });
+    delegate('bots-list', 'data-act', function(act, node){ botAction(act, node.getAttribute('data-name'), node.getAttribute('data-public'), node); });
+    delegate('apps-list', 'data-aact', function(act, node){ appAction(act, node.getAttribute('data-id'), node); });
+    delegate('bots-list', 'data-empty', function(act){ handleEmpty(act, 'bots'); });
+    delegate('apps-list', 'data-empty', function(act){ handleEmpty(act, 'apps'); });
+    delegate('bots-list', 'data-retry', function(){ loadBots(); });
+    delegate('apps-list', 'data-retry', function(){ loadApps(); });
+    on('legacy-mine', 'click', function(){});
+    delegate('legacy-mine', 'data-mact', function(act, node){
       if(act === 'copy'){ copyText(node.getAttribute('data-url')); return; }
       mineAction(node.getAttribute('data-id'), act);
     });
+    if(document.addEventListener){
+      document.addEventListener('keydown', function(ev){
+        if(ev.key !== 'Escape') return;
+        var cm = document.getElementById('confirm-modal');
+        if(cm && cm.classList.contains('show')){ if(state.confirm && !state.confirm.busy) closeConfirm(); return; }
+        var tm = document.getElementById('modal');
+        if(tm && tm.classList.contains('show')){ closeModal(); return; }
+        var ov = document.getElementById('panel-overlay');
+        if(ov && ov.classList.contains('show')) requestClosePanel();
+      });
+    }
+    if(window.addEventListener){
+      window.addEventListener('beforeunload', function(ev){
+        if(state.panel && JSON.stringify(panelSnapshot()) !== state.panel.snapshot){
+          ev.preventDefault(); ev.returnValue = '';
+        }
+      });
+    }
   }
 
   function start(){
     applyTheme();
     wire();
-    if(!hasHydra()){
-      // Вне приложения любые owner-запросы бесполезны — сразу экран-подсказка.
-      showGate();
-      return;
-    }
+    if(!hasHydra()){ showGate(); return; }
+    updateWho();
     showTab('bots');
   }
 
@@ -749,9 +1884,14 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
   window.BF = {
     loadBots: loadBots, renderBots: renderBots, createBot: createBot, showBotToken: showBotToken,
     setPublic: setPublic, submitApp: submitApp, deleteBot: deleteBot,
-    loadMine: loadMine, renderMine: renderMine,
-    mineAction: mineAction, showTab: showTab, errorText: errorText, esc: esc, initData: initData,
-    showGate: showGate, hideGate: hideGate, hasSignedInitData: hasSignedInitData, signedReady: signedReady
+    loadMine: loadMine, renderMine: renderMine, mineAction: mineAction,
+    showTab: showTab, errorText: errorText, esc: esc, initData: initData,
+    showGate: showGate, hideGate: hideGate, hasSignedInitData: hasSignedInitData, signedReady: signedReady,
+    loadApps: loadApps, renderApps: renderApps, openCreateBot: openCreateBot, openCreateApp: openCreateApp,
+    openEdit: openEdit, openAppSettings: openAppSettings, savePanel: savePanel, requestClosePanel: requestClosePanel,
+    closePanelNow: closePanelNow, deleteApp: deleteApp, setAppPublic: setAppPublic, showMissingFields: showMissingFields,
+    openConfirm: openConfirm, confirmOk: confirmOk, closeConfirm: closeConfirm, handlePhotoFile: handlePhotoFile,
+    formatDate: formatDate, state: state, isAppPublic: isAppPublic, appCanToggle: appCanToggle
   };
 
   start();

@@ -201,6 +201,76 @@ async function main(){
   assert(BF.errorText('quota_exceeded', 429).length > 5, 'quota_exceeded → человеческий текст');
   assert(BF.esc('<img src=x onerror=1>').indexOf('<') < 0, 'esc экранирует <');
 
+  // 5c) Новый интерфейс: мини-приложения, создание, приватность, удаление,
+  // валидация фото и защита от потери несохранённых изменений.
+  calls.length = 0;
+  BF.renderApps([
+    { id: 'priv_app', title: 'Приватное', status: 'draft', public: false, url: 'https://example.com/a', missing: ['photo'] },
+    { id: 'pub_app', title: 'Публичное', status: 'published', public: true, url: 'https://example.com/b', missing: [] }
+  ]);
+  const appsHtml = getEl('apps-list').innerHTML;
+  assert(appsHtml.includes('Приватный') && appsHtml.includes('Публичный'), 'apps: бейджи приватности');
+  assert(appsHtml.includes('data-aact="toggle"'), 'apps: кнопка переключения приватности');
+  assert(appsHtml.includes('Доступно только по ссылке'), 'apps: подсказка приватной ссылки');
+
+  // Создание приложения: POST /botfather/miniapps, по умолчанию приватное.
+  calls.length = 0;
+  responder = (url, opts) => {
+    if (url === '/api/v1/botfather/miniapps' && opts.method === 'POST') return json({ ok: true, item: { id: 'new_app', public: false, status: 'draft' } });
+    if (url.startsWith('/api/v1/botfather/miniapps')) return json({ ok: true, items: [] });
+    return json({}, 404);
+  };
+  BF.openCreateApp();
+  getEl('pa-title').value = 'Новое приложение';
+  getEl('pa-url').value = 'https://example.com/new';
+  getEl('pa-desc').value = 'Описание';
+  await BF.savePanel();
+  const newAppCall = calls.find(c => c.method === 'POST' && c.url === '/api/v1/botfather/miniapps');
+  assert(newAppCall, 'POST /botfather/miniapps при создании');
+  const newAppBody = JSON.parse(newAppCall.body);
+  assert(newAppBody.initData === INIT, 'POST miniapp: initData в теле');
+  assert(newAppBody.title === 'Новое приложение' && newAppBody.url === 'https://example.com/new', 'POST miniapp: поля');
+  assert(!getEl('panel-overlay').classList.contains('show'), 'панель создания закрылась');
+
+  // Публикация без обязательных полей открывает настройки с подсказкой.
+  BF.renderApps([{ id: 'no_photo_app', title: 'Без фото', description: 'Есть описание', status: 'draft', public: false, url: 'https://example.com/c', missing: ['photo'] }]);
+  calls.length = 0;
+  responder = () => json({}, 404);
+  await BF.setAppPublic('no_photo_app', true);
+  assert(getEl('panel-overlay').classList.contains('show'), 'публикация без фото открывает настройки');
+  assert(getEl('ea-missing').innerHTML.includes('фото или иконка'), 'показано, чего не хватает');
+  assert(!calls.some(c => c.url.includes('/privacy')), 'без обязательных полей privacy не вызывается');
+  BF.closePanelNow();
+
+  // Удаление приложения: модальное подтверждение с названием и загрузкой.
+  BF.renderApps([{ id: 'del_app', title: 'Удаляемое приложение', status: 'draft', public: false, url: 'https://example.com/d', missing: [] }]);
+  calls.length = 0;
+  responder = (url) => url === '/api/v1/miniapps/del_app/delete' ? json({ ok: true }) : json({ ok: true, items: [] });
+  BF.deleteApp('del_app');
+  assert(getEl('confirm-modal').classList.contains('show'), 'модальное подтверждение удаления открыто');
+  assert(getEl('confirm-text').innerHTML.includes('Удаляемое приложение'), 'в подтверждении есть название');
+  const deletePromise = BF.confirmOk();
+  assert(getEl('confirm-ok').disabled === true, 'кнопка удаления disabled на время запроса');
+  await new Promise(r => setTimeout(r, 25));
+  assert(calls.some(c => c.url === '/api/v1/miniapps/del_app/delete' && c.method === 'POST'), 'POST delete мини-приложения');
+  assert(!getEl('confirm-modal').classList.contains('show'), 'подтверждение закрылось после удаления');
+  assert(!BF.state.apps.some(a => a.id === 'del_app'), 'элемент удалён из локального списка сразу');
+
+  // Валидация фото до чтения файла.
+  BF.handlePhotoFile({ type: 'image/gif', size: 10 }, null);
+  assert(getEl('toast').textContent.includes('Формат не поддерживается'), 'фото: формат отклонён');
+  BF.handlePhotoFile({ type: 'image/png', size: 6 * 1024 * 1024 }, null);
+  assert(getEl('toast').textContent.includes('слишком большой'), 'фото: размер отклонён');
+
+  // Защита несохранённых изменений в панели создания.
+  BF.openCreateBot();
+  getEl('newbot-name').value = 'draft_bot';
+  BF.requestClosePanel();
+  assert(getEl('confirm-modal').classList.contains('show'), 'несохранённые изменения: подтверждение');
+  BF.closeConfirm();
+  BF.closePanelNow();
+  assert(!getEl('panel-overlay').classList.contains('show'), 'панель закрыта после сброса');
+
   // 5b) Подписанный initData из window.__HYDRA_INIT_DATA приоритетнее моста,
   // а гейт умеет прятаться по кнопке «Повторить» (регрессия 24.12: подпись
   // приходила позже загрузки, страница навсегда оставалась на гейте).
