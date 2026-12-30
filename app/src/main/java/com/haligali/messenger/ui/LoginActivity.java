@@ -161,10 +161,18 @@ public class LoginActivity extends BaseActivity {
                 // auto-login (login mode only): form hidden, retries until success
                 if (mode == MODE_LOGIN) startAutoLogin();
             }
-        } else if (mode == MODE_LOGIN
-                && ("alice".equals(BuildConfig.TEST_USER) || "bob".equals(BuildConfig.TEST_USER))) {
-            // Pre-filled test login exists only in the alice/bob test builds.
-            username.setText(BuildConfig.TEST_USER);
+        } else {
+            // Keep the login prefilled after a saved account was invalidated
+            // (e.g. password changed on the server) so the user only re-types
+            // the password instead of the whole login.
+            String savedUser = xmpp.savedUsername();
+            if (savedUser != null && !savedUser.isEmpty()) {
+                username.setText(XmppManager.displayName(savedUser));
+            } else if (mode == MODE_LOGIN
+                    && ("alice".equals(BuildConfig.TEST_USER) || "bob".equals(BuildConfig.TEST_USER))) {
+                // Pre-filled test login exists only in the alice/bob test builds.
+                username.setText(BuildConfig.TEST_USER);
+            }
         }
     }
 
@@ -310,15 +318,20 @@ public class LoginActivity extends BaseActivity {
                 ui.removeCallbacks(autoRetry);
                 setWorking(false);
                 enterChats();
-            } else if (auto && autoLoginActive && autoAttempts < AUTO_LOGIN_MAX_ATTEMPTS) {
+            } else if (auto && autoLoginActive && autoAttempts < AUTO_LOGIN_MAX_ATTEMPTS
+                    && !XmppManager.isAuthError(error)) {
                 // Transient failure right after update/cold start: keep the
                 // form hidden and retry instead of asking to log in again.
                 setWorking(true);
                 ui.postDelayed(autoRetry, 3000);
             } else {
                 autoLoginActive = false;
+                ui.removeCallbacks(autoRetry);
                 setWorking(false);
                 showAuthForm();
+                if (XmppManager.isAuthError(error)) {
+                    password.setText("");
+                }
                 showStatus(getString(R.string.err_connect, error == null ? "?" : error));
             }
         }));

@@ -1725,7 +1725,16 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     @Override public void onDisconnected(String reason) {}
     @Override public void onMessage(com.haligali.messenger.model.Msg msg) { ui.post(this::refresh); }
     @Override public void onKeyUpdate(String peer) { ui.post(this::refresh); }
-    @Override public void onError(String message) { ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show()); }
+    @Override public void onError(String message) { ui.post(() -> {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        if (XmppManager.isAuthError(message)) {
+            // Saved password no longer works (e.g. changed on the server):
+            // drop the user back to the login form instead of spinning forever.
+            Intent i = new Intent(this, LoginActivity.class);
+            i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(i);
+        }
+    }); }
     @Override public void onSocialChanged() { ui.post(this::refresh); }
 
     private String formatListTime(long ts) {

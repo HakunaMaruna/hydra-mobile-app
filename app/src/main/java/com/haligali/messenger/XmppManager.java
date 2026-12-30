@@ -7506,6 +7506,76 @@ public class XmppManager {
         return legacy;
     }
 
+    /** True if the throwable represents an authentication failure (bad/changed password). */
+    public static boolean isAuthFailure(Throwable t) {
+        Throwable cur = t;
+        while (cur != null) {
+            String cls = cur.getClass().getName();
+            String msg = cur.getMessage();
+            if (cls.contains("SASLErrorException")) {
+                try {
+                    Object failure = cur.getClass().getMethod("getSASLFailure").invoke(cur);
+                    String fs = String.valueOf(failure).toLowerCase(java.util.Locale.ROOT);
+                    if (fs.contains("not-authorized") || fs.contains("not authorized")
+                            || fs.contains("invalid") || fs.contains("bad-password")
+                            || fs.contains("bad password")) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (cls.contains("XMPPErrorException")) {
+                try {
+                    Object err = cur.getClass().getMethod("getStanzaError").invoke(cur);
+                    Object cond = null;
+                    try { cond = err.getClass().getMethod("getCondition").invoke(err); } catch (Throwable ignored) {}
+                    if (cond == null) try { cond = err.getClass().getMethod("getConditionString").invoke(err); } catch (Throwable ignored) {}
+                    String cs = String.valueOf(cond).toLowerCase(java.util.Locale.ROOT);
+                    if (cs.contains("not_authorized") || cs.contains("not-authorized")
+                            || cs.contains("not authorized")) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (msg != null) {
+                String l = msg.toLowerCase(java.util.Locale.ROOT);
+                if (l.contains("not-authorized") || l.contains("not authorized")
+                        || l.contains("invalid password") || l.contains("bad password")
+                        || l.contains("authentication failed") || l.contains("failed to authenticate")
+                        || l.contains("saslerror") && l.contains("not-authorized")) {
+                    return true;
+                }
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    /** Same check for a describe()-style error string. */
+    public static boolean isAuthError(String msg) {
+        if (msg == null) return false;
+        String l = msg.toLowerCase(java.util.Locale.ROOT);
+        return l.contains("not-authorized") || l.contains("not authorized")
+                || l.contains("invalid password") || l.contains("bad password")
+                || l.contains("authentication failed") || l.contains("failed to authenticate")
+                || l.contains("saslerror") && l.contains("not-authorized");
+    }
+
+    /**
+     * Drop the saved-account flag when the stored password turns out to be
+     * wrong (e.g. the user changed it on another device). Stops background
+     * reconnect attempts and lets the login form reappear. Local data is kept.
+     */
+    public void invalidateSavedAccount() {
+        try { connectionManager.cancelForLogout(); } catch (Throwable ignored) {}
+        conn = null;
+        try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable ignored) {}
+        try {
+            prefs.edit().putBoolean("saved", false)
+                    .remove("password").remove("password_enc").apply();
+        } catch (Throwable ignored) {}
+        com.haligali.messenger.util.DiagLog.w("AUTH", "saved account invalidated (bad password)");
+    }
+
     /** Disconnect and forget the saved account (log out). */
     public void logout() {
         connectionManager.cancelForLogout();

@@ -191,6 +191,7 @@ public final class ConnectionManager {
                 com.haligali.messenger.util.PinnedSync.syncAllAsync(xmpp.ctx, null);
             } catch (Throwable t) {
                 if (!isAttemptCurrent(attempt)) return;
+                if (xmpp.isAuthFailure(t)) xmpp.invalidateSavedAccount();
                 String msg = xmpp.describe(t);
                 com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg, t);
                 xmpp.emitError(msg);
@@ -849,6 +850,7 @@ public final class ConnectionManager {
             ok = true;
         } catch (Throwable t) {
             if (!isAttemptCurrent(attempt)) return;
+            if (xmpp.isAuthFailure(t)) xmpp.invalidateSavedAccount();
             error = xmpp.describe(t);
             xmpp.emitError(error);
         } finally {
@@ -900,6 +902,7 @@ public final class ConnectionManager {
                         com.haligali.messenger.util.DiagLog.i("XMPP", "stream resumed");
                     } catch (Throwable ex) {
                         if (isAttemptCurrent(resumeAttempt)) {
+                            if (xmpp.isAuthFailure(ex)) xmpp.invalidateSavedAccount();
                             error = xmpp.describe(ex);
                             com.haligali.messenger.util.DiagLog.w("XMPP", "resume failed: " + error);
                         }
