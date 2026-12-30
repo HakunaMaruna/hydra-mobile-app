@@ -1242,7 +1242,7 @@ public class SettingsActivity extends BaseActivity {
                                 try {
                                     org.json.JSONArray arr = r.json.getJSONArray("backupCodes");
                                     for (int i = 0; i < arr.length(); i++) codes.add(arr.getString(i));
-                                } catch (Throwable ignored) {}
+                                } catch (org.json.JSONException ignored) {}
                             }
                             android.widget.Toast.makeText(this, R.string.security_totp_enabled_success, android.widget.Toast.LENGTH_SHORT).show();
                             showBackupCodesDialog(codes);
@@ -1344,7 +1344,7 @@ public class SettingsActivity extends BaseActivity {
                                 try {
                                     org.json.JSONArray arr = r.json.getJSONArray("backupCodes");
                                     for (int i = 0; i < arr.length(); i++) codes.add(arr.getString(i));
-                                } catch (Throwable ignored) {}
+                                } catch (org.json.JSONException ignored) {}
                             }
                             showBackupCodesDialog(codes);
                             secBackupLeft = codes.size();
