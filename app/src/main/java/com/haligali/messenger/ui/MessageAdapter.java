@@ -1320,7 +1320,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
         if (h.authorRow != null) h.authorRow.setVisibility(View.GONE);
         cancelArticlePress(h);
-        bindAuthorHeader(h, m, pos);
+        if (h.authorTelegramBadge != null) h.authorTelegramBadge.setVisibility(View.GONE);
+        if (wallMode && !commentsMode && m != null && !m.deletedForAll
+                && isWallSourcePeer(m.peer)) {
+            bindWallSourceHeader(h, m);
+        } else {
+            bindAuthorHeader(h, m, pos);
+        }
 
         // Article: a full-width card instead of a narrow bubble. Rendered in
         // every thread (forwarded copies in Favorites/DMs keep HGART1 markup
@@ -1925,7 +1931,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int text2 = ContextCompat.getColor(ctx, R.color.hg_text_2);
         h.body.setTextColor(text);
         if (h.authorRow != null) {
-            h.authorRow.setPadding(pad, dp(h, 12), pad, dp(h, 2));
+            // Extra bottom spacing prevents source/name row from visually colliding with media/body.
+            h.authorRow.setPadding(pad, dp(h, 12), pad, dp(h, 8));
         }
         if (h.replyBlock != null) {
             setChildMarginsDp(h, h.replyBlock, 12, 10, 12, 4);
@@ -2137,21 +2144,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setVisibility(View.GONE);
         if (h.lockIcon != null) h.lockIcon.setVisibility(View.GONE);
         h.articleCard.setVisibility(View.VISIBLE);
-        String name = com.haligali.messenger.XmppManager.displayName(m.peer);
-        // Source line only makes sense on the original channel post; forwarded
+        // Source line only makes sense on the original channel/bridge post; forwarded
         // copies (Favorites/DMs) have no source channel in their local peer.
-        boolean showSource = com.haligali.messenger.data.ChatStore.isChannel(m.peer);
+        boolean showSource = isWallSourcePeer(m.peer);
+        String name = showSource ? resolveWallSourceName(ctx, m.peer) : com.haligali.messenger.XmppManager.displayName(m.peer);
+        String label = showSource ? wallSourceLabel(ctx, m.peer, name) : name;
+        boolean bridge = showSource && com.haligali.messenger.data.ChatStore.isBridgePeer(m.peer);
         h.articleSource.setVisibility(showSource ? View.VISIBLE : View.GONE);
-        h.articleSource.setText(showSource ? (name == null ? "" : name) : "");
+        h.articleSource.setText(showSource ? (label == null ? "" : label) : "");
         if (h.articleSourceAvatar != null) {
             View srcRow = (View) h.articleSource.getParent();
             if (srcRow != null) srcRow.setVisibility(showSource ? View.VISIBLE : View.GONE);
             if (showSource) {
                 try {
-                    if (!com.haligali.messenger.util.AvatarStore.setImage(h.articleSourceAvatar, ctx, m.peer)) {
-                        h.articleSourceAvatar.setImageBitmap(
-                                com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, m.peer, name));
-                    }
+                    bindWallSourceAvatar(h.articleSourceAvatar, ctx, m.peer, name);
                     h.articleSourceAvatar.setVisibility(View.VISIBLE);
                 } catch (Throwable ignored) {
                     h.articleSourceAvatar.setVisibility(View.GONE);
@@ -2159,6 +2165,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             } else {
                 h.articleSourceAvatar.setVisibility(View.GONE);
             }
+        }
+        if (h.articleSourceTelegramBadge != null) {
+            h.articleSourceTelegramBadge.setVisibility((showSource && bridge) ? View.VISIBLE : View.GONE);
         }
         h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
         String articleHtml = com.haligali.messenger.util.HtmlSanitizer.sanitize(
@@ -5814,6 +5823,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout reactionsRow, articleReactionsRow, mediaReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
         final ImageView articleSourceAvatar;
+        final android.widget.ImageView articleSourceTelegramBadge;
         final ImageButton metaForward, imageMetaForward, articleMetaForward;
         final ImageView linkImage;
         final View entityRow;
@@ -5829,6 +5839,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final View authorRow;
         final android.widget.ImageView authorAvatar;
         final TextView authorName;
+        final android.widget.ImageView authorTelegramBadge;
         final View metaRow, imageMetaBar;
         String metaFlashId;
         int metaFlashStatus = Integer.MIN_VALUE;
@@ -5882,6 +5893,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             authorRow = v.findViewById(R.id.authorRow);
             authorAvatar = v.findViewById(R.id.authorAvatar);
             authorName = v.findViewById(R.id.authorName);
+            authorTelegramBadge = v.findViewById(R.id.authorTelegramBadge);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
             likeHeart = v.findViewById(R.id.likeHeart);
@@ -5913,6 +5925,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleButtons = v.findViewById(R.id.articleButtons);
             articleSource = v.findViewById(R.id.articleSource);
             articleSourceAvatar = v.findViewById(R.id.articleSourceAvatar);
+            articleSourceTelegramBadge = v.findViewById(R.id.articleSourceTelegramBadge);
             articleTitle = v.findViewById(R.id.articleTitle);
             articleBody = v.findViewById(R.id.articleBody);
             articleMore = v.findViewById(R.id.articleMore);
@@ -6094,6 +6107,116 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.authorRow.setVisibility(View.VISIBLE);
     }
 
+    private boolean isWallSourcePeer(String peer) {
+        return peer != null
+                && (com.haligali.messenger.data.ChatStore.isChannel(peer)
+                || com.haligali.messenger.data.ChatStore.isBridgePeer(peer));
+    }
+
+    private String resolveWallSourceName(Context ctx, String peer) {
+        if (ctx == null) return "";
+        String name = null;
+        try { name = com.haligali.messenger.data.ChatStore.titleFor(peer); } catch (Throwable ignored) {}
+        if (name == null || name.trim().isEmpty()) {
+            try { name = com.haligali.messenger.XmppManager.displayName(peer); } catch (Throwable ignored) {}
+        }
+        if (name == null) name = "";
+        name = name.trim();
+        // Junk detection.
+        boolean junk = name.isEmpty();
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (lower.equals("telegram")) junk = true;
+        // localpart extraction
+        String localpart = peer == null ? "" : peer.trim();
+        int slash = localpart.indexOf('/');
+        if (slash >= 0) localpart = localpart.substring(0, slash);
+        int at = localpart.indexOf('@');
+        String local = at >= 0 ? localpart.substring(0, at) : localpart;
+        String localLower = local.toLowerCase(java.util.Locale.ROOT);
+        if (name.equals(localpart) || name.equalsIgnoreCase(local)) junk = true;
+        if (localLower.startsWith("hydra-tg-")) junk = true;
+        if (name.equalsIgnoreCase(localLower)) junk = true;
+        if (junk) {
+            return ctx.getString(R.string.wall_source_channel_fallback);
+        }
+        return name;
+    }
+
+    private String wallSourceLabel(Context ctx, String peer, String name) {
+        if (ctx == null) return name == null ? "" : name;
+        if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
+            String safe = (name == null || name.trim().isEmpty()) ? ctx.getString(R.string.wall_source_channel_fallback) : name.trim();
+            return safe + " (" + ctx.getString(R.string.wall_source_telegram) + ")";
+        }
+        return name == null ? "" : name;
+    }
+
+    private void bindWallSourceAvatar(ImageView iv, Context ctx, String peer, String name) {
+        if (iv == null || ctx == null || peer == null) return;
+        try {
+            if (!com.haligali.messenger.util.AvatarStore.setImage(iv, ctx, peer)) {
+                iv.setImageBitmap(com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, peer, name));
+            }
+        } catch (Throwable t) {
+            try { iv.setImageBitmap(com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, peer, name)); }
+            catch (Throwable ignored) {}
+        }
+        // Fetch if missing
+        try {
+            if (!com.haligali.messenger.util.AvatarStore.has(ctx, peer)
+                    && avatarFetchRequested.add(peer)) {
+                try {
+                    if (com.haligali.messenger.data.ChatStore.isChannel(peer)
+                            || com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
+                        com.haligali.messenger.XmppManager.get(ctx).fetchRoomAvatar(peer);
+                    } else {
+                        com.haligali.messenger.XmppManager.get(ctx).fetchAvatar(peer);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void bindWallSourceHeader(H h, Msg m) {
+        if (h == null || m == null) return;
+        if (!wallMode || commentsMode) return;
+        if (m.deletedForAll) return;
+        if (!isWallSourcePeer(m.peer)) return;
+        Context ctx = h.itemView.getContext();
+        String name = resolveWallSourceName(ctx, m.peer);
+        boolean bridge = com.haligali.messenger.data.ChatStore.isBridgePeer(m.peer);
+        String label = wallSourceLabel(ctx, m.peer, name);
+        if (h.authorRow != null) {
+            h.authorRow.setVisibility(View.VISIBLE);
+            int pad = dp(h, 14);
+            h.authorRow.setPadding(pad, dp(h, 12), pad, dp(h, 8));
+            h.authorRow.setOnClickListener(v -> {
+                if (selectionMode) { toggleSelection(m); return; }
+                // no-op / no profile open for bridge source
+            });
+        }
+        if (h.authorName != null) {
+            h.authorName.setText(label);
+            h.authorName.setMaxLines(1);
+            h.authorName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            h.authorName.setTextColor(ContextCompat.getColor(ctx, R.color.hg_primary_text));
+        }
+        if (h.authorAvatar != null) {
+            h.authorAvatar.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(android.view.View view, android.graphics.Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            h.authorAvatar.setClipToOutline(true);
+            try { bindWallSourceAvatar(h.authorAvatar, ctx, m.peer, name); }
+            catch (Throwable ignored) {}
+            h.authorAvatar.setVisibility(View.VISIBLE);
+        }
+        if (h.authorTelegramBadge != null) {
+            h.authorTelegramBadge.setVisibility(bridge ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void openAuthorProfile(Context ctx, String jid, String title) {
         if (ctx == null || jid == null || jid.isEmpty()) return;
         try {
@@ -6170,7 +6293,37 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                             + " my=" + (m.myReaction == null ? "" : m.myReaction));
         }
         boolean mediaRow = row == h.mediaReactionsRow;
-        if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
+        if (counts.isEmpty()) {
+            if (wallMode && m != null && !m.deletedForAll) {
+                // Muted non-interactive placeholder so empty reactions are visible
+                // on the Wall without implying a tappable chip.
+                Context ctx2 = h.itemView.getContext();
+                TextView chip = new TextView(ctx2);
+                chip.setText(ctx2.getString(R.string.wall_reactions_empty));
+                chip.setTextSize(12f);
+                chip.setTextColor(ContextCompat.getColor(ctx2, R.color.hg_text_3));
+                chip.setPadding(dp(h, 6), dp(h, 2), dp(h, 6), dp(h, 2));
+                chip.setClickable(false);
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.END;
+                chip.setLayoutParams(lp);
+                row.removeAllViews();
+                row.addView(chip);
+                try {
+                    android.view.ViewGroup.LayoutParams rlp = row.getLayoutParams();
+                    if (rlp instanceof android.widget.LinearLayout.LayoutParams) {
+                        ((android.widget.LinearLayout.LayoutParams) rlp).gravity = Gravity.END;
+                        row.setLayoutParams(rlp);
+                    }
+                } catch (Throwable ignored) {}
+                row.setVisibility(View.VISIBLE);
+                return;
+            }
+            row.setVisibility(View.GONE);
+            return;
+        }
         // Time plate and duration pill always stay in the bottom-right corner,
         // also for a recycled holder that once showed chips over the media.
         try {
@@ -6281,11 +6434,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
         int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);
-        if (reposts > 0) shown += "  \u2197 " + reposts;
         int views = com.haligali.messenger.util.ViewStore.count(ctx.getApplicationContext(), m.id);
-        if (views > 0) shown += "  \uD83D\uDC41 " + views;
         int replies = com.haligali.messenger.data.ChatStore.replyCount(m.peer, m.id);
-        if (replies > 0) shown += "  \uD83D\uDCAC " + replies;
+        if (wallMode) {
+            // Always show compact counters with real zero state on the Wall.
+            shown += "  \u2197 " + reposts;
+            shown += "  \uD83D\uDC41 " + views;
+            shown += "  \uD83D\uDCAC " + replies;
+        } else {
+            if (reposts > 0) shown += "  \u2197 " + reposts;
+            if (views > 0) shown += "  \uD83D\uDC41 " + views;
+            if (replies > 0) shown += "  \uD83D\uDCAC " + replies;
+        }
         tv.setOnClickListener(replies > 0 && actionListener != null
                 ? v -> actionListener.onThreadOpen(m) : null);
         tv.setClickable(replies > 0);

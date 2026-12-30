@@ -1524,6 +1524,11 @@
     <string name="wall_bridge_master">Ленты Telegram-моста</string>
     <string name="wall_bridge_master_hint">Показывать посты из подключённых Telegram-каналов на стене</string>
     <string name="wall_bridge_empty">Нет импортированных Telegram-каналов</string>
+    <!-- Источник поста на Стене (канал/Telegram-мост). -->
+    <string name="wall_source_telegram">Телеграм</string>
+    <string name="wall_source_channel_fallback">Канал</string>
+    <string name="wall_source_group_fallback">Группа</string>
+    <string name="wall_reactions_empty">Нет реакций</string>
     <string name="contacts_title">Телефонная книга</string>
     <string name="contacts_search_hint">Поиск по имени или адресу</string>
     <string name="contacts_empty">Контактов пока нет</string>
