@@ -375,8 +375,179 @@ def delete_item(owner, item_id):
         for sid in [s for s in subs if str(subs[s].get("item_id")) == item["id"]]:
             del subs[sid]
         catalog._save_json(SUBMISSIONS_FILE, subs)
+    # Фото мини-приложения хранится отдельным файлом в предсказуемом каталоге.
+    # Удаляем его вместе с записью, чтобы после удаления не оставался «хвост».
+    try:
+        photo_dir = os.environ.get("MINIAPP_PHOTOS_DIR", "/opt/botfather/miniapp_photos")
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            path = os.path.join(photo_dir, item["id"] + ext)
+            if os.path.isfile(path):
+                os.remove(path)
+    except Exception:
+        pass
     _log(uid, "item_delete", item_id=item["id"])
     return True, None
+
+
+def get_owned_item(owner, item_id):
+    """Вернуть копию записи владельца. -> (item, None) | (None, code)."""
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    with catalog._CATALOG_LOCK:
+        item = catalog._load_items_locked().get(str(item_id or ""))
+        if not item:
+            return None, "not_found"
+        if str(item.get("owner")) != uid:
+            return None, "forbidden"
+        return dict(item), None
+
+
+def is_item_public(item):
+    """Публичность для каталога: status=published и явно не public=False.
+
+    Старые опубликованные записи не имеют поля ``public`` — для обратной
+    совместимости они считаются публичными. Приватный элемент всегда имеет
+    public=False и не попадает в выдачу.
+    """
+    item = item or {}
+    return item.get("status") == "published" and item.get("public") is not False
+
+
+def update_owned_item(owner, item_id, payload):
+    """Обновить настройки своего элемента на любом статусе.
+
+    В отличие от update_draft (только черновик/отклонённый) панель управления
+    позволяет менять профиль уже опубликованного мини-приложения. Статус,
+    владелец, тип и публичность здесь не меняются — для этого есть
+    set_item_public.
+    """
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    payload = payload if isinstance(payload, dict) else {}
+    allowed = ("title", "subtitle", "description", "icon", "photo", "url",
+               "screenshots", "category", "tags", "short_name")
+    safe = {k: payload.get(k) for k in allowed if k in payload}
+    # Пустой short_name из формы не должен считаться попыткой сменить slug.
+    if "short_name" in safe and not str(safe.get("short_name") or "").strip():
+        safe.pop("short_name", None)
+    # Внешнюю photo-ссылку принимаем только по HTTPS; загруженное фото
+    # меняется отдельным owner-эндпоинтом и сюда не приходит.
+    if "photo" in safe:
+        photo = str(safe.get("photo") or "").strip()
+        if photo and not photo.startswith("https://"):
+            return None, "bad_url"
+        safe["photo"] = photo
+    with catalog._CATALOG_LOCK:
+        items = catalog._load_items_locked()
+        item = items.get(str(item_id or ""))
+        if not item:
+            return None, "not_found"
+        if str(item.get("owner")) != uid:
+            return None, "forbidden"
+        meta, code = _meta_from_payload(safe, items, self_id=item.get("id"))
+        if code:
+            return None, code
+        for field, value in meta.items():
+            item[field] = value
+        item["updated_at"] = catalog._now()
+        items[item["id"]] = item
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+    _log(uid, "item_update", item_id=item["id"])
+    return dict(item), None
+
+
+def miniapp_missing_fields(item):
+    """Каких полей не хватает для публикации мини-приложения в каталоге."""
+    item = item or {}
+    missing = []
+    if not str(item.get("title") or "").strip():
+        missing.append("title")
+    if not str(item.get("description") or "").strip():
+        missing.append("description")
+    if not (str(item.get("photo") or "").strip() or str(item.get("icon") or "").strip()):
+        missing.append("photo")
+    return missing
+
+
+def set_item_public(owner, item_id, make_public):
+    """Переключить приватность мини-приложения.
+
+    Публичный сразу попадает в каталог (status=published), приватный —
+    скрывается (status=draft). Перед публикацией проверяются обязательные
+    поля: title, description, photo/icon. При нехватке возвращается
+    ``missing_fields:<csv>``, чтобы интерфейс подсветил конкретные поля.
+    """
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    with catalog._CATALOG_LOCK:
+        items = catalog._load_items_locked()
+        item = items.get(str(item_id or ""))
+        if not item:
+            return None, "not_found"
+        if str(item.get("owner")) != uid:
+            return None, "forbidden"
+        item_type = str(item.get("type") or "").lower()
+        if item_type not in ("miniapp", ""):
+            return None, "bad_type"
+        if make_public:
+            if item.get("status") == "pending":
+                return None, "moderation_pending"
+            if item.get("status") not in ("draft", "published"):
+                return None, "moderation_rejected"
+            missing = miniapp_missing_fields(item)
+            if missing:
+                return None, "missing_fields:" + ",".join(missing)
+            item["public"] = True
+            item["status"] = "published"
+            item["published_at"] = catalog._now()
+            item.pop("review_note", None)
+        else:
+            # Отзываем активную заявку, если владелец закрывает доступ.
+            if item.get("status") == "pending":
+                subs = _load_map(SUBMISSIONS_FILE)
+                sub = _latest_submission(subs, item["id"])
+                if sub and sub.get("status") == "pending":
+                    sub["status"] = "withdrawn"
+                    sub["decided_at"] = catalog._now()
+                    subs[sub["id"]] = sub
+                    catalog._save_json(SUBMISSIONS_FILE, subs)
+            item["public"] = False
+            if item.get("status") == "published":
+                item["status"] = "draft"
+        item["updated_at"] = catalog._now()
+        items[item["id"]] = item
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+    _log(uid, "item_privacy", item_id=item["id"],
+         note="public" if make_public else "private")
+    return dict(item), None
+
+
+def set_item_photo(owner, item_id, photo_url, has_photo, version=""):
+    """Записать ссылку на фото/иконку и флаг наличия файла."""
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    with catalog._CATALOG_LOCK:
+        items = catalog._load_items_locked()
+        item = items.get(str(item_id or ""))
+        if not item:
+            return None, "not_found"
+        if str(item.get("owner")) != uid:
+            return None, "forbidden"
+        item["photo"] = str(photo_url or "")
+        item["has_photo"] = bool(has_photo)
+        if has_photo:
+            item["photo_updated"] = str(version or catalog._now())
+        else:
+            item.pop("photo_updated", None)
+        item["updated_at"] = catalog._now()
+        items[item["id"]] = item
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+    _log(uid, "item_photo", item_id=item["id"])
+    return dict(item), None
 
 
 def submit(owner, item_id):

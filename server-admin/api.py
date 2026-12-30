@@ -433,6 +433,8 @@ def _miniapp_error_code(code):
     """
     if str(code or "").startswith("url_http_"):
         return 502
+    if str(code or "").startswith("missing_fields"):
+        return 400
     return {
         "not_found": 404,
         "forbidden": 403,
@@ -451,6 +453,10 @@ def _miniapp_error_code(code):
         "url_redirect": 502,
         "url_too_many_redirects": 502,
         "miniapp_forbidden": 403,
+        # Управление мини-приложениями/фото из панели BotFather
+        "bad_photo_format": 400,
+        "photo_too_large": 413,
+        "photo_save_failed": 502,
         # Модерация ботов BotFather
         "moderation_pending": 403,
         "moderation_rejected": 403,
@@ -653,6 +659,15 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/auth/register" and method == "POST":
             return True
+        # App account security: public password reset / login 2FA step and
+        # per-account security endpoints (Basic auth checked inside handlers).
+        if path in ("/api/auth/login/check", "/api/auth/login/verify",
+                    "/api/auth/password/forgot", "/api/auth/password/reset") and method == "POST":
+            return True
+        if path == "/api/me/security" and method == "GET":
+            return True
+        if path.startswith("/api/me/security/") and method == "POST":
+            return True
         if method == "POST" and (path == "/api/public/stickers"
                                  or re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path)):
             return True
@@ -700,13 +715,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/miniapps/initdata" and method == "POST":
             return True
         if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps",
-                    "/api/v1/botfather/widgets") and method in ("GET", "POST"):
+                    "/api/v1/botfather/widgets", "/api/v1/botfather/miniapps") and method in ("GET", "POST"):
             return True
-        if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path):
+        if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token|/photo)?", path):
+            return True
+        if method == "GET" and re.fullmatch(r"/api/v1/botfather/miniapps/[a-z0-9_]+/photo", path):
             return True
         if method == "POST" and (re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/token", path)
                                  or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/update", path)
-                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/delete", path)):
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/delete", path)
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/photo", path)
+                                 or re.fullmatch(r"/api/v1/botfather/miniapps/[a-z0-9_]+/(update|privacy|photo)", path)):
             return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
@@ -1407,6 +1426,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
+                elif rest.startswith("miniapps/") and rest.endswith("/photo"):
+                    # Фото мини-приложения: только для публичных и не приватных
+                    # элементов; приватный не раскрывает даже факт наличия файла.
+                    if not _rate_hit("public_miniapp_photo", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _mid = urllib.parse.unquote(rest[len("miniapps/"):-len("/photo")].strip("/"))
+                    _got = botfather_api.public_miniapp_photo(_mid)
+                    if not _got:
+                        return self.send_json({"error": "not_found"}, 404)
+                    return self.send_image(_got[0], _got[1], "public, max-age=3600")
                 elif rest.startswith("miniapps/") and rest.endswith("/ratings"):
                     # Public ratings summary; cheap but still rate-limited to
                     # prevent scraping/noisy polling.
@@ -1856,8 +1885,10 @@ class Handler(BaseHTTPRequestHandler):
 
             # --- BotFather mini app (P3): owner-scoped GET. Подписанный
             # initData приходит в query (см. _miniapp_uid).
-            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets")
-                    or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path)):
+            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets",
+                         "/api/v1/botfather/miniapps")
+                    or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token|/photo)?", path)
+                    or re.fullmatch(r"/api/v1/botfather/miniapps/[a-z0-9_]+/photo", path)):
                 if not _rate_hit("botfather_get", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _bqs = urllib.parse.parse_qs(parsed.query)
@@ -1866,6 +1897,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if path == "/api/v1/botfather/bots":
                     return self.send_json(botfather_api.list_bots(_uid))
+                if path == "/api/v1/botfather/miniapps":
+                    _res, _err = botfather_api.list_miniapps(_uid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_json(_res)
+                _bphoto = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/photo", path)
+                if _bphoto:
+                    _got, _err = botfather_api.bot_photo(_uid, _bphoto.group(1))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_image(_got[0], _got[1], "private, max-age=300")
+                _mphoto = re.fullmatch(r"/api/v1/botfather/miniapps/([a-z0-9_]+)/photo", path)
+                if _mphoto:
+                    _got, _err = botfather_api.miniapp_photo(_uid, _mphoto.group(1))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_image(_got[0], _got[1], "private, max-age=300")
                 if path == "/api/v1/botfather/apps":
                     _items, _err = submissions.list_mine(_uid)
                     if _err:
@@ -2651,6 +2699,75 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _err}, 500)
                 return self.send_json(_res)
 
+            # --- BotFather management: фото ботов, создание/настройки/приватность
+            # мини-приложений. Всё owner-scoped, фото сохраняется только после
+            # проверки формата/размера/магических байтов.
+            _bf_photo = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/photo", path)
+            _bf_mi_new = (path == "/api/v1/botfather/miniapps")
+            _bf_mi_act = re.fullmatch(r"/api/v1/botfather/miniapps/([a-z0-9_]+)/(update|privacy|photo)", path)
+            if _bf_photo or _bf_mi_new or _bf_mi_act:
+                _uid, _uerr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                if _bf_photo:
+                    if not _rate_hit("botfather_photo", self.client_ip(), 20, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.save_bot_photo(
+                        _uid, _bf_photo.group(1),
+                        data_url=body.get("data_url") or body.get("photo_data"),
+                        remove=bool(body.get("remove")))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.bot_photo", _bf_photo.group(1), user=_uid,
+                               details="removed" if body.get("remove") else "uploaded")
+                    invalidate_caches()
+                    return self.send_json(_res)
+                if _bf_mi_new:
+                    if not _rate_hit("botfather_miniapp_create", self.client_ip(), 20, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.create_miniapp(_uid, body)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.miniapp_create",
+                               str((_res.get("item") or {}).get("id") or ""), user=_uid)
+                    invalidate_caches()
+                    return self.send_json(_res)
+                _miid, _miact = _bf_mi_act.group(1), _bf_mi_act.group(2)
+                if _miact == "privacy":
+                    if not _rate_hit("botfather_miniapp_privacy", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.set_miniapp_public(_uid, _miid, bool(body.get("public")))
+                    if _err:
+                        if str(_err).startswith("missing_fields"):
+                            _missing = [x for x in str(_err).split(":", 1)[1].split(",") if x]
+                            return self.send_json({"error": "missing_fields", "missing": _missing}, 400)
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.miniapp_privacy", _miid, user=_uid,
+                               details="public" if body.get("public") else "private")
+                    invalidate_caches()
+                    return self.send_json(_res)
+                if _miact == "photo":
+                    if not _rate_hit("botfather_photo", self.client_ip(), 20, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.save_miniapp_photo(
+                        _uid, _miid,
+                        data_url=body.get("data_url") or body.get("photo_data"),
+                        remove=bool(body.get("remove")))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.miniapp_photo", _miid, user=_uid,
+                               details="removed" if body.get("remove") else "uploaded")
+                    invalidate_caches()
+                    return self.send_json(_res)
+                if not _rate_hit("botfather_miniapp_update", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _res, _err = botfather_api.update_miniapp(_uid, _miid, body)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("botfather.miniapp_update", _miid, user=_uid)
+                invalidate_caches()
+                return self.send_json(_res)
+
             _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
             _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
             _bf_del = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/delete", path)
@@ -2709,6 +2826,9 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, _miniapp_error_code(_err))
                 self.audit("botfather.bot_update", _bf_upd.group(1), user=_uid)
+                if "public" in body:
+                    self.audit("botfather.bot_privacy", _bf_upd.group(1), user=_uid,
+                               details="public" if body.get("public") else "private")
                 invalidate_caches()
                 return self.send_json({"ok": True, "bot": _res})
 

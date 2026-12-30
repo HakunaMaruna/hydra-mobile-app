@@ -19,7 +19,7 @@ Runbook ручной выкладки. Автоматический `deploy-serv
 | `hg_panel/{botfather_api,submissions}.py` | — | в `main` есть, на проде НЕТ |
 | `hg_panel/catalog.py` | `c8641994…` | старый (комментарии без пре-модерации) |
 | `app.js` (1992) / `index.html` | `0a5e1148…` / `803b922a…` | без модерации/сводки/BotFather UI |
-| `landing/miniapps/botfather/` | — | на проде НЕТ |
+| `landing/miniapps/botfather_app/` | — | на проде есть (index.html + shot1..3.png) |
 | `/opt/botfather/botfather.py` (1537) | `18d31cfe…` | без паритета `RESERVED` (#10) |
 | `Caddyfile` | `2f9a243d…` | = `main` до PR #13: нет `@miniappapi` |
 
@@ -36,8 +36,8 @@ Runbook ручной выкладки. Автоматический `deploy-serv
    `app.js`, `index.html`, `Caddyfile`. `__pycache__` удаляется.
    `api.py` дублируется в `/usr/local/bin/hg-ejabberd-admin-api.py` (systemd).
    `Caddyfile` пишется **in-place** (truncate): он bind-mount в контейнер.
-2. `landing/miniapps/botfather/{index.html,shot1..3.png}` + **аддитивный** merge
-   прод-`landing/miniapps/catalog.json`: дописывается только запись `botfather`;
+2. `landing/miniapps/botfather_app/{index.html,shot1..3.png}` + **аддитивный** merge
+   прод-`landing/miniapps/catalog.json`: дописывается только запись `botfather_app`;
    существующие `weather_app, max_web, currency_app, xytor_vps, bridge` не трогаются
    (в репо `catalog.json` нет `max_web`/`bridge` → класть его целиком нельзя).
 3. `/opt/botfather/botfather.py` ← версия из `server/botfather/botfather.py`
@@ -54,7 +54,7 @@ Runbook ручной выкладки. Автоматический `deploy-serv
 SQLite) не трогаем. `tickets.py`, `uploads/`, `landing/{docs,bots,apk,...}`
 на проде остаются как есть.
 
-Запись `botfather` в `catalog.json` + рестарт API → `hg_panel/catalog.py`
+Запись `botfather_app` в `catalog.json` + рестарт API → `hg_panel/catalog.py`
 `_load_items_locked()` доливает новый item в `catalog_items.json` (editorial-поля
 берутся из записи, статусы/таймстемпы существующих не меняются).
 
@@ -91,8 +91,8 @@ ssh msc 'DRY_RUN=0 bash /tmp/deploy_botfather_remote.sh \
 ```
 
 Положительный исход — в конце `[bf-deploy] ГОТОВО` и smoke-строка:
-`botfather/bots=401 miniapps/mine=401 catalog=200 page=200 health=200 panel_botfather=401`
-(401 — это норма: без initData/Basic роуты обязаны быть 401, а не 404 и не 500).
+`botfather/bots=400 miniapps/mine=400 catalog=200 page=200 health=200 panel_botfather=400`
+(400 `bad_user` — норма: без initData/Basic роуты обязаны отклонять запрос, а не отдавать 404/500).
 Скрипт сам делает побайтовую сверку артефакта на диске, проверяет `cmp api.py
 /usr/local/bin/...`, active-статусы юнитов и md5 Caddyfile в контейнере.
 
@@ -110,21 +110,21 @@ ssh msc 'ROLLBACK_DIR=/root/hg-bf-backup-<ts> bash /tmp/deploy_botfather_remote.
 При `DRY_RUN=0` откат срабатывает и автоматически (trap на любой ошибке после
 бэкапа): возвращает файлы, `api.py` в `/usr/local/bin`, `botfather.py`,
 перезапускает сервисы, делает `caddy reload`. Откат удаляет
-`landing/miniapps/botfather/` (после установки она есть, в старом бэкапе — нет;
+`landing/miniapps/botfather_app/` (после установки она есть, в старом бэкапе — нет;
 rsync с бэкапом её бы не удалил) и проверяет health.
 
 ## 7. Ручной smoke после выкладки
 
 ```sh
 curl -sk -o /dev/null -w '%{http_code}\n' https://hydrachat.online/api/v1/botfather/bots
-# 401 (до выкладки было 404)
+# 400 bad_user (до выкладки было 404)
 curl -sk -o /dev/null -w '%{http_code}\n' https://hydrachat.online/api/v1/miniapps/mine
-# 401
-curl -sk -o /dev/null -w '%{http_code}\n' https://hydrachat.online/miniapps/botfather/index.html
+# 400 bad_user
+curl -sk -o /dev/null -w '%{http_code}\n' https://hydrachat.online/miniapps/botfather_app/index.html
 # 200
 curl -sk https://hydrachat.online/miniapps/catalog.json | python3 -c \
   'import json,sys; print([a["id"] for a in json.load(sys.stdin)["apps"]])'
-# weather_app, max_web, currency_app, xytor_vps, bridge, botfather
+# weather_app, max_web, currency_app, xytor_vps, bridge, botfather_app
 curl -sk https://hydrachat.online/api/v1/catalog | python3 -c \
   'import json,sys; d=json.load(sys.stdin); print([a.get("id") for a in d.get("items", d.get("data", []))][:20])'
 # бот должен появиться в списке
@@ -134,10 +134,26 @@ ssh msc 'systemctl is-active hg-server-admin-api hg-botfather; sudo -n docker lo
 
 UI: `https://panel.hydrachat.online/` → пункт «Модерация» (бейдж, вкладки
 Очередь/Элементы/Апелляции/Журнал/Метрики), на дашборде блок «Модерация · сводка».
-Mini app — из APK (открывает `https://hydrachat.online/miniapps/botfather/index.html`,
+Mini app — из APK (открывает `https://hydrachat.online/miniapps/botfather_app/index.html`,
 подпись initData приходит из `POST /api/v1/miniapps/initdata` — требует,
 чтобы `MINIAPP_SECRET` на проде совпадал с тем, что подписывает/проверяет
 `hg_panel/botfather_api.py`; на проде он задан в `/etc/hg-server-admin/panel.env`).
+
+## 7.1. Фото и управление из панели BotFather
+
+Новая панель (вкладки «Мои боты» / «Мои мини-приложения») работает через
+owner-scoped эндпоинты `GET/POST /api/v1/botfather/miniapps`,
+`POST /api/v1/botfather/bots/<name>/photo`,
+`POST /api/v1/botfather/miniapps/<id>/(update|privacy|photo)` и
+`GET /api/v1/botfather/{bots/<name>|miniapps/<id>}/photo`.
+Публичное фото мини-приложения отдаётся только для `status=published` и
+`public != false`: `GET /api/public/miniapps/<id>/photo`.
+
+Файлы фото хранятся в `BOT_AVATARS_DIR` (по умолчанию `/opt/botfather/avatars`)
+и `MINIAPP_PHOTOS_DIR` (по умолчанию `/opt/botfather/miniapp_photos`, создаётся
+API при первой загрузке, процесс работает от root). Если эти переменные заданы
+в конфигурации panel, каталог должен быть доступен на запись пользователю API;
+при смене пути старые фото нужно перенести вручную.
 
 ## 8. Что НЕ входит
 
