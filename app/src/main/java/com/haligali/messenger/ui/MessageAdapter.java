@@ -5451,7 +5451,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageButton voicePlay, voiceShare;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
-        final TextView retryAction; // 10.2.2: явная кнопка "Повторить"
+        final View retryAction; // 10.2.2: компактный значок повтора
         final TextView voiceTitle;
         final ImageView imageAction, fileAction;
         final TextView videoBadge;

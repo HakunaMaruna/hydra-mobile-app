@@ -225,12 +225,12 @@ public class ChannelCommentsActivity extends BaseActivity {
         TextView subtitle = findViewById(R.id.commentsSubtitle);
         if (subtitle != null) subtitle.setText(title);
 
+        View previewCard = findViewById(R.id.postPreviewCard);
         TextView preview = findViewById(R.id.postPreview);
         String plainPreview = plainPreview(postPreview);
-        if (preview != null) {
-            preview.setVisibility(plainPreview.isEmpty() ? View.GONE : View.VISIBLE);
-            preview.setText(plainPreview);
-        }
+        boolean hasPreview = !plainPreview.isEmpty();
+        if (previewCard != null) previewCard.setVisibility(hasPreview ? View.VISIBLE : View.GONE);
+        if (preview != null) preview.setText(plainPreview);
 
         list = findViewById(R.id.commentsList);
         empty = findViewById(R.id.commentsEmpty);

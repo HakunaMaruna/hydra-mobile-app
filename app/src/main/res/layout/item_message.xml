@@ -469,21 +469,20 @@
                 android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption" />
         </LinearLayout>
 
-        <!-- 10.2.2: явная кнопка повтора для неудачной отправки/расшифровки -->
-        <TextView
+        <!-- 10.2.2: компактный значок повтора (Telegram-стиль) вместо текстовой
+             кнопки Retry для неудачной отправки/расшифровки. -->
+        <ImageButton
             android:id="@+id/retryAction"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_width="30dp" android:layout_height="30dp"
             android:layout_gravity="end"
-            android:paddingStart="@dimen/hg_bubble_padding_h"
-            android:paddingEnd="@dimen/hg_bubble_padding_h"
-            android:paddingBottom="@dimen/hg_bubble_padding_v"
-            android:paddingTop="2dp"
-            android:text="@string/retry"
-            android:textColor="@color/hg_primary_text"
-            android:textAppearance="@style/TextAppearance.HG.Label"
+            android:layout_marginEnd="@dimen/hg_bubble_padding_h"
+            android:layout_marginBottom="2dp"
+            android:padding="6dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
+            android:src="@drawable/ic_refresh"
+            android:tint="@color/hg_danger"
+            android:scaleType="centerInside"
+            android:contentDescription="@string/retry"
             android:visibility="gone" />
 
         <com.haligali.messenger.ui.HeartView

@@ -1174,6 +1174,7 @@
     <string name="channel_comment_count_few">%1$d комментария</string>
     <string name="channel_comment_count_many">%1$d комментариев</string>
     <string name="channel_comments_title">Комментарии</string>
+    <string name="channel_comments_post_label">Пост канала</string>
     <string name="channel_comments_empty">Комментариев пока нет</string>
     <string name="channel_comments_disabled">Комментарии запрещены</string>
     <string name="channel_comment_hint">Комментарий…</string>

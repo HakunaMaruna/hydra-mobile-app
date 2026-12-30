@@ -2238,7 +2238,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (bar != null) {
                 ViewGroup.LayoutParams lp = bar.getLayoutParams();
                 if (lp instanceof android.widget.FrameLayout.LayoutParams) {
-                    int topMargin = headerH + dp(4);
+                    int topMargin = headerH + dp(10);
                     if (((android.widget.FrameLayout.LayoutParams) lp).topMargin != topMargin) {
                         ((android.widget.FrameLayout.LayoutParams) lp).topMargin = topMargin;
                         bar.setLayoutParams(lp);
@@ -2247,7 +2247,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (bar.getVisibility() == View.VISIBLE) {
                     // Before the first measure use a safe fallback so the first
                     // message does not jump under the strip for one frame.
-                    barH = (bar.getHeight() > 0 ? bar.getHeight() : dp(52)) + dp(8);
+                    barH = (bar.getHeight() > 0 ? bar.getHeight() : dp(56)) + dp(10);
                 }
             }
             int top = headerH + barH;

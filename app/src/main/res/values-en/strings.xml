@@ -1518,6 +1518,7 @@ cache</string>
     <string name="channel_comment_count_few">%1$d comments</string>
     <string name="channel_comment_count_many">%1$d comments</string>
     <string name="channel_comments_title">Comments</string>
+    <string name="channel_comments_post_label">Channel post</string>
     <string name="channel_comments_empty">No comments yet</string>
     <string name="channel_comments_disabled">Comments are disabled</string>
     <string name="channel_comment_hint">Comment…</string>

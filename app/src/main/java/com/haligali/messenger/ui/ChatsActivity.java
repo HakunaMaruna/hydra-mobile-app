@@ -1961,14 +1961,17 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             if (unread > 0) {
                 unreadBadge.setVisibility(View.VISIBLE);
                 unreadBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
-                // Telegram-приём: у непрочитанного чата время и превью подсвечены акцентом.
+                // Telegram-приём: у непрочитанного чата время и превью подсвечены акцентом,
+                // а имя набрано жирным; прочитанные — спокойным средним весом.
                 time.setTextColor(getResources().getColor(R.color.hg_primary_text));
                 if (!roomDeleted && !roomBanned) {
                     preview.setTextColor(getResources().getColor(R.color.chats_text_primary));
                 }
+                title.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(getContext(), R.font.inter_bold));
             } else {
                 unreadBadge.setVisibility(View.GONE);
                 time.setTextColor(getResources().getColor(R.color.chats_text_muted));
+                title.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(getContext(), R.font.inter_medium));
             }
             if (mentionCount > 0 && unread > 0) {
                 mentionBadge.setVisibility(View.VISIBLE);
