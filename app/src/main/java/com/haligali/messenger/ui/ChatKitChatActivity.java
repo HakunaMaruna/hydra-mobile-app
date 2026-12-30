@@ -119,6 +119,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private View botCommandBar;
     private android.widget.LinearLayout botCommandList;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** Пульс подзаголовка «печатает…» в шапке чата. */
+    private android.animation.ValueAnimator typingPulse;
+    private TextView typingPulseView;
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
 
@@ -4923,8 +4926,32 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, dot, null);
         }
 
+        private void stopTypingPulse() {
+            if (typingPulse != null) {
+                typingPulse.cancel();
+                typingPulse = null;
+            }
+            if (typingPulseView != null) {
+                typingPulseView.setAlpha(1f);
+                typingPulseView = null;
+            }
+        }
+
+        private void startTypingPulse(TextView sub) {
+            if (sub == null) return;
+            if (typingPulseView == sub && typingPulse != null && typingPulse.isRunning()) return;
+            stopTypingPulse();
+            typingPulseView = sub;
+            typingPulse = android.animation.ObjectAnimator.ofFloat(sub, View.ALPHA, 1f, 0.4f, 1f);
+            typingPulse.setDuration(900);
+            typingPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            typingPulse.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            typingPulse.start();
+        }
+
         private void bindHeaderStatus() {
             TextView sub = findViewById(R.id.subtitle);
+            stopTypingPulse();
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             if (channel) hideEncryptionBanner();
@@ -4985,6 +5012,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     sub.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
                     sub.setText(getString(R.string.chat_typing_subtitle));
                     sub.setVisibility(View.VISIBLE);
+                    startTypingPulse(sub);
                 }
                 appendAutoDeleteStatus(sub);
                 return;
@@ -5744,6 +5772,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         @Override protected void onDestroy() {
             super.onDestroy();
+            stopTypingPulse();
             cleanupRecorder();
         }
 

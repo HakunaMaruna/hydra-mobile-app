@@ -5484,6 +5484,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.ImageView authorAvatar;
         final TextView authorName;
         final View metaRow, imageMetaBar;
+        String metaFlashId;
+        int metaFlashStatus = Integer.MIN_VALUE;
         final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
         final TextView commentActionText, articleCommentActionText;
         final ImageView selectCheck;
@@ -5884,6 +5886,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void setMeta(H h, TextView tv, String time, Msg m) {
         Context ctx = h.itemView.getContext();
+        // Отслеживаем рост статуса (отправлено → доставлено → прочитано), чтобы
+        // коротко «подпрыгнуть» галочками, как в Telegram.
+        boolean statusUp = false;
+        if (m.outgoing && m.id != null) {
+            if (m.id.equals(h.metaFlashId) && h.metaFlashStatus >= 0
+                    && h.metaFlashStatus <= 2 && m.status > h.metaFlashStatus && m.status <= 2) {
+                statusUp = true;
+            }
+            h.metaFlashId = m.id;
+            h.metaFlashStatus = m.status;
+        } else {
+            h.metaFlashId = null;
+            h.metaFlashStatus = Integer.MIN_VALUE;
+        }
         // Three different surfaces can carry the meta line: the outgoing bubble (now a
         // light green plate), the incoming bubble, and the dark scrim over a photo.
         // The photo scrim is dark in both themes, so it keeps its own light-on-dark
@@ -5929,6 +5945,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);
+        if (statusUp) {
+            tv.setScaleX(0.72f);
+            tv.setScaleY(0.72f);
+            tv.animate().scaleX(1f).scaleY(1f).setDuration(240)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+        }
         ImageButton qbForward = null;
         int tid = tv.getId();
         if (tid == R.id.meta) { qbForward = h.metaForward; }

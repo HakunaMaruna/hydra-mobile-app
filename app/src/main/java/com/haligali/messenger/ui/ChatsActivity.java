@@ -1030,7 +1030,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private void renderTypeFilters() {
         android.widget.LinearLayout chips = findViewById(R.id.typeChips);
         if (chips == null) return;
-        // Build the filter chips once; a list refresh only repaints the selection.
+        // Build the filter chips once; a list refresh only repaints the selection
+        // and the unread counter (Telegram-style).
         if (chips.getChildCount() == 0) {
             String[] keys = {"all", "direct", "group", "channel", "unread", "archive"};
             int[] labels = {R.string.filter_all_chats, R.string.filter_direct,
@@ -1043,11 +1044,21 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 chips.addView(tv);
             }
         }
+        int unreadChats = 0;
+        for (Conversation c : ChatStore.conversations()) {
+            if (ChatStore.unreadCount(c.peer) > 0) unreadChats++;
+        }
         for (int i = 0; i < chips.getChildCount(); i++) {
             android.view.View child = chips.getChildAt(i);
             if (!(child instanceof TextView)) continue;
             TextView tv = (TextView) child;
-            boolean sel = String.valueOf(tv.getTag()).equals(typeFilter);
+            String key = String.valueOf(tv.getTag());
+            if ("unread".equals(key)) {
+                tv.setText(unreadChats > 0
+                        ? getString(R.string.filter_unread) + "  " + (unreadChats > 99 ? "99+" : unreadChats)
+                        : getString(R.string.filter_unread));
+            }
+            boolean sel = key.equals(typeFilter);
             tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));

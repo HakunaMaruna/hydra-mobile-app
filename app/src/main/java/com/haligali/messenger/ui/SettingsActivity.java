@@ -263,7 +263,17 @@ public class SettingsActivity extends BaseActivity {
             // tint the badge background via color filter on the chip view? keep simple
             if (title != null) title.setText(c.titleRes);
             if (sub != null) sub.setText(c.subtitleRes);
+            // Разделы «В разработке»: без стрелки и без пустой страницы — короткий тост.
+            final boolean soon = c.subtitleRes == R.string.settings_coming_soon;
+            if (soon) {
+                android.view.View chevron = row.findViewById(R.id.catChevron);
+                if (chevron != null) chevron.setVisibility(android.view.View.GONE);
+            }
             row.setOnClickListener(v -> {
+                if (soon) {
+                    Toast.makeText(this, R.string.settings_coming_soon, Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 android.content.Intent i = new android.content.Intent(this, SettingsActivity.class);
                 i.putExtra(EXTRA_CATEGORY, c.key);
                 startActivity(i);
