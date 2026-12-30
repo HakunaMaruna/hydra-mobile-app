@@ -119,9 +119,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private View botCommandBar;
     private android.widget.LinearLayout botCommandList;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    /** Пульс подзаголовка «печатает…» в шапке чата. */
-    private android.animation.ValueAnimator typingPulse;
-    private TextView typingPulseView;
+    /** Волна из трёх точек в шапке, пока собеседник печатает. */
+    private TypingDotsView typingDotsView;
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
 
@@ -373,13 +372,18 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         TextView headerTitle = findViewById(R.id.title);
         TextView headerSubtitle = findViewById(R.id.subtitle);
         // Ограничиваем ширину имени/статуса, чтобы капсула не расползалась
-        // под длинным названием и не наезжала на правые кнопки.
-        int maxHeaderWidth = (int) (getResources().getDisplayMetrics().widthPixels * 0.56f);
+        // под длинным названием и не наезжала на правые кнопки. Учитываем
+        // боковые отступы капсулы (14dp с каждой стороны).
+        int pillPadding = Math.round(28f * getResources().getDisplayMetrics().density);
+        int maxHeaderWidth = Math.max(140,
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.50f) - pillPadding);
         if (headerTitle != null) {
             headerTitle.setMaxWidth(maxHeaderWidth);
             headerTitle.setText(titleBase);
         }
         if (headerSubtitle != null) headerSubtitle.setMaxWidth(maxHeaderWidth);
+        TextView typingText = findViewById(R.id.typingText);
+        if (typingText != null) typingText.setMaxWidth(maxHeaderWidth);
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
@@ -4949,32 +4953,29 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, dot, null);
         }
 
-        private void stopTypingPulse() {
-            if (typingPulse != null) {
-                typingPulse.cancel();
-                typingPulse = null;
+        private void stopTypingIndicator() {
+            if (typingDotsView != null) {
+                typingDotsView.stop();
+                typingDotsView = null;
             }
-            if (typingPulseView != null) {
-                typingPulseView.setAlpha(1f);
-                typingPulseView = null;
-            }
+            View row = findViewById(R.id.typingRow);
+            if (row != null) row.setVisibility(View.GONE);
         }
 
-        private void startTypingPulse(TextView sub) {
-            if (sub == null) return;
-            if (typingPulseView == sub && typingPulse != null && typingPulse.isRunning()) return;
-            stopTypingPulse();
-            typingPulseView = sub;
-            typingPulse = android.animation.ObjectAnimator.ofFloat(sub, View.ALPHA, 1f, 0.4f, 1f);
-            typingPulse.setDuration(900);
-            typingPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            typingPulse.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-            typingPulse.start();
+        private void startTypingIndicator() {
+            View row = findViewById(R.id.typingRow);
+            if (row == null) return;
+            row.setVisibility(View.VISIBLE);
+            TypingDotsView dots = findViewById(R.id.typingDots);
+            if (dots == null) return;
+            dots.setDotColor(ContextCompat.getColor(this, R.color.chats_accent));
+            dots.start();
+            typingDotsView = dots;
         }
 
         private void bindHeaderStatus() {
             TextView sub = findViewById(R.id.subtitle);
-            stopTypingPulse();
+            stopTypingIndicator();
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             if (channel) hideEncryptionBanner();
@@ -5031,13 +5032,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 sub.setOnLongClickListener(null);
             }
             if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
-                if (sub != null) {
-                    sub.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
-                    sub.setText(getString(R.string.chat_typing_subtitle));
-                    sub.setVisibility(View.VISIBLE);
-                    startTypingPulse(sub);
-                }
-                appendAutoDeleteStatus(sub);
+                // Статус печати живёт в отдельной строке под именем внутри
+                // капсулы: текст «печатает» + плавная волна точек (без мигания).
+                if (sub != null) sub.setVisibility(View.GONE);
+                startTypingIndicator();
                 return;
             }
             // Подзаголовок остаётся только для реально полезных меток

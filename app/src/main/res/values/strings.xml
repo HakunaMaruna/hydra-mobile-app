@@ -749,6 +749,7 @@
     <string name="file_file">Файл</string>
     <string name="chat_typing_title">%1$s · печатает…</string>
     <string name="chat_typing_subtitle">печатает…</string>
+    <string name="chat_typing_short">печатает</string>
     <string name="unread_separator">Непрочитанные сообщения</string>
     <string name="presence_online">В сети</string>
     <string name="presence_away">Отошёл</string>

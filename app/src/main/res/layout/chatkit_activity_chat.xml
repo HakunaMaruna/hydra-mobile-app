@@ -472,18 +472,21 @@
                     android:focusable="true"
                     android:clipToPadding="false"
                     android:clipChildren="false">
-                    <!-- Стеклянная капсула только вокруг имени: статус/«печатает…»
-                         вынесены под неё, чтобы островок не растягивался на две строки. -->
+                    <!-- Стеклянная капсула имени и статуса: имя сверху, под ним
+                         статус («печатает» с волной точек, число участников,
+                         «в сети»/автоудаление). Капсула сама растёт под ширину
+                         и высоту содержимого, поэтому статус виден целиком. -->
                     <LinearLayout android:id="@+id/headerTitlePill"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
+                        android:minWidth="124dp"
+                        android:orientation="vertical"
+                        android:gravity="center_vertical|start"
                         android:background="@drawable/bg_chat_title_island"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:paddingTop="7dp"
+                        android:paddingBottom="7dp"
                         android:elevation="6dp">
                         <TextView android:id="@+id/title"
                             android:layout_width="wrap_content"
@@ -491,27 +494,48 @@
                             android:fontFamily="@font/inter_semibold"
                             android:textColor="@color/chats_text_primary"
                             android:textAppearance="@style/TextAppearance.HG.TitleLarge"
+                            android:includeFontPadding="false"
                             android:singleLine="true"
                             android:ellipsize="end"
                             android:gravity="center_vertical|start"
                             android:textAlignment="viewStart"/>
+                        <TextView android:id="@+id/subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/inter_regular"
+                            android:textColor="@color/chats_text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.Caption"
+                            android:includeFontPadding="false"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:visibility="gone"
+                            android:gravity="center_vertical|start"
+                            android:textAlignment="viewStart"/>
+                        <LinearLayout android:id="@+id/typingRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:visibility="gone">
+                            <com.haligali.messenger.ui.TypingDotsView
+                                android:id="@+id/typingDots"
+                                android:layout_width="22dp"
+                                android:layout_height="12dp"
+                                android:importantForAccessibility="no"/>
+                            <TextView android:id="@+id/typingText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="5dp"
+                                android:fontFamily="@font/inter_medium"
+                                android:includeFontPadding="false"
+                                android:text="@string/chat_typing_short"
+                                android:textColor="@color/chats_accent"
+                                android:textAppearance="@style/TextAppearance.HG.Caption"
+                                android:singleLine="true"/>
+                        </LinearLayout>
                     </LinearLayout>
-                    <TextView android:id="@+id/subtitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="@font/inter_regular"
-                        android:textColor="@color/chats_text_secondary"
-                        android:textAppearance="@style/TextAppearance.HG.Caption"
-                        android:shadowColor="#99000000"
-                        android:shadowRadius="4.0"
-                        android:shadowDy="1.0"
-                        android:singleLine="true"
-                        android:ellipsize="end"
-                        android:visibility="gone"
-                        android:gravity="center_vertical|start"
-                        android:textAlignment="viewStart"/>
                 </LinearLayout>
                 <ImageButton android:id="@+id/unreadJump"
                     android:layout_width="48dp"

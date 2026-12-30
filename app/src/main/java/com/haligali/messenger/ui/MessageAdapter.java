@@ -5843,6 +5843,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final View metaRow, imageMetaBar;
         String metaFlashId;
         int metaFlashStatus = Integer.MIN_VALUE;
+        // Last reaction state seen by this holder, so a newly added reaction
+        // can pop in like Discord/Telegram instead of just appearing.
+        String reactSeenMsg;
+        String reactSeenMine = "";
         final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
         final TextView commentActionText, articleCommentActionText;
         final ImageView selectCheck;
@@ -6284,6 +6288,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** Emoji reaction chips under a message: "emoji xN", own reaction highlighted. */
     private void bindReactions(H h, Msg m, android.widget.LinearLayout row) {
         if (row == null) return;
+        // Detect the transition "no reaction → my reaction" for this message on
+        // the same holder. A fresh holder (scroll/recycle) never pops.
+        String curMineReaction = m.myReaction == null ? "" : m.myReaction;
+        boolean reactJustAdded = m.id != null && m.id.equals(h.reactSeenMsg)
+                && !curMineReaction.isEmpty() && !curMineReaction.equals(h.reactSeenMine);
+        h.reactSeenMsg = m.id;
+        h.reactSeenMine = curMineReaction;
         row.removeAllViews();
         java.util.LinkedHashMap<String, Integer> counts =
                 com.haligali.messenger.data.ChatStore.reactionCountsOf(m);
@@ -6381,6 +6392,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 refreshLike(m);
             });
             row.addView(chip);
+            if (own && reactJustAdded) {
+                // Spring pop for the reaction I just picked: small → full size
+                // with a soft overshoot so the chip feels tactile.
+                chip.setScaleX(0.55f);
+                chip.setScaleY(0.55f);
+                chip.setAlpha(0f);
+                chip.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                        .setDuration(280)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.4f))
+                        .start();
+            }
         }
     }
 
