@@ -68,9 +68,9 @@ public final class ThemePrefs {
     private static final String KEY_FONT_SCALE = "font_scale";
 
     public static float getFontScale(@NonNull Context ctx) {
-        // Дефолт 1.0 — «как было»: глобальный fontScale 1.15 раздувал весь интерфейс.
+        // По умолчанию 90% — чтобы интерфейс влезал на экраны с маленьким разрешением.
         // Пользователь может увеличить размер в настройках; чат-лист настраивается точечно.
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY_FONT_SCALE, 1.0f);
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY_FONT_SCALE, 0.9f);
     }
 
     public static void setFontScale(@NonNull Context ctx, float scale) {

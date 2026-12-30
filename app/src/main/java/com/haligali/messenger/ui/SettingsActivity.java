@@ -155,6 +155,10 @@ public class SettingsActivity extends BaseActivity {
         if (omemoDevicesRow != null) omemoDevicesRow.setOnClickListener(v ->
                 startActivity(new Intent(this, OmemoDevicesActivity.class)));
 
+        View blockedUsersRow = findViewById(R.id.blockedUsersRow);
+        if (blockedUsersRow != null) blockedUsersRow.setOnClickListener(v ->
+                startActivity(new Intent(this, BlockedUsersActivity.class)));
+
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
         // Shrink the scroll viewport by the island height: bottom padding is
