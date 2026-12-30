@@ -6116,9 +6116,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private String resolveWallSourceName(Context ctx, String peer) {
         if (ctx == null) return "";
         String name = null;
-        try { name = com.haligali.messenger.data.ChatStore.titleFor(peer); } catch (Throwable ignored) {}
+        try { name = com.haligali.messenger.data.ChatStore.titleFor(peer); } catch (Exception ignored) {}
         if (name == null || name.trim().isEmpty()) {
-            try { name = com.haligali.messenger.XmppManager.displayName(peer); } catch (Throwable ignored) {}
+            try { name = com.haligali.messenger.XmppManager.displayName(peer); } catch (Exception ignored) {}
         }
         if (name == null) name = "";
         name = name.trim();
@@ -6159,7 +6159,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         } catch (Throwable t) {
             try { iv.setImageBitmap(com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, peer, name)); }
-            catch (Throwable ignored) {}
+            catch (Exception ignored) {}
         }
         // Fetch if missing
         try {
@@ -6172,9 +6172,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     } else {
                         com.haligali.messenger.XmppManager.get(ctx).fetchAvatar(peer);
                     }
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     private void bindWallSourceHeader(H h, Msg m) {
@@ -6209,7 +6209,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
             h.authorAvatar.setClipToOutline(true);
             try { bindWallSourceAvatar(h.authorAvatar, ctx, m.peer, name); }
-            catch (Throwable ignored) {}
+            catch (Exception ignored) {}
             h.authorAvatar.setVisibility(View.VISIBLE);
         }
         if (h.authorTelegramBadge != null) {
@@ -6317,7 +6317,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         ((android.widget.LinearLayout.LayoutParams) rlp).gravity = Gravity.END;
                         row.setLayoutParams(rlp);
                     }
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
                 row.setVisibility(View.VISIBLE);
                 return;
             }
