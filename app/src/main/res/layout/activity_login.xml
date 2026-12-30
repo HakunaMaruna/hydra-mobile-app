@@ -127,6 +127,11 @@
                 android:layout_marginTop="12dp" android:gravity="center" android:textColor="@color/text_tertiary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:visibility="gone"/>
 
+            <TextView android:id="@+id/forgotPasswordLink" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:gravity="center" android:text="@string/forgot_password"
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                android:clickable="true" android:focusable="true" android:visibility="gone"/>
+
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:gravity="center"
                 android:text="@string/login_footer"
                 android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption"/>

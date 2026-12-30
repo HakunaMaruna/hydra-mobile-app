@@ -33,6 +33,14 @@ public class SettingsActivity extends BaseActivity {
     private TextView logsInfo;
     private TextView updateInfo;
     private View checkUpdatesRow;
+    private View securityPasswordRow;
+    private View securityEmailRow;
+    private TextView securityEmailState;
+    private View securityTotpRow;
+    private TextView securityTotpState;
+    private View securityBackupRow;
+    private TextView securityBackupState;
+
     private View updateWifiRow;
     private SwitchCompat updateAutoDownloadSwitch;
     private SwitchCompat updateWifiOnlySwitch;
@@ -189,6 +197,20 @@ public class SettingsActivity extends BaseActivity {
         View blockedUsersRow = findViewById(R.id.blockedUsersRow);
         if (blockedUsersRow != null) blockedUsersRow.setOnClickListener(v ->
                 startActivity(new Intent(this, BlockedUsersActivity.class)));
+
+        securityPasswordRow = findViewById(R.id.securityPasswordRow);
+        securityEmailRow = findViewById(R.id.securityEmailRow);
+        securityEmailState = findViewById(R.id.securityEmailState);
+        securityTotpRow = findViewById(R.id.securityTotpRow);
+        securityTotpState = findViewById(R.id.securityTotpState);
+        securityBackupRow = findViewById(R.id.securityBackupRow);
+        securityBackupState = findViewById(R.id.securityBackupState);
+        if (securityPasswordRow != null) securityPasswordRow.setOnClickListener(v -> showChangePasswordDialog());
+        if (securityEmailRow != null) securityEmailRow.setOnClickListener(v -> showEmailDialog());
+        if (securityTotpRow != null) securityTotpRow.setOnClickListener(v -> showTotpDialog());
+        if (securityBackupRow != null) securityBackupRow.setOnClickListener(v -> showRegenerateBackupCodesDialog());
+
+        refreshSecurityStatus();
 
         findViewById(R.id.back).setOnClickListener(v -> {
             finish();
@@ -478,6 +500,9 @@ public class SettingsActivity extends BaseActivity {
         });
 
         refreshUpdateInfo();
+        if (findViewById(R.id.sectionPrivacy) != null && findViewById(R.id.sectionPrivacy).getVisibility() == View.VISIBLE) {
+            refreshSecurityStatus();
+        }
     }
 
     private void syncWifiOnlyEnabled() {
@@ -912,5 +937,455 @@ public class SettingsActivity extends BaseActivity {
         }
         BottomIsland.updateBadges(this);
         refreshUpdateInfo();
+    }
+
+    private static final String PANEL_BASE = "https://panel.hydrachat.online";
+    private String secEmail;
+    private boolean secEmailVerified;
+    private boolean secTotp;
+    private int secBackupLeft;
+
+    private void refreshSecurityStatus() {
+        new Thread(() -> {
+            XmppManager xm = XmppManager.get(this);
+            String saved = xm.savedUsername();
+            int at = saved.indexOf('@');
+            String local = (at >= 0 ? saved.substring(0, at) : saved).trim();
+            String pass = xm.savedPassword();
+            com.haligali.messenger.util.AccountSecurityApi.Result r =
+                    com.haligali.messenger.util.AccountSecurityApi.getSecurity(PANEL_BASE, local, pass);
+            runOnUiThread(() -> {
+                if (r != null && r.ok && r.json != null) {
+                    secEmail = r.json.optString("email", null);
+                    if (secEmail != null && secEmail.trim().isEmpty()) secEmail = null;
+                    secEmailVerified = r.json.optBoolean("emailVerified", false);
+                    secTotp = r.json.optBoolean("totpEnabled", false);
+                    secBackupLeft = r.json.optInt("backupCodesLeft", 0);
+                }
+                applySecurityStatus();
+            });
+        }, "sec-status").start();
+    }
+
+    private void applySecurityStatus() {
+        if (securityEmailState != null) {
+            if (secEmail == null || secEmail.isEmpty()) {
+                securityEmailState.setText(R.string.security_email_none);
+            } else {
+                String st = secEmailVerified ? getString(R.string.security_email_verified) : getString(R.string.security_email_unverified);
+                securityEmailState.setText(secEmail + " — " + st);
+            }
+        }
+        if (securityTotpState != null) {
+            if (secTotp) {
+                String t = getString(R.string.security_totp_on);
+                if (secBackupLeft > 0) t = t + " • " + getString(R.string.security_backup_count, secBackupLeft);
+                securityTotpState.setText(t);
+            } else {
+                securityTotpState.setText(R.string.security_totp_off);
+            }
+        }
+        if (securityBackupRow != null) {
+            securityBackupRow.setVisibility(secTotp ? View.VISIBLE : View.GONE);
+        }
+        if (securityBackupState != null && secBackupLeft > 0) {
+            securityBackupState.setText(getString(R.string.security_backup_count, secBackupLeft));
+        }
+    }
+
+    private String securityError(com.haligali.messenger.util.AccountSecurityApi.Result r) {
+        if (r == null) return getString(R.string.security_network_error);
+        if (r.status == 0) return getString(R.string.security_network_error);
+        String e = r.error;
+        if (e == null) e = "";
+        switch (e) {
+            case "invalid_current_password": return getString(R.string.security_invalid_current_password);
+            case "weak_password": return getString(R.string.security_weak_password);
+            case "same_password": return getString(R.string.security_same_password);
+            case "rate_limited": return getString(R.string.security_rate_limited);
+            case "bad_email": return getString(R.string.security_bad_email);
+            case "email_unavailable": return getString(R.string.security_email_unavailable);
+            case "invalid_code": return getString(R.string.security_invalid_code);
+            case "already_enabled": return getString(R.string.security_already_enabled);
+            case "totp_unavailable": return getString(R.string.security_totp_unavailable);
+            case "not_setup": return getString(R.string.security_not_setup);
+            case "not_enabled": return getString(R.string.security_not_enabled);
+            case "invalid_confirmation": return getString(R.string.security_invalid_confirmation);
+            default:
+                if (r.status == 429) return getString(R.string.security_rate_limited);
+                return e.isEmpty() ? getString(R.string.security_network_error) : e;
+        }
+    }
+
+    private static boolean isStrongPassword(String p) {
+        if (p == null) return false;
+        if (p.length() < 8 || p.length() > 256) return false;
+        boolean letter = false, digit = false;
+        for (int i = 0; i < p.length(); i++) {
+            char c = p.charAt(i);
+            if (Character.isISOControl(c)) return false;
+            if (Character.isLetter(c)) letter = true;
+            if (Character.isDigit(c)) digit = true;
+        }
+        return letter && digit;
+    }
+
+    private void showChangePasswordDialog() {
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        android.widget.EditText cur = new android.widget.EditText(this);
+        cur.setHint(R.string.security_current_password);
+        cur.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.EditText nw = new android.widget.EditText(this);
+        nw.setHint(R.string.security_new_password);
+        nw.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.EditText cf = new android.widget.EditText(this);
+        cf.setHint(R.string.security_confirm_password);
+        cf.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        root.addView(cur); root.addView(nw); root.addView(cf);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_change_password)
+                .setView(root)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String c = cur.getText() == null ? "" : cur.getText().toString();
+                String n = nw.getText() == null ? "" : nw.getText().toString();
+                String c2 = cf.getText() == null ? "" : cf.getText().toString();
+                if (c.isEmpty() || n.isEmpty()) { android.widget.Toast.makeText(this, R.string.err_fields, android.widget.Toast.LENGTH_SHORT).show(); return; }
+                if (!n.equals(c2)) { cf.setError(getString(R.string.err_password_match)); return; }
+                if (!isStrongPassword(n)) { nw.setError(getString(R.string.security_weak_password)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    XmppManager xm = XmppManager.get(this);
+                    String saved = xm.savedUsername();
+                    int a = saved.indexOf('@');
+                    String local = (a >= 0 ? saved.substring(0, a) : saved).trim();
+                    String pass = xm.savedPassword();
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.changePassword(PANEL_BASE, local, pass, c, n);
+                    runOnUiThread(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            xm.setSavedPassword(n);
+                            dlg.dismiss();
+                            android.widget.Toast.makeText(this, R.string.security_password_changed, android.widget.Toast.LENGTH_SHORT).show();
+                        } else {
+                            android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showEmailDialog() {
+        android.widget.EditText emailField = new android.widget.EditText(this);
+        emailField.setHint(R.string.security_email_hint);
+        if (secEmail != null) emailField.setText(secEmail);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(emailField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_email_title)
+                .setView(root)
+                .setPositiveButton(R.string.security_email_send, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String email = emailField.getText() == null ? "" : emailField.getText().toString().trim();
+                if (email.isEmpty() || !email.contains("@")) { emailField.setError(getString(R.string.security_bad_email)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    XmppManager xm = XmppManager.get(this);
+                    String saved = xm.savedUsername();
+                    int a = saved.indexOf('@');
+                    String local = (a >= 0 ? saved.substring(0, a) : saved).trim();
+                    String pass = xm.savedPassword();
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.emailSend(PANEL_BASE, local, pass, email);
+                    runOnUiThread(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            android.widget.Toast.makeText(this, R.string.security_email_sent, android.widget.Toast.LENGTH_SHORT).show();
+                            showEmailVerifyDialog();
+                        } else {
+                            android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showEmailVerifyDialog() {
+        android.widget.EditText codeField = new android.widget.EditText(this);
+        codeField.setHint(R.string.security_email_code);
+        codeField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(codeField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_email_title)
+                .setView(root)
+                .setPositiveButton(R.string.security_email_verify, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String code = codeField.getText() == null ? "" : codeField.getText().toString().trim();
+                if (code.isEmpty()) { codeField.setError(getString(R.string.err_fields)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    XmppManager xm = XmppManager.get(this);
+                    String saved = xm.savedUsername();
+                    int a = saved.indexOf('@');
+                    String local = (a >= 0 ? saved.substring(0, a) : saved).trim();
+                    String pass = xm.savedPassword();
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.emailVerify(PANEL_BASE, local, pass, code);
+                    runOnUiThread(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            android.widget.Toast.makeText(this, R.string.security_email_verified_success, android.widget.Toast.LENGTH_SHORT).show();
+                            refreshSecurityStatus();
+                        } else {
+                            android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showTotpDialog() {
+        XmppManager xm = XmppManager.get(this);
+        String saved = xm.savedUsername();
+        int a = saved.indexOf('@');
+        String local = (a >= 0 ? saved.substring(0, a) : saved).trim();
+        String pass = xm.savedPassword();
+        if (!secTotp) {
+            // setup
+            new Thread(() -> {
+                com.haligali.messenger.util.AccountSecurityApi.Result r =
+                        com.haligali.messenger.util.AccountSecurityApi.totpSetup(PANEL_BASE, local, pass);
+                runOnUiThread(() -> {
+                    if (r == null || !r.ok) {
+                        android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String secret = r.json.optString("secret", "");
+                    String url = r.json.optString("otpauthUrl", "");
+                    showTotpSetupDialog(local, pass, secret, url);
+                });
+            }).start();
+        } else {
+            showTotpDisableDialog(local, pass);
+        }
+    }
+
+    private void showTotpSetupDialog(final String local, final String pass, final String secret, final String url) {
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        android.widget.ImageView qr = new android.widget.ImageView(this);
+        android.graphics.Bitmap bmp = com.haligali.messenger.util.QrUtil.encode(url, 720);
+        if (bmp != null) qr.setImageBitmap(bmp);
+        root.addView(qr);
+        android.widget.TextView sec = new android.widget.TextView(this);
+        sec.setText(getString(R.string.security_totp_secret) + ": " + secret);
+        sec.setTextIsSelectable(true);
+        root.addView(sec);
+        android.widget.EditText codeField = new android.widget.EditText(this);
+        codeField.setHint(R.string.security_totp_enter_code);
+        codeField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        root.addView(codeField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_totp_setup)
+                .setView(root)
+                .setPositiveButton(R.string.security_totp_enable, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String code = codeField.getText() == null ? "" : codeField.getText().toString().trim();
+                if (code.isEmpty()) { codeField.setError(getString(R.string.err_fields)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.totpEnable(PANEL_BASE, local, pass, code);
+                    runOnUiThread(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            java.util.List<String> codes = new java.util.ArrayList<>();
+                            if (r.json != null && r.json.has("backupCodes")) {
+                                try {
+                                    org.json.JSONArray arr = r.json.getJSONArray("backupCodes");
+                                    for (int i = 0; i < arr.length(); i++) codes.add(arr.getString(i));
+                                } catch (Throwable ignored) {}
+                            }
+                            android.widget.Toast.makeText(this, R.string.security_totp_enabled_success, android.widget.Toast.LENGTH_SHORT).show();
+                            showBackupCodesDialog(codes);
+                            secTotp = true;
+                            secBackupLeft = codes.size();
+                            applySecurityStatus();
+                            refreshSecurityStatus();
+                        } else {
+                            android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showTotpDisableDialog(final String local, final String pass) {
+        android.widget.EditText pwdField = new android.widget.EditText(this);
+        pwdField.setHint(R.string.security_totp_disable_password);
+        pwdField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.EditText codeField = new android.widget.EditText(this);
+        codeField.setHint(R.string.security_totp_disable_code);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(pwdField); root.addView(codeField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_totp_disable)
+                .setView(root)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String p = pwdField.getText() == null ? "" : pwdField.getText().toString();
+                String c = codeField.getText() == null ? "" : codeField.getText().toString().trim();
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.totpDisable(PANEL_BASE, local, pass, p, c);
+                    runOnUiThread(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            android.widget.Toast.makeText(this, R.string.security_totp_disabled_success, android.widget.Toast.LENGTH_SHORT).show();
+                            secTotp = false;
+                            secBackupLeft = 0;
+                            applySecurityStatus();
+                            refreshSecurityStatus();
+                        } else {
+                            android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showRegenerateBackupCodesDialog() {
+        android.widget.EditText pwdField = new android.widget.EditText(this);
+        pwdField.setHint(R.string.security_current_password);
+        pwdField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(pwdField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_totp_regenerate)
+                .setMessage(R.string.security_totp_regenerate_confirm)
+                .setView(root)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String p = pwdField.getText() == null ? "" : pwdField.getText().toString();
+                if (p.isEmpty()) { pwdField.setError(getString(R.string.err_fields)); return; }
+                pos.setEnabled(false);
+                XmppManager xm = XmppManager.get(this);
+                String saved = xm.savedUsername();
+                int a = saved.indexOf('@');
+                String local = (a >= 0 ? saved.substring(0, a) : saved).trim();
+                String pass = xm.savedPassword();
+                new Thread(() -> {
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.backupCodesRegenerate(PANEL_BASE, local, pass, p);
+                    runOnUiThread(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            java.util.List<String> codes = new java.util.ArrayList<>();
+                            if (r.json != null && r.json.has("backupCodes")) {
+                                try {
+                                    org.json.JSONArray arr = r.json.getJSONArray("backupCodes");
+                                    for (int i = 0; i < arr.length(); i++) codes.add(arr.getString(i));
+                                } catch (Throwable ignored) {}
+                            }
+                            showBackupCodesDialog(codes);
+                            secBackupLeft = codes.size();
+                            applySecurityStatus();
+                            refreshSecurityStatus();
+                        } else {
+                            android.widget.Toast.makeText(this, securityError(r), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showBackupCodesDialog(java.util.List<String> codes) {
+        StringBuilder sb = new StringBuilder();
+        for (String c : codes) sb.append(c).append("\n");
+        android.widget.TextView tv = new android.widget.TextView(this);
+        tv.setText(sb.toString().trim());
+        tv.setTextIsSelectable(true);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(tv);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.security_totp_backup_title)
+                .setView(root)
+                .setPositiveButton(R.string.security_totp_backup_copy, null)
+                .setNegativeButton(android.R.string.ok, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                android.content.ClipData clip = android.content.ClipData.newPlainText("backup codes", sb.toString().trim());
+                if (cm != null) cm.setPrimaryClip(clip);
+                android.widget.Toast.makeText(this, R.string.security_totp_backup_copied, android.widget.Toast.LENGTH_SHORT).show();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
     }
 }

@@ -66,7 +66,7 @@ public class LoginActivity extends BaseActivity {
     private String captchaId;
     private Button actionBtn;
     private ProgressBar progress;
-    private TextView status, tabLogin, tabRegister;
+    private TextView status, tabLogin, tabRegister, forgotPasswordLink;
     private int mode = MODE_LOGIN;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -74,7 +74,7 @@ public class LoginActivity extends BaseActivity {
     // until the server accepts — fields only reappear after explicit
     // logout (no saved account) or when the saved password cannot be
     // recovered (SecretBox decrypt failure, logged there).
-    private static final int AUTO_LOGIN_MAX_ATTEMPTS = 40;
+    private static final int AUTO_LOGIN_MAX_ATTEMPTS = 8;
     private boolean autoLoginActive;
     private int autoAttempts;
     private final Runnable autoRetry = () -> {
@@ -124,6 +124,8 @@ public class LoginActivity extends BaseActivity {
         actionBtn = findViewById(R.id.login);
         progress = findViewById(R.id.loginProgress);
         status = findViewById(R.id.status);
+        forgotPasswordLink = findViewById(R.id.forgotPasswordLink);
+        if (forgotPasswordLink != null) forgotPasswordLink.setOnClickListener(v -> showForgotPasswordDialog());
         tabLogin = findViewById(R.id.tabLogin);
         tabRegister = findViewById(R.id.tabRegister);
         ImageButton passwordEye = findViewById(R.id.passwordEye);
@@ -198,6 +200,7 @@ public class LoginActivity extends BaseActivity {
             if (register && captchaId == null) fetchCaptcha();
         }
         if (termsWrap != null) termsWrap.setVisibility(register ? View.VISIBLE : View.GONE);
+        if (forgotPasswordLink != null) forgotPasswordLink.setVisibility(register ? View.GONE : View.VISIBLE);
         if (captchaCode != null) captchaCode.setError(null);
         actionBtn.setText(register ? R.string.btn_create_account : R.string.btn_login);
         int on = ContextCompat.getColor(this, R.color.text_primary);
@@ -312,6 +315,52 @@ public class LoginActivity extends BaseActivity {
                 xm.resetLocalAccountData();
             }
         }
+
+        // First verify credentials via backend (fail-closed). This also detects 2FA.
+        new Thread(() -> {
+            com.haligali.messenger.util.AccountSecurityApi.Result r =
+                    com.haligali.messenger.util.AccountSecurityApi.loginCheck(AUTH_BASE, user, pass);
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (r == null || !r.ok) {
+                    // invalid credentials vs network/server
+                    boolean invalidCreds = (r != null && r.status == 401);
+                    if (invalidCreds) {
+                        autoLoginActive = false;
+                        ui.removeCallbacks(autoRetry);
+                    }
+                    setWorking(false);
+                    if (!(auto && !invalidCreds && autoAttempts < AUTO_LOGIN_MAX_ATTEMPTS)) {
+                        showAuthForm();
+                    }
+                    if (invalidCreds) {
+                        password.setText("");
+                        showStatus(getString(R.string.auth_invalid_credentials));
+                    } else if (r != null && r.status == 429) {
+                        showStatus(getString(R.string.auth_rate_limited));
+                    } else {
+                        showStatus(getString(R.string.err_connect, r == null ? "?" : (r.error == null ? "server" : r.error)));
+                    }
+                    // auto retry on transient failures only
+                    if (auto && !invalidCreds && autoLoginActive && autoAttempts < AUTO_LOGIN_MAX_ATTEMPTS) {
+                        setWorking(true);
+                        ui.postDelayed(autoRetry, 15000);
+                    }
+                    return;
+                }
+                boolean totpRequired = (r.json != null && r.json.optBoolean("totpRequired", false));
+                if (!totpRequired) {
+                    connectXmpp(user, pass, auto);
+                } else {
+                    setWorking(false);
+                    show2faDialog(user, pass, auto);
+                }
+            });
+        }, "auth-login-check").start();
+    }
+
+    private void connectXmpp(final String user, final String pass, final boolean auto) {
+        XmppManager xm = XmppManager.get(this);
         xm.connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
             if (ok) {
                 autoLoginActive = false;
@@ -320,10 +369,8 @@ public class LoginActivity extends BaseActivity {
                 enterChats();
             } else if (auto && autoLoginActive && autoAttempts < AUTO_LOGIN_MAX_ATTEMPTS
                     && !XmppManager.isAuthError(error)) {
-                // Transient failure right after update/cold start: keep the
-                // form hidden and retry instead of asking to log in again.
                 setWorking(true);
-                ui.postDelayed(autoRetry, 3000);
+                ui.postDelayed(autoRetry, 15000);
             } else {
                 autoLoginActive = false;
                 ui.removeCallbacks(autoRetry);
@@ -335,6 +382,146 @@ public class LoginActivity extends BaseActivity {
                 showStatus(getString(R.string.err_connect, error == null ? "?" : error));
             }
         }));
+    }
+
+    private void show2faDialog(final String user, final String pass, final boolean auto) {
+        android.widget.EditText codeField = new android.widget.EditText(this);
+        codeField.setHint(R.string.login_2fa_code);
+        codeField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(codeField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.login_2fa_title)
+                .setView(root)
+                .setPositiveButton(R.string.login_2fa_verify, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String code = codeField.getText() == null ? "" : codeField.getText().toString().trim();
+                if (code.isEmpty()) { codeField.setError(getString(R.string.err_fields)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.loginVerify(AUTH_BASE, user, pass, code);
+                    ui.post(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            connectXmpp(user, pass, auto);
+                        } else {
+                            codeField.setError(getString(R.string.security_invalid_code));
+                            showStatus(getString(R.string.security_invalid_code));
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showForgotPasswordDialog() {
+        android.widget.EditText idField = new android.widget.EditText(this);
+        idField.setHint(R.string.forgot_identifier_hint);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(idField);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.forgot_password_title)
+                .setView(root)
+                .setPositiveButton(R.string.forgot_send_code, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String ident = idField.getText() == null ? "" : idField.getText().toString().trim();
+                if (ident.isEmpty()) { idField.setError(getString(R.string.err_fields)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.forgotPassword(AUTH_BASE, ident);
+                    ui.post(() -> {
+                        pos.setEnabled(true);
+                        // always success
+                        dlg.dismiss();
+                        showStatus(getString(R.string.forgot_code_sent));
+                        showForgotResetDialog(ident);
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private void showForgotResetDialog(final String ident) {
+        android.widget.EditText codeField = new android.widget.EditText(this);
+        codeField.setHint(R.string.security_email_code);
+        codeField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        android.widget.EditText newP = new android.widget.EditText(this);
+        newP.setHint(R.string.security_new_password);
+        newP.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.EditText conf = new android.widget.EditText(this);
+        conf.setHint(R.string.security_confirm_password);
+        conf.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(codeField); root.addView(newP); root.addView(conf);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.forgot_password_title)
+                .setView(root)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(d -> {
+            android.widget.Button pos = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String code = codeField.getText() == null ? "" : codeField.getText().toString().trim();
+                String np = newP.getText() == null ? "" : newP.getText().toString();
+                String cf = conf.getText() == null ? "" : conf.getText().toString();
+                if (code.isEmpty() || np.isEmpty()) { showStatus(getString(R.string.err_fields)); return; }
+                if (!np.equals(cf)) { conf.setError(getString(R.string.err_password_match)); return; }
+                if (!isStrongPasswordLocal(np)) { newP.setError(getString(R.string.security_weak_password)); return; }
+                pos.setEnabled(false);
+                new Thread(() -> {
+                    com.haligali.messenger.util.AccountSecurityApi.Result r =
+                            com.haligali.messenger.util.AccountSecurityApi.resetPassword(AUTH_BASE, ident, code, np);
+                    ui.post(() -> {
+                        pos.setEnabled(true);
+                        if (r != null && r.ok) {
+                            dlg.dismiss();
+                            showStatus(getString(R.string.forgot_reset_success));
+                        } else {
+                            String err = (r == null || r.error == null) ? "invalid_code" : r.error;
+                            if ("weak_password".equals(err)) showStatus(getString(R.string.security_weak_password));
+                            else showStatus(getString(R.string.security_invalid_code));
+                        }
+                    });
+                }).start();
+            });
+        });
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
+    }
+
+    private static boolean isStrongPasswordLocal(String p) {
+        if (p == null) return false;
+        if (p.length() < 8 || p.length() > 256) return false;
+        boolean letter = false, digit = false;
+        for (int i = 0; i < p.length(); i++) {
+            char c = p.charAt(i);
+            if (Character.isISOControl(c)) return false;
+            if (Character.isLetter(c)) letter = true;
+            if (Character.isDigit(c)) digit = true;
+        }
+        return letter && digit;
     }
 
     @Override protected void onDestroy() {

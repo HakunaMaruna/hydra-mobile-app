@@ -7526,6 +7526,20 @@ public class XmppManager {
         return legacy;
     }
 
+    /** Replace the saved (encrypted) password, e.g. after a successful change. */
+    public void setSavedPassword(@NonNull String newPassword) {
+        try {
+            String enc = com.haligali.messenger.util.SecretBox.encrypt(newPassword);
+            if (enc == null) {
+                com.haligali.messenger.util.DiagLog.w("AUTH", "could not encrypt new saved password");
+                return;
+            }
+            prefs.edit().putString("password_enc", enc).remove("password").apply();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("AUTH", "setSavedPassword failed: " + t);
+        }
+    }
+
     /** True if the throwable represents an authentication failure (bad/changed password). */
     public static boolean isAuthFailure(Throwable t) {
         Throwable cur = t;
