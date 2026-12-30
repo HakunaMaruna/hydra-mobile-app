@@ -41,6 +41,13 @@ HOST_PUBLIC = "201.8.90.241"        # address external bots connect to
 PORT = 5222
 DOMAIN = "localhost"
 OWN_JID = "botfather_bot@localhost"
+# BotFather переехал в мини-приложение botfather_app: команды из чата больше
+# не выполняются (бот отвечает подсказкой). Служебные контролы HGRATE1,
+# HGREVIEW1, HGREPORT1 и обмен ключами продолжают работать.
+XMPP_COMMANDS_ENABLED = os.environ.get("BOTFATHER_XMPP_COMMANDS", "0") == "1"
+REDIRECT_TEXT = ("BotFather переехал в мини-приложение. Откройте раздел «Боты» → "
+                 "«Создать бота» или профиль @botfather_app: там создание, токены, "
+                 "настройки и публикация.")
 CREDS_FILE = os.path.join(BASE_DIR, "creds.txt")
 KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
@@ -764,6 +771,9 @@ class BotFather(slixmpp.ClientXMPP):
         if text.startswith("HGREPORT1:"):
             self.cmd_report(bare, text)
             return
+        if not XMPP_COMMANDS_ENABLED:
+            self.send_text(bare, REDIRECT_TEXT)
+            return
         self._reload_bots()
         if not text.startswith("/"):
             st = pending_get(bare)
@@ -1265,10 +1275,10 @@ class BotFather(slixmpp.ClientXMPP):
             "webhook_url": None,
             "webhook_secret": None,
             # Private by default: a new bot enters the public catalog only
-            # after the owner explicitly publishes it (/public on or the
-            # app profile toggle) AND moderation approves it.
+            # after the owner explicitly publishes it. Модерация оставлена
+            # только для мини-приложений, бот создаётся одобренным.
             "public": False,
-            "moderation_status": "pending",
+            "moderation_status": "approved",
             "tags": [],
         }
         self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
@@ -1287,7 +1297,7 @@ class BotFather(slixmpp.ClientXMPP):
             f"<code>/show {esc(name)}</code> покажет его снова, "
             f"<code>/token {esc(name)}</code> выпустит новый (старый сразу перестанет работать).\n"
             "🔒 Бот <b>не опубликован</b> в каталоге: его видно только вам в /mybots. "
-            "Новый бот проходит модерацию; после одобрения включите публикацию командой "
+            "Включите публикацию командой "
             f"<code>/public {esc(name)} on</code> или на странице бота в приложении.\n"
             "Документация: https://api.hydrachat.online/"
         )

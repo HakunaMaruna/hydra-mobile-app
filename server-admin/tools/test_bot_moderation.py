@@ -52,39 +52,37 @@ class BotModerationTest(unittest.TestCase):
         self.assertIsNone(err)
         return res
 
-    def test_new_bot_is_pending_and_hidden(self):
+    def test_new_bot_is_approved_and_private_by_default(self):
+        # Модерация оставлена только для мини-приложений: бот создаётся
+        # одобренным, владелец сам решает, публиковать ли его.
         self._create()
         view = botfather_api.list_bots("a@localhost")["bots"][0]
-        self.assertEqual("pending", view["moderation_status"])
+        self.assertEqual("approved", view["moderation_status"])
         self.assertFalse(view["public"])
-        # Владелец не может включить публичность до одобрения.
-        self.assertEqual((None, "moderation_pending"),
-                         botfather_api.update_bot("a@localhost", "tester_bot", {"public": True}))
-        self.assertEqual([], [b["name"] for b in public_api.public_bots()["bots"] if b["name"] != "botfather_bot"])
-        self.assertEqual(1, bot_moderation.metrics()["pending"])
+        self.assertEqual([], [b["name"] for b in public_api.public_bots()["bots"]
+                              if b["name"] not in ("botfather_bot", "support")])
+        self.assertEqual(0, bot_moderation.metrics()["pending"])
 
-    def test_approve_allows_publication(self):
+    def test_owner_publication_without_moderation(self):
         self._create()
-        entry, err = bot_moderation.approve("root", "tester_bot", "ok")
-        self.assertIsNone(err)
-        self.assertEqual("approved", entry["moderation_status"])
+        bot_moderation.approve("root", "tester_bot", "ok")  # bad_status
         view, err = botfather_api.update_bot("a@localhost", "tester_bot", {"public": True})
         self.assertIsNone(err)
         self.assertTrue(view["public"])
         names = [b["name"] for b in public_api.public_bots()["bots"]]
         self.assertIn("tester_bot", names)
-        self.assertEqual(0, bot_moderation.metrics()["pending"])
 
     def test_reject_requires_note_and_hides(self):
         self._create()
         self.assertEqual((None, "note_required"), bot_moderation.reject("root", "tester_bot", "  "))
+        botfather_api.update_bot("a@localhost", "tester_bot", {"public": True})
         entry, err = bot_moderation.reject("root", "tester_bot", "spam")
         self.assertIsNone(err)
         self.assertEqual("rejected", entry["moderation_status"])
         self.assertFalse(entry["public"])
-        self.assertEqual((None, "moderation_rejected"),
-                         botfather_api.update_bot("a@localhost", "tester_bot", {"public": True}))
-        # Повторное решение по уже рассмотренному боту запрещено.
+        # Отклонённый админом бот не попадает в публичный каталог.
+        self.assertNotIn("tester_bot", [b["name"] for b in public_api.public_bots()["bots"]])
+        # Повторное одобрение уже одобренного бота запрещено.
         self.assertEqual((None, "bad_status"), bot_moderation.approve("root", "tester_bot", ""))
 
     def test_approved_bot_can_be_revoked(self):
@@ -110,10 +108,10 @@ class BotModerationTest(unittest.TestCase):
     def test_list_filters_and_metrics(self):
         self._create(name="one_bot")
         self._create(name="two_bot")
-        bot_moderation.approve("root", "one_bot", "")
-        data = bot_moderation.list_bots(status="pending")
+        bot_moderation.reject("root", "one_bot", "spam")
+        data = bot_moderation.list_bots(status="approved")
         self.assertEqual(["two_bot"], [e["name"] for e in data["entries"]])
-        self.assertEqual({"pending": 1, "approved": 1, "rejected": 0}, data["counts"])
+        self.assertEqual({"pending": 0, "approved": 1, "rejected": 1}, data["counts"])
         q = bot_moderation.list_bots(status="all", q="two")
         self.assertEqual(1, q["total"])
 

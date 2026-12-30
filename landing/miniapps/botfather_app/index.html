@@ -59,6 +59,7 @@ textarea{resize:vertical;min-height:64px}
 .hint{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.45}
 
 .bot-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bot-head-l{display:flex;align-items:center;gap:10px;min-width:0}
 .bot-name{font-size:16px;font-weight:700;word-break:break-all}
 .bot-meta{color:var(--muted);font-size:12px;margin-top:4px;word-break:break-all}
 .bot-desc{font-size:13px;margin-top:8px;color:#D8DADF}
@@ -112,7 +113,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
 
 <nav class="tabs" id="tabs">
   <button class="tab active" id="tabbtn-bots" data-tab="bots" type="button">Боты</button>
-  <button class="tab" id="tabbtn-widgets" data-tab="widgets" type="button">Виджеты</button>
   <button class="tab" id="tabbtn-publish" data-tab="publish" type="button">Публикация</button>
   <button class="tab" id="tabbtn-mine" data-tab="mine" type="button">Мои публикации</button>
   <button class="tab" id="tabbtn-help" data-tab="help" type="button">Помощь</button>
@@ -129,51 +129,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       <div class="hint">После создания токен показывается один раз — сохраните его.</div>
     </form>
     <div id="bots-list"></div>
-  </section>
-
-  <section class="view" id="view-widgets">
-    <form class="card" id="widget-form">
-      <div class="label">Имя виджета (slug) *</div>
-      <input id="wid-name" placeholder="myname" autocomplete="off" spellcheck="false">
-      <div class="hint">ID виджета будет <b>myname_widget</b> — самостоятельная сущность каталога.</div>
-      <div class="label">Название *</div>
-      <input id="wid-title" placeholder="Мой виджет" autocomplete="off">
-      <div class="label">URL страницы виджета (https) *</div>
-      <input id="wid-url" placeholder="https://example.com/widget.html" autocomplete="off" spellcheck="false">
-      <div class="label">Вариант виджета</div>
-      <select id="wid-miniapp">
-        <option value="">Отдельный виджет — myname_widget</option>
-      </select>
-      <div class="hint">Выберите своё опубликованное мини-приложение — получится виджет у мини-приложения. Оставьте «Отдельный виджет» для самостоятельного виджета.</div>
-      <div class="label">Разрешения</div>
-      <div class="perms" id="wid-perms">
-        <label><input type="checkbox" value="network" checked> network</label>
-        <label><input type="checkbox" value="vpn_status"> vpn_status</label>
-        <label><input type="checkbox" value="storage"> storage</label>
-        <label><input type="checkbox" value="chat"> chat</label>
-      </div>
-      <div class="label">Описание</div>
-      <textarea id="wid-desc" placeholder="Что показывает виджет"></textarea>
-      <div class="label">Иконка (URL или emoji)</div>
-      <input id="wid-icon" placeholder="https://…/icon.png" autocomplete="off">
-      <div class="label">Категория</div>
-      <input id="wid-cat" placeholder="utilities" autocomplete="off">
-      <div class="label">Теги (через запятую)</div>
-      <input id="wid-tags" placeholder="виджет, индикатор" autocomplete="off">
-      <label class="check"><input type="checkbox" id="wid-default"> Показывать на главном экране по умолчанию</label>
-      <button class="btn block" type="submit">Отправить виджет на модерацию</button>
-      <div class="hint">Виджет — отдельная сущность: после модерации он доступен через <b>GET /api/v1/widgets</b> и появляется в списке «+» на экране чатов. Страница виджета исполняется в WebView-карточке и получает JS-мост Hydra (с учётом разрешений).</div>
-    </form>
-    <div class="card">
-      <div class="hdr-title" style="font-size:17px">API виджетов</div>
-      <div class="hint">
-        • <b>GET /api/v1/widgets</b> — публичный каталог виджетов (фильтры miniapp_id, kind=standalone|miniapp, q, sort).<br>
-        • <b>GET /api/v1/widgets/{id}</b> — деталка виджета.<br>
-        • <b>GET/POST /api/v1/botfather/widgets</b> — мои виджеты и создание.<br>
-        • <b>POST /api/v1/widgets/{id}/submit|withdraw|appeal</b> — модерация.<br>
-        Два варианта: самостоятельный <b>myname_widget</b> (miniapp_id пуст) и виджет у мини-приложения (miniapp_id = ваше опубликованное приложение).
-      </div>
-    </div>
   </section>
 
   <section class="view" id="view-publish">
@@ -207,10 +162,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       <div class="hint">Вкладка «Боты» → введите username (например <b>my_helper_bot</b>) → «Создать бота». Сервер вернёт токен — это пароль бота, храните его в секрете и никому не показывайте. Токен виден полностью только при создании и перевыпуске; в списке он замаскирован.</div>
     </div>
     <div class="card">
-      <div class="hdr-title" style="font-size:17px">Как создать виджет</div>
-      <div class="hint">Вкладка «Виджеты» → укажите slug (например <b>myname</b>, получится <b>myname_widget</b>), название и HTTPS-страницу виджета. Выберите вариант «Отдельный виджет» или своё опубликованное мини-приложение для виджета у приложения. Отправьте на модерацию — после одобрения виджет появится в API и в списке виджетов на экране чатов.</div>
-    </div>
-    <div class="card">
       <div class="hdr-title" style="font-size:17px">Как опубликовать приложение</div>
       <div class="hint">Вкладка «Публикация» → заполните название и HTTPS-ссылку → «Отправить на модерацию». После проверки модератором приложение появится в каталоге. Отклонили — во вкладке «Мои публикации» можно «Оспорить» с пояснением.</div>
     </div>
@@ -241,8 +192,16 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     <textarea id="edit-desc"></textarea>
     <div class="label">О боте</div>
     <textarea id="edit-about"></textarea>
+    <div class="label">Фото (HTTPS-ссылка на картинку)</div>
+    <input id="edit-photo" placeholder="https://…/photo.png" autocomplete="off" spellcheck="false">
+    <div class="label">Категория</div>
+    <input id="edit-cat" placeholder="utilities" autocomplete="off">
+    <div class="label">Команды (каждая с новой строки: /команда описание)</div>
+    <textarea id="edit-commands" placeholder="/start Запустить бота&#10;/help Помощь"></textarea>
     <div class="label">Теги (через запятую)</div>
     <input id="edit-tags" autocomplete="off">
+    <label class="check"><input type="checkbox" id="edit-public"> Показывать в каталоге (публичный бот)</label>
+    <div class="hint">Приватный бот виден только вам; публичный появляется в каталоге сразу — модерация для ботов не нужна.</div>
     <button class="btn block" id="edit-save" type="button">Сохранить</button>
     <button class="btn block ghost" id="edit-cancel" type="button">Отмена</button>
   </div>
@@ -347,6 +306,9 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     bad_permissions:'Недопустимое разрешение. Доступны: network, vpn_status, storage, chat.',
     moderation_pending:'Бот ещё на модерации — публикация станет доступна после одобрения.',
     moderation_rejected:'Бот отклонён модератором — публикация недоступна.',
+    bad_commands:'Некорректная команда. Формат: /команда описание, латиница/цифры/_, до 100 команд.',
+    bad_category:'Некорректная категория: латиница, цифры, пробел, «_» или «-», до 32 символов.',
+    delete_failed:'Не удалось удалить бота на сервере. Попробуйте позже.',
     bad_miniapp_id:'Некорректный id мини-приложения.',
     miniapp_not_found:'Мини-приложение не найдено.',
     miniapp_forbidden:'Это мини-приложение принадлежит другому владельцу.',
@@ -443,7 +405,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
   }
 
   // --- Вкладки --------------------------------------------------------------
-  var TABS = ['bots','widgets','publish','mine','help'];
+  var TABS = ['bots','publish','mine','help'];
   function showTab(name){
     if(TABS.indexOf(name) < 0) name = 'bots';
     for(var i=0;i<TABS.length;i++){
@@ -452,7 +414,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       document.getElementById('tabbtn-' + t).classList.toggle('active', t === name);
     }
     if(name === 'bots') loadBots();
-    if(name === 'widgets') loadWidgetParents();
     if(name === 'mine') loadMine();
   }
 
@@ -489,26 +450,24 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     var html = bots.map(function(b){
       var name = esc(b.name);
       var pub = !!b.public;
-      var mst = b.moderation_status || 'approved';
-      var modLabel = mst === 'pending' ? 'На модерации' : (mst === 'rejected' ? 'Отклонён' : '');
-      var canPublish = mst === 'approved';
       var token = b.has_token ? esc(b.token_masked || '•••') : 'нет';
+      var photo = b.photo ? '<img src="' + esc(b.photo) + '" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 auto" onerror="this.style.display=\'none\'">' : '';
       return '<div class="card">'
-        + '<div class="bot-head"><div class="bot-name">@' + name + '</div>'
+        + '<div class="bot-head"><div class="bot-head-l">' + photo
+        + '<div><div class="bot-name">@' + name + '</div>'
+        + (b.display_name ? '<div class="bot-meta">' + esc(b.display_name) + '</div>' : '') + '</div></div>'
         + '<span class="pill ' + (pub ? 'on' : 'off') + '">' + (pub ? 'Публичный' : 'Приватный') + '</span>'
-        + (modLabel ? ' <span class="pill st st-' + esc(mst) + '">' + esc(modLabel) + '</span>' : '') + '</div>'
-        + (b.display_name ? '<div class="bot-meta">' + esc(b.display_name) + '</div>' : '')
-        + (b.jid ? '<div class="bot-meta">' + esc(b.jid) + '</div>' : '')
+        + '</div>'
+        + (b.category ? '<div class="bot-meta">Категория: ' + esc(b.category) + '</div>' : '')
         + (b.description ? '<div class="bot-desc">' + esc(b.description) + '</div>' : '')
-        + (b.moderation_note ? '<div class="bot-meta">Причина: ' + esc(b.moderation_note) + '</div>' : '')
+        + ((b.commands && b.commands.length) ? '<div class="bot-meta">Команды: ' + esc((b.commands || []).map(function(c){ return c && c.command ? '/' + c.command : String(c || ''); }).join(' · ')) + '</div>' : '')
         + '<div class="bot-token">Токен: ' + token + '</div>'
         + '<div class="bot-actions">'
         + '<button class="btn sm" type="button" data-act="token" data-name="' + name + '">Показать токен</button>'
         + '<button class="btn sm ghost" type="button" data-act="reissue" data-name="' + name + '">Перевыпустить</button>'
-        + (canPublish
-            ? '<button class="btn sm ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '">' + (pub ? 'Сделать приватным' : 'Сделать публичным') + '</button>'
-            : '<button class="btn sm ghost" type="button" disabled>Публикация после модерации</button>')
-        + '<button class="btn sm ghost" type="button" data-act="edit" data-name="' + name + '">Редактировать</button>'
+        + '<button class="btn sm ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '">' + (pub ? 'Сделать приватным' : 'Сделать публичным') + '</button>'
+        + '<button class="btn sm ghost" type="button" data-act="edit" data-name="' + name + '">Настройки</button>'
+        + '<button class="btn sm danger" type="button" data-act="delete" data-name="' + name + '">Удалить</button>'
         + '</div></div>';
     }).join('');
     box.innerHTML = html;
@@ -523,6 +482,14 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     }
     if(act === 'toggle') return setPublic(name, isPublic !== '1');
     if(act === 'edit') return openEdit(name);
+    if(act === 'delete') return deleteBot(name);
+  }
+
+  function deleteBot(name){
+    if(!confirmDialog('Удалить бота @' + name + '? Токен сразу перестанет работать, бота нельзя будет восстановить.')) return;
+    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/delete', {})
+      .then(function(){ toast('Бот @' + name + ' удалён'); haptic('success'); return loadBots(); })
+      .catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
   }
 
   function confirmDialog(msg){
@@ -559,7 +526,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     return apiPost(API + '/botfather/bots', payload).then(function(d){
       document.getElementById('newbot-name').value = '';
       document.getElementById('newbot-desc').value = '';
-      showTokenModal('Бот создан — сохраните токен (публикация доступна после модерации)', d && d.token);
+      showTokenModal('Бот создан — сохраните токен', d && d.token);
       return loadBots();
     }).catch(function(e){
       toast(e.message, 'err');
@@ -578,7 +545,14 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       document.getElementById('edit-display').value = b.display_name || '';
       document.getElementById('edit-desc').value = b.description || '';
       document.getElementById('edit-about').value = b.about_text || '';
+      document.getElementById('edit-photo').value = b.photo || '';
+      document.getElementById('edit-cat').value = b.category || '';
+      document.getElementById('edit-commands').value = (b.commands || []).map(function(c){
+        if(c && typeof c === 'object') return '/' + (c.command || '') + (c.description ? ' ' + c.description : '');
+        return String(c || '');
+      }).join('\n');
       document.getElementById('edit-tags').value = (b.tags || []).join(', ');
+      var pubBox = document.getElementById('edit-public'); if(pubBox) pubBox.checked = !!b.public;
       document.getElementById('edit-modal').classList.add('show');
     }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
   }
@@ -587,8 +561,13 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       display_name: (document.getElementById('edit-display').value || '').trim(),
       description: (document.getElementById('edit-desc').value || '').trim(),
       about_text: (document.getElementById('edit-about').value || '').trim(),
+      photo: (document.getElementById('edit-photo').value || '').trim(),
+      category: (document.getElementById('edit-cat').value || '').trim(),
+      commands: (document.getElementById('edit-commands').value || '').split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
       tags: parseTags(document.getElementById('edit-tags').value)
     };
+    var pubBox = document.getElementById('edit-public');
+    if(pubBox) payload['public'] = !!pubBox.checked;
     return apiPost(API + '/botfather/bots/' + encodeURIComponent(editName) + '/update', payload)
       .then(function(){
         document.getElementById('edit-modal').classList.remove('show');
@@ -599,58 +578,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
 
   function parseTags(raw){
     return String(raw || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
-  }
-
-  // --- Вкладка «Виджеты» ----------------------------------------------------
-  function loadWidgetParents(){
-    var sel = document.getElementById('wid-miniapp');
-    if(!sel) return Promise.resolve();
-    var current = sel.value;
-    return apiGet(API + '/botfather/apps').then(function(data){
-      var raw = (data && (data.items || data.apps || data.list)) || [];
-      var apps = raw.map(function(x){ return (x && x.item) ? x.item : x; })
-        .filter(function(it){ return it && it.type === 'miniapp' && it.status === 'published'; });
-      var html = '<option value="">Отдельный виджет — myname_widget</option>';
-      apps.forEach(function(it){
-        html += '<option value="' + esc(it.id) + '">' + esc(it.title || it.id) + ' — виджет у приложения</option>';
-      });
-      sel.innerHTML = html;
-      if(current) sel.value = current;
-    }).catch(function(){});
-  }
-
-  function submitWidget(){
-    var name = (document.getElementById('wid-name').value || '').trim().toLowerCase();
-    var title = (document.getElementById('wid-title').value || '').trim();
-    var url = (document.getElementById('wid-url').value || '').trim();
-    if(!name){ toast('Введите имя виджета (slug)', 'err'); return Promise.resolve(); }
-    if(!title){ toast('Введите название виджета', 'err'); return Promise.resolve(); }
-    if(!/^https:\/\//i.test(url)){ toast('Нужен HTTPS-адрес страницы виджета', 'err'); return Promise.resolve(); }
-    var payload = { name: name, title: title, url: url };
-    var parent = (document.getElementById('wid-miniapp').value || '').trim();
-    if(parent) payload.miniapp_id = parent;
-    var perms = [];
-    var boxes = document.querySelectorAll('#wid-perms input[type="checkbox"]');
-    for(var i=0;i<boxes.length;i++) if(boxes[i].checked) perms.push(boxes[i].value);
-    payload.permissions = perms;
-    var desc = (document.getElementById('wid-desc').value || '').trim();
-    var icon = (document.getElementById('wid-icon').value || '').trim();
-    var cat = (document.getElementById('wid-cat').value || '').trim();
-    var tags = parseTags(document.getElementById('wid-tags').value);
-    if(desc) payload.description = desc;
-    if(icon) payload.icon = icon;
-    if(cat) payload.category = cat;
-    if(tags.length) payload.tags = tags;
-    payload.default_visible = !!(document.getElementById('wid-default') || {}).checked;
-    return apiPost(API + '/botfather/widgets', payload).then(function(){
-      ['wid-name','wid-title','wid-url','wid-desc','wid-icon','wid-cat','wid-tags'].forEach(function(id){
-        document.getElementById(id).value = '';
-      });
-      var def = document.getElementById('wid-default'); if(def) def.checked = false;
-      toast('Виджет отправлен на модерацию'); haptic('success');
-      showTab('mine');
-      return loadMine();
-    }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
   }
 
   // --- Вкладка «Публикация» -------------------------------------------------
@@ -710,6 +637,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
       if(st === 'pending'){ actions = '<button class="btn sm ghost" type="button" data-mact="withdraw" data-id="' + id + '">Отозвать</button>'; }
       if(st === 'rejected'){ actions = '<button class="btn sm ghost" type="button" data-mact="appeal" data-id="' + id + '">Оспорить</button>'; }
       if(st === 'published'){ actions = ''; }
+      actions += '<button class="btn sm danger" type="button" data-mact="delete" data-id="' + id + '">Удалить</button>';
       var rawUrl = it.url || '';
       var absUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : ('https://hydrachat.online' + (rawUrl.charAt(0) === '/' ? '' : '/') + rawUrl);
       var pv = (it.preview && typeof it.preview === 'object') ? it.preview : {};
@@ -755,7 +683,8 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
   }
   function mineAction(id, act){
     hapticSelection();
-    var msg = { submit:'Отправлено на модерацию', withdraw:'Заявка отозвана', appeal:'Апелляция отправлена' }[act] || 'Готово';
+    if(act === 'delete' && !confirmDialog('Удалить мини-приложение "' + id + '" из каталога и из ваших публикаций?')) return Promise.resolve();
+    var msg = { submit:'Отправлено на модерацию', withdraw:'Заявка отозвана', appeal:'Апелляция отправлена', delete:'Удалено' }[act] || 'Готово';
     return apiPost(API + '/miniapps/' + encodeURIComponent(id) + '/' + act, {})
       .then(function(){ toast(msg); haptic('success'); return loadMine(); })
       .catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
@@ -791,7 +720,6 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     });
     on('gate-retry','click', function(){ hideGate(); loadBots(); });
     on('newbot-form','submit', function(ev){ ev.preventDefault(); createBot(); });
-    on('widget-form','submit', function(ev){ ev.preventDefault(); submitWidget(); });
     on('pub-form','submit', function(ev){ ev.preventDefault(); submitApp(); });
     on('modal-copy','click', copyToken);
     on('modal-close','click', closeModal);
@@ -820,7 +748,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
   // Тестовые хуки (используются self-test'ом; в браузере безвредны).
   window.BF = {
     loadBots: loadBots, renderBots: renderBots, createBot: createBot, showBotToken: showBotToken,
-    setPublic: setPublic, submitApp: submitApp, submitWidget: submitWidget, loadWidgetParents: loadWidgetParents,
+    setPublic: setPublic, submitApp: submitApp, deleteBot: deleteBot,
     loadMine: loadMine, renderMine: renderMine,
     mineAction: mineAction, showTab: showTab, errorText: errorText, esc: esc, initData: initData,
     showGate: showGate, hideGate: hideGate, hasSignedInitData: hasSignedInitData, signedReady: signedReady

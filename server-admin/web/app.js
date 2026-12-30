@@ -1926,7 +1926,9 @@
     const s = currentSession();
     const name = s ? s.user : '—';
     $('#profile-name').textContent = name;
-    $('#profile-jid').textContent = s ? (s.user + '@hydra') : '—';
+    // В интерфейсе показываем короткий адрес @имя (HYID name@hydra —
+    // внутренний идентификатор на сервере и в API).
+    $('#profile-jid').textContent = s ? ('@' + s.user) : '—';
     const own = myJid();
     if (s && xmpp.status === 'online') fetchAvatarFor(own);
     const av = $('#profile-avatar');
@@ -2015,9 +2017,7 @@
       catalogLoaded = true;
     } catch (e) {
       if (!catalog.length) {
-        catalog = [
-          normalizeCatalogItem({ id:'botfather_bot', type:'bot', title:'botfather_bot', description:'Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.', jid:'botfather_bot@localhost', icon:'🤖' }),
-        ];
+        catalog = [];
       }
     }
     renderCatalog();

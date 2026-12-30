@@ -56,7 +56,8 @@ class CatalogBotsTest(unittest.TestCase):
         res = catalog.catalog_list()
         ids = [i["id"] for i in res["items"]]
         self.assertIn("echo_bot", ids)
-        self.assertIn("botfather_bot", ids)
+        # botfather_bot выведен из каталога: его функции выполняет botfather_app.
+        self.assertNotIn("botfather_bot", ids)
         self.assertNotIn("secret_bot", ids)
         echo = [i for i in res["items"] if i["id"] == "echo_bot"][0]
         self.assertEqual("bot", echo["type"])
@@ -64,7 +65,7 @@ class CatalogBotsTest(unittest.TestCase):
         self.assertEqual("alice@localhost", echo["owner"])
 
         only_bots = catalog.catalog_list(item_type="bot")
-        self.assertEqual(2, only_bots["total"])
+        self.assertEqual(1, only_bots["total"])
         self.assertEqual(0, catalog.catalog_list(item_type="miniapp")["total"])
 
     def test_bot_detail_rating_and_comment_work(self):

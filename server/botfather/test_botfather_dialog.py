@@ -83,9 +83,14 @@ class DialogTest(unittest.TestCase):
 
         bf.ejabberdctl = fake_ctl
         bf.registered_users = lambda: set(self.fake_users)
+        # Старый XMPP-бот в проде отключён в пользу botfather_app; тесты
+        # диалога проверяют его логику с явно включёнными командами.
+        self._old_cmds_enabled = bf.XMPP_COMMANDS_ENABLED
+        bf.XMPP_COMMANDS_ENABLED = True
         self.b = FakeBotFather()
 
     def tearDown(self):
+        bf.XMPP_COMMANDS_ENABLED = self._old_cmds_enabled
         self.tmp.cleanup()
         bf.PENDING.clear()
 

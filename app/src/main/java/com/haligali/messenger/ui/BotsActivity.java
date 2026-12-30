@@ -707,9 +707,10 @@ public class BotsActivity extends BaseActivity {
             BotEntry b = new BotEntry();
             b.name = o.optString("name", "").trim().toLowerCase(Locale.ROOT);
             if (b.name.isEmpty()) continue;
-            // Decommissioned: TokenBot's commands live in BotFather now; never
-            // surface it even if an older/static catalog still lists it.
-            if ("tokenbot".equals(b.name)) continue;
+            // Decommissioned: TokenBot's commands live in BotFather now, and
+            // botfather_bot is retired in favour of the botfather_app mini app;
+            // never surface them even if an older/static catalog still lists them.
+            if ("tokenbot".equals(b.name) || "botfather_bot".equals(b.name)) continue;
             b.jid = o.optString("jid", b.name + "@localhost");
             b.displayName = o.optString("displayName", b.name);
             if (b.displayName.isEmpty()) b.displayName = b.name;

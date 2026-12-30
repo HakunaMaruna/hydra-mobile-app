@@ -29,7 +29,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-SYSTEM_NAMES = {"botfather", "botfather_bot", "support"}
+SYSTEM_NAMES = {"botfather", "support"}
+# botfather_bot выведен из каталога: его функции выполняет мини-приложение.
+RETIRED_NAMES = {"botfather_bot"}
 PRIOR_MEAN = 3.5
 PRIOR_WEIGHT = 10.0
 W_INSTALL = 8.0
@@ -155,6 +157,8 @@ def build_catalog(source_bots, ratings, favorites, roster_by_bot, avatars_dir=""
         if not isinstance(src, dict) or not src.get("name"):
             continue
         name = str(src["name"]).lower()
+        if name in RETIRED_NAMES:
+            continue
         owner = src.get("owner") or ""
         # Fail-closed: only an explicit public=true (or a true system bot)
         # enters the catalog. A missing "public" key means private, so
@@ -186,6 +190,8 @@ def build_catalog(source_bots, ratings, favorites, roster_by_bot, avatars_dir=""
             "featured": bool(src.get("featured")) or name in SYSTEM_NAMES,
             "description": src.get("description") or "",
             "about": src.get("about") or "",
+            "photo": src.get("photo") or "",
+            "category": src.get("category") or "",
             "commands": src.get("commands") or [],
             "created": src.get("created") or "",
             # Every entry reaching this point is public by construction

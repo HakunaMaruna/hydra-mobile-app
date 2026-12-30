@@ -72,6 +72,11 @@ RESERVED = _RESERVED_STEMS | frozenset(s + "_bot" for s in _RESERVED_STEMS) | fr
 DESCRIPTION_MAX = 512
 ABOUT_MAX = 120
 DISPLAY_NAME_MAX = 64
+PHOTO_MAX = 1000
+CATEGORY_MAX = 32
+COMMANDS_MAX = 100
+COMMAND_NAME_MAX = 32
+COMMAND_DESC_MAX = 256
 
 
 def _env_int(name, default):
@@ -221,6 +226,9 @@ def bot_view(name, rec):
         "owner": rec.get("owner") or "",
         "description": rec.get("description") or "",
         "about_text": rec.get("about_text") or rec.get("about") or "",
+        "photo": str(rec.get("photo") or ""),
+        "category": str(rec.get("category") or ""),
+        "commands": list(rec.get("commands") or []) if isinstance(rec.get("commands"), (list, tuple)) else [],
         "tags": normalize_tags(rec.get("tags")),
         # Fail-closed: бот публичен только после явного включения публикации.
         "public": rec.get("public") is True,
@@ -319,8 +327,8 @@ def create_bot(owner, name, description=""):
         "webhook_secret": None,
         # Приватный по умолчанию: создание != публикация в каталоге.
         "public": False,
-        # Новый бот проходит модерацию до публикации в каталоге.
-        "moderation_status": "pending",
+        # Модерация оставлена только для мини-приложений: бот сразу одобрен.
+        "moderation_status": "approved",
         "tags": [],
     }
     if description:
@@ -417,33 +425,103 @@ def update_bot(owner, name, payload):
             rec["about_text"] = value
         if "tags" in payload:
             rec["tags"] = list(normalize_tags(payload.get("tags")) or [])
+        if "photo" in payload:
+            photo = str(payload.get("photo") or "").strip()[:PHOTO_MAX]
+            if photo and not (photo.startswith("https://") or photo.startswith("http://")):
+                return None, "bad_url"
+            rec["photo"] = photo
+        if "category" in payload:
+            category = str(payload.get("category") or "").strip().lower()[:CATEGORY_MAX]
+            if category and not re.match(r"^[a-z0-9_ -]{1,32}$", category):
+                return None, "bad_category"
+            rec["category"] = category
+        if "commands" in payload:
+            commands, code = _norm_commands(payload.get("commands"))
+            if code:
+                return None, code
+            rec["commands"] = commands
         if "public" in payload:
-            # Публикация — явное действие владельца (on/off), но включить
-            # её можно только после одобрения бота модератором.
-            want_public = bool(payload.get("public"))
-            if want_public:
-                st = str(rec.get("moderation_status") or "approved").strip().lower()
-                if st == "pending":
-                    return None, "moderation_pending"
-                if st == "rejected":
-                    return None, "moderation_rejected"
-            rec["public"] = want_public
-        # Изменение публичного контента одобренного бота требует повторной
-        # модерации: иначе владелец мог бы одобрить безобидный профиль, а
-        # затем подменить описание/название/теги и остаться в каталоге.
-        _content_keys = ("display_name", "displayName", "description",
-                         "about_text", "about", "tags")
-        if any(k in payload for k in _content_keys):
-            st = str(rec.get("moderation_status") or "approved").strip().lower()
-            if st == "approved":
-                rec["moderation_status"] = "pending"
-                rec["moderation_note"] = ""
-                rec["reviewer"] = ""
-                rec["reviewed_at"] = ""
-                rec["public"] = False
+            # Модерация ботов отключена: владелец сам решает, показывать ли
+            # бота в каталоге (public on/off). Модерация — только для мини-приложений.
+            rec["public"] = bool(payload.get("public"))
         bots[name] = rec
         _write_bots(bots)
     return bot_view(name, rec), None
+
+
+def _norm_commands(raw):
+    """Нормализовать команды бота (список строк или {command, description}).
+
+    -> (list[{"command", "description"}], "") | (None, code).
+    """
+    if raw is None:
+        return [], ""
+    if isinstance(raw, str):
+        raw = [ln for ln in raw.splitlines() if ln.strip()]
+    if not isinstance(raw, (list, tuple)):
+        return None, "bad_commands"
+    out = []
+    for item in raw:
+        if isinstance(item, dict):
+            cmd = str(item.get("command") or "").strip().lstrip("/").lower()
+            desc = str(item.get("description") or "").strip()
+        else:
+            line = str(item or "").strip().lstrip("/")
+            parts = line.split(None, 1)
+            cmd = parts[0].strip().lower() if parts else ""
+            desc = parts[1].strip() if len(parts) > 1 else ""
+        if not cmd and not desc:
+            continue
+        if not re.match(r"^[a-z0-9_]{1,32}$", cmd):
+            return None, "bad_commands"
+        if len(desc) > COMMAND_DESC_MAX:
+            return None, "bad_commands"
+        out.append({"command": cmd, "description": desc})
+        if len(out) > COMMANDS_MAX:
+            return None, "bad_commands"
+    return out, ""
+
+
+def delete_bot(owner, name):
+    """Удалить бота владельца: аккаунт, секреты, запись и DNS.
+
+    -> ({"name", "deleted": True}, None) | (None, 'bad_user'|'not_found'|'forbidden'|'delete_failed')
+    """
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    name = str(name or "").strip().lower().lstrip("@")
+    with _bots_lock():
+        bots = _read_bots()
+        rec = bots.get(name)
+    if not isinstance(rec, dict):
+        return None, "not_found"
+    if str(rec.get("owner") or "") != uid:
+        return None, "forbidden"
+    _out, _err, rc = ej_secret_result(["unregister", name, DOMAIN], "", timeout=15)
+    if rc != 0:
+        return None, "delete_failed"
+    if botsecrets is not None:
+        try:
+            botsecrets.delete_bot_secret(name)
+        except Exception:
+            pass
+    with _bots_lock():
+        bots = _read_bots()
+        cur = bots.get(name)
+        if isinstance(cur, dict) and str(cur.get("owner") or "") == uid:
+            bots.pop(name, None)
+            _write_bots(bots)
+    try:
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            p = os.path.join(os.environ.get("BOT_AVATARS_DIR", "/opt/botfather/avatars"), name + ext)
+            if os.path.isfile(p):
+                os.remove(p)
+    except Exception:
+        pass
+    _sync_dns(name, delete=True)
+    invalidate_caches()
+    return {"name": name, "deleted": True}, None
 
 
 def _registered_locals():

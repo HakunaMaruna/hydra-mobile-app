@@ -690,7 +690,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if method == "POST" and (path == "/api/v1/miniapps"
                                  or re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+", path)
-                                 or re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+/(submit|withdraw|appeal)", path)):
+                                 or re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+/(submit|withdraw|appeal|delete)", path)):
             return True
         if method == "DELETE" and re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+", path):
             return True
@@ -705,7 +705,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path):
             return True
         if method == "POST" and (re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/token", path)
-                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/update", path)):
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/update", path)
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/delete", path)):
             return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
@@ -2652,7 +2653,8 @@ class Handler(BaseHTTPRequestHandler):
 
             _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
             _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
-            if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets") or _bf_tok or _bf_upd:
+            _bf_del = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/delete", path)
+            if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets") or _bf_tok or _bf_upd or _bf_del:
                 _uid, _uerr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
@@ -2691,6 +2693,15 @@ class Handler(BaseHTTPRequestHandler):
                     if _err:
                         return self.send_json({"error": _err}, _miniapp_error_code(_err))
                     self.audit("botfather.bot_token", _bf_tok.group(1), user=_uid)
+                    return self.send_json({"ok": True, **_res})
+                if _bf_del:
+                    if not _rate_hit("botfather_delete", self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.delete_bot(_uid, _bf_del.group(1))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.bot_delete", _bf_del.group(1), user=_uid)
+                    invalidate_caches()
                     return self.send_json({"ok": True, **_res})
                 if not _rate_hit("botfather_update", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -2756,7 +2767,7 @@ class Handler(BaseHTTPRequestHandler):
             # allowlisted in _check_auth — no admin session/CSRF).
             _mi_new = (path == "/api/v1/miniapps")
             _mi_id = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)", path)
-            _mi_sub = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
+            _mi_sub = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)/(submit|withdraw|appeal|delete)", path)
             if _mi_new or _mi_id or _mi_sub:
                 _uid, _uerr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
                 if _uerr:
@@ -2778,6 +2789,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.audit("miniapp.draft_update", _mi_id.group(1), user=_uid)
                     return self.send_json({"ok": True, "item": _item})
                 _mid, _mact = _mi_sub.group(1), _mi_sub.group(2)
+                if _mact == "delete":
+                    if not _rate_hit("miniapps_delete", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _ok, _err = submissions.delete_item(_uid, _mid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("miniapp.delete", _mid, user=_uid)
+                    invalidate_caches()
+                    return self.send_json({"ok": True})
                 if _mact in ("submit", "appeal"):
                     if not _rate_hit("miniapps_" + _mact, self.client_ip(), 10, 60):
                         return self.send_json({"error": "rate_limited"}, 429)

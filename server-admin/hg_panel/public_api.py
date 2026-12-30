@@ -104,6 +104,8 @@ def _public_bot_entry(name, r):
         "featured": bool(r.get("featured")),
         "description": r.get("description") or "",
         "about": r.get("about_text") or r.get("about") or "",
+        "photo": str(r.get("photo") or ""),
+        "category": str(r.get("category") or ""),
         "commands": r.get("commands") or [],
         "created": r.get("created") or "",
         # Fail-closed: a bot is public only after an explicit publish
@@ -121,19 +123,19 @@ def _bot_moderation_approved(rec):
     return st in ("approved", "")
 
 
+# BotFather переехал в мини-приложение botfather_app: старый XMPP-бот
+# botfather_bot в каталоге больше не показывается.
+RETIRED_BOTS = frozenset({"botfather_bot"})
+
+
 def public_bots():
     bots = bots_load()
     entries = [_public_bot_entry(name, bots[name]) for name in bots
-               if ((bots[name] or {}).get("public") is True
-                   and _bot_moderation_approved(bots[name]))
-               or _is_system_bot(name, bots[name])]
-    if "botfather_bot" not in bots:
-        # System BotFather lives outside bots.json but is part of the catalog.
-        entries.append(_public_bot_entry("botfather_bot", {
-            "owner": "system", "featured": True, "public": True, "tags": [],
-            "description": "Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.",
-        }))
-    entries.sort(key=lambda e: (e["name"] != "botfather_bot", e["name"]))
+               if name not in RETIRED_BOTS
+               and (((bots[name] or {}).get("public") is True
+                     and _bot_moderation_approved(bots[name]))
+                    or _is_system_bot(name, bots[name]))]
+    entries.sort(key=lambda e: (e["name"] != "support", e["name"]))
     return {"bots": entries}
 
 # ---------------- Per-account bots + favorites (mobile app) ----------------

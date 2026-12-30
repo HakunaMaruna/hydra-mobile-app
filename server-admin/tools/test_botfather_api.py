@@ -19,7 +19,7 @@ from unittest import mock
 
 import hg_panel  # noqa: F401  (сначала локальный пакет, как в test_moderation_api)
 
-from hg_panel import botfather_api, bot_moderation, catalog, submissions
+from hg_panel import botfather_api, bot_moderation, catalog, public_api, submissions
 
 
 class BaseCase(unittest.TestCase):
@@ -256,43 +256,52 @@ class UpdateBotTest(BaseCase):
         with self._ej_ok():
             self.assertIsNone(botfather_api.create_bot("a@localhost", "upd_bot")[1])
 
-    def test_new_bot_requires_moderation_before_public(self):
+    def test_new_bot_is_approved_and_can_publish(self):
+        # Модерация оставлена только для мини-приложений: бот создаётся
+        # одобренным и владелец сам включает публикацию.
+        self.assertEqual("approved",
+                         botfather_api.list_bots("a@localhost")["bots"][0]["moderation_status"])
+        self.assertEqual([], bot_moderation.list_bots("pending")["entries"])
         view, err = botfather_api.update_bot("a@localhost", "upd_bot", {"public": True})
-        self.assertIsNone(view)
-        self.assertEqual("moderation_pending", err)
-        self.assertEqual("pending", botfather_api.list_bots("a@localhost")["bots"][0]["moderation_status"])
-        self.assertEqual((None, "pending"), (None, bot_moderation.list_bots("pending")["entries"][0]["moderation_status"]))
+        self.assertIsNone(err)
+        self.assertTrue(view["public"])
 
-    def test_rejected_bot_cannot_be_public(self):
+    def test_rejected_bot_hidden_from_public_catalog(self):
         res, err = bot_moderation.reject("root", "upd_bot", "spam")
         self.assertIsNone(err)
         self.assertEqual("rejected", res["moderation_status"])
         view, err = botfather_api.update_bot("a@localhost", "upd_bot", {"public": True})
-        self.assertIsNone(view)
-        self.assertEqual("moderation_rejected", err)
+        self.assertIsNone(err)
+        self.assertTrue(view["public"])
+        # Даже с public=true отклонённый админом бот не попадает в каталог.
+        names = [b["name"] for b in public_api.public_bots()["bots"]]
+        self.assertNotIn("upd_bot", names)
 
     def test_update_fields_and_public_toggle(self):
-        # После одобрения модератором публикация снова доступна.
-        res, err = bot_moderation.approve("root", "upd_bot", "")
-        self.assertIsNone(err)
         view, err = botfather_api.update_bot("a@localhost", "upd_bot", {
             "display_name": "Echo", "description": "desc", "about_text": "about",
-            "tags": "news, weather",
+            "tags": "news, weather", "photo": "https://ex.com/p.png",
+            "category": "utilities", "commands": ["/start Запуск", "/help Помощь"],
         })
         self.assertIsNone(err)
         self.assertEqual("Echo", view["display_name"])
         self.assertEqual("desc", view["description"])
         self.assertEqual("about", view["about_text"])
         self.assertEqual(["news", "weather"], view["tags"])
-        # Правка контента одобренного бота отправляет его на повторную модерацию.
-        self.assertEqual("pending", view["moderation_status"])
-        self.assertFalse(view["public"])
-        self.assertEqual((None, "moderation_pending"),
-                         botfather_api.update_bot("a@localhost", "upd_bot", {"public": True}))
-        self.assertIsNone(bot_moderation.approve("root", "upd_bot", "")[1])
+        self.assertEqual("https://ex.com/p.png", view["photo"])
+        self.assertEqual("utilities", view["category"])
+        self.assertEqual([{"command": "start", "description": "Запуск"},
+                          {"command": "help", "description": "Помощь"}], view["commands"])
+        # Правка контента не отправляет бота на модерацию и не снимает публикацию.
         view, err = botfather_api.update_bot("a@localhost", "upd_bot", {"public": True})
         self.assertIsNone(err)
         self.assertTrue(view["public"])
+        self.assertEqual("approved", view["moderation_status"])
+        # Невалидные значения отклоняются.
+        self.assertEqual((None, "bad_url"),
+                         botfather_api.update_bot("a@localhost", "upd_bot", {"photo": "javascript:1"}))
+        self.assertEqual((None, "bad_commands"),
+                         botfather_api.update_bot("a@localhost", "upd_bot", {"commands": ["плохая"]}))
 
     def test_unknown_bot_and_foreign_owner(self):
         self.assertEqual((None, "not_found"), botfather_api.update_bot("a@localhost", "nope_bot", {}))
@@ -303,6 +312,28 @@ class UpdateBotTest(BaseCase):
                          botfather_api.update_bot("a@localhost", "upd_bot", {"about_text": "x" * 200}))
         self.assertEqual((None, "bad_display_name"),
                          botfather_api.update_bot("a@localhost", "upd_bot", {"display_name": "x" * 100}))
+
+
+class DeleteBotTest(BaseCase):
+    def setUp(self):
+        super().setUp()
+        import json
+        with botfather_api._bots_lock():
+            botfather_api._write_bots({"del_bot": {"owner": "a@localhost", "public": True,
+                                                    "created": "2026-01-01T00:00:00Z"}})
+
+    def test_owner_deletes_bot(self):
+        with mock.patch.object(botfather_api, "ej_secret_result",
+                               return_value=("", "", 0)):
+            res, err = botfather_api.delete_bot("a@localhost", "del_bot")
+        self.assertIsNone(err)
+        self.assertTrue(res["deleted"])
+        with botfather_api._bots_lock():
+            self.assertNotIn("del_bot", botfather_api._read_bots())
+
+    def test_foreign_and_unknown_are_rejected(self):
+        self.assertEqual((None, "forbidden"), botfather_api.delete_bot("b@localhost", "del_bot"))
+        self.assertEqual((None, "not_found"), botfather_api.delete_bot("a@localhost", "nope_bot"))
 
 
 class PublishAppTest(BaseCase):

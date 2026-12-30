@@ -367,8 +367,8 @@ def delete_item(owner, item_id):
             return None, "not_found"
         if str(item.get("owner")) != uid:
             return None, "forbidden"
-        if item.get("status") not in ("draft", "rejected", "pending", "withdrawn"):
-            return None, "bad_status"
+        # Владелец может удалить свой элемент на любом статусе, включая
+        # опубликованный: он исчезает из каталога и из его списка.
         del items[item["id"]]
         catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
         subs = _load_map(SUBMISSIONS_FILE)
