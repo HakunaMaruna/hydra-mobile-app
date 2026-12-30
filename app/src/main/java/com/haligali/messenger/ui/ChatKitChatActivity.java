@@ -5793,7 +5793,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         @Override protected void onDestroy() {
             super.onDestroy();
-            stopTypingPulse();
+            stopTypingIndicator();
             cleanupRecorder();
         }
 
