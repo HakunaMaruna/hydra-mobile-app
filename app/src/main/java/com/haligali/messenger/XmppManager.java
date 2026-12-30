@@ -7521,20 +7521,20 @@ public class XmppManager {
                             || fs.contains("bad password")) {
                         return true;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable e) { com.haligali.messenger.util.DiagLog.w("AUTH", "reflection failed: " + e); }
             }
             if (cls.contains("XMPPErrorException")) {
                 try {
                     Object err = cur.getClass().getMethod("getStanzaError").invoke(cur);
                     Object cond = null;
-                    try { cond = err.getClass().getMethod("getCondition").invoke(err); } catch (Throwable ignored) {}
-                    if (cond == null) try { cond = err.getClass().getMethod("getConditionString").invoke(err); } catch (Throwable ignored) {}
+                    try { cond = err.getClass().getMethod("getCondition").invoke(err); } catch (Throwable e) { com.haligali.messenger.util.DiagLog.w("AUTH", "reflection failed: " + e); }
+                    if (cond == null) try { cond = err.getClass().getMethod("getConditionString").invoke(err); } catch (Throwable e) { com.haligali.messenger.util.DiagLog.w("AUTH", "reflection failed: " + e); }
                     String cs = String.valueOf(cond).toLowerCase(java.util.Locale.ROOT);
                     if (cs.contains("not_authorized") || cs.contains("not-authorized")
                             || cs.contains("not authorized")) {
                         return true;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable e) { com.haligali.messenger.util.DiagLog.w("AUTH", "reflection failed: " + e); }
             }
             if (msg != null) {
                 String l = msg.toLowerCase(java.util.Locale.ROOT);
@@ -7566,13 +7566,19 @@ public class XmppManager {
      * reconnect attempts and lets the login form reappear. Local data is kept.
      */
     public void invalidateSavedAccount() {
-        try { connectionManager.cancelForLogout(); } catch (Throwable ignored) {}
+        try { connectionManager.cancelForLogout(); } catch (Throwable e) {
+            com.haligali.messenger.util.DiagLog.w("AUTH", "cancelForLogout failed: " + e);
+        }
         conn = null;
-        try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable ignored) {}
+        try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable e) {
+            com.haligali.messenger.util.DiagLog.w("AUTH", "stopService failed: " + e);
+        }
         try {
             prefs.edit().putBoolean("saved", false)
                     .remove("password").remove("password_enc").apply();
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            com.haligali.messenger.util.DiagLog.w("AUTH", "prefs clear failed: " + e);
+        }
         com.haligali.messenger.util.DiagLog.w("AUTH", "saved account invalidated (bad password)");
     }
 
