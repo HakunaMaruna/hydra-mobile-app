@@ -28,6 +28,8 @@ import com.haligali.messenger.util.Str;
 
 public class SettingsActivity extends BaseActivity {
 
+    public static final String EXTRA_CATEGORY = "category";
+
     private TextView logsInfo;
     private TextView updateInfo;
     private View checkUpdatesRow;
@@ -64,9 +66,38 @@ public class SettingsActivity extends BaseActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_settings);
+        String category = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_CATEGORY);
+        boolean home = (category == null || category.isEmpty());
+        if (home) {
+            setContentView(R.layout.activity_settings);
+        } else {
+            setContentView(R.layout.activity_settings_detail);
+        }
 
         XmppManager.get(this);
+
+        if (home) {
+            TextView title = findViewById(R.id.settingsHeaderTitle);
+            if (title != null) title.setText(R.string.tab_settings);
+            View back = findViewById(R.id.back);
+            if (back != null) back.setOnClickListener(v -> BottomIsland.finishWithTransition(this));
+            buildSettingsHomeList(category);
+            BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
+            BottomIsland.applyBottomMarginClearance(this, R.id.settingsScroll);
+            return;
+        }
+
+        // Detail mode: set header title to selected category.
+        TextView dtitle = findViewById(R.id.settingsHeaderTitle);
+        if (dtitle != null) dtitle.setText(categoryTitleRes(category));
+
+        // Hide all sections except the selected one.
+        String[] allSections = {"sectionAccount","sectionChat","sectionPrivacy","sectionNotifications","sectionData","sectionFolders","sectionDevices","sectionLanguage","sectionUpdates","sectionDiagnostics","sectionSupport","sectionAbout"};
+        for (String sid : allSections) {
+            int rid = getResources().getIdentifier(sid, "id", getPackageName());
+            View v = rid != 0 ? findViewById(rid) : null;
+            if (v != null) v.setVisibility(sid.equals(sectionIdFor(category)) ? View.VISIBLE : View.GONE);
+        }
 
         // Profile photo/privacy moved to the own-profile gear screen.
         View myProfileRow = findViewById(R.id.myProfileRow);
@@ -159,7 +190,10 @@ public class SettingsActivity extends BaseActivity {
         if (blockedUsersRow != null) blockedUsersRow.setOnClickListener(v ->
                 startActivity(new Intent(this, BlockedUsersActivity.class)));
 
-        findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
+        findViewById(R.id.back).setOnClickListener(v -> {
+            finish();
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
+        });
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
         // Shrink the scroll viewport by the island height: bottom padding is
         // inert on a short list, so the last rows ("Font size") ended up under
@@ -171,6 +205,86 @@ public class SettingsActivity extends BaseActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleUpdateIntent(intent);
+    }
+
+    private static class Cat {
+        final String key;
+        final int titleRes;
+        final int iconRes;
+        final int colorRes;
+        final String sectionId;
+        final int subtitleRes;
+        Cat(String key, int titleRes, int iconRes, int colorRes, String sectionId, int subtitleRes) {
+            this.key = key; this.titleRes = titleRes; this.iconRes = iconRes;
+            this.colorRes = colorRes; this.sectionId = sectionId; this.subtitleRes = subtitleRes;
+        }
+    }
+
+    private Cat[] categories() {
+        return new Cat[]{
+            new Cat("account", R.string.settings_group_account, R.drawable.ic_users, R.color.hg_tag_chat_text, "sectionAccount", R.string.settings_my_profile),
+            new Cat("chat", R.string.settings_group_design, R.drawable.ic_moon, R.color.hg_primary, "sectionChat", R.string.settings_theme),
+            new Cat("privacy", R.string.settings_group_privacy, R.drawable.ic_lock, R.color.hg_tag_bot_text, "sectionPrivacy", R.string.privacy_blocked_title),
+            new Cat("notifications", R.string.settings_group_notifications, R.drawable.ic_check_circle_on, R.color.hg_danger, "sectionNotifications", R.string.settings_coming_soon),
+            new Cat("data", R.string.settings_storage, R.drawable.ic_storage, R.color.hg_tag_chat_text, "sectionData", R.string.settings_cache_size),
+            new Cat("folders", R.string.settings_group_folders, R.drawable.ic_folder_move, R.color.hg_tag_bot_text, "sectionFolders", R.string.settings_coming_soon),
+            new Cat("devices", R.string.settings_group_devices, R.drawable.ic_lock, R.color.hg_primary, "sectionDevices", R.string.settings_omemo_devices),
+            new Cat("language", R.string.settings_group_language, R.drawable.ic_info, R.color.hg_tag_chat_text, "sectionLanguage", R.string.settings_coming_soon),
+            new Cat("updates", R.string.settings_group_updates, R.drawable.ic_download, R.color.hg_primary_text, "sectionUpdates", R.string.settings_check_updates),
+            new Cat("diagnostics", R.string.settings_diagnostics, R.drawable.ic_history, R.color.hg_primary_text, "sectionDiagnostics", R.string.settings_logs),
+            new Cat("support", R.string.settings_group_support, R.drawable.ic_heart, R.color.hg_danger, "sectionSupport", R.string.settings_donate_title),
+            new Cat("about", R.string.settings_group_about, R.drawable.ic_users, R.color.hg_primary_text, "sectionAbout", R.string.settings_about_desc),
+        };
+    }
+
+    private void buildSettingsHomeList(String categoryIgnored) {
+        android.widget.LinearLayout container = findViewById(R.id.settingsHomeList);
+        if (container == null) return;
+        container.removeAllViews();
+        int pad = com.haligali.messenger.ui.modal.ModalUi.dp(this, 0);
+        for (final Cat c : categories()) {
+            android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_category, container, false);
+            android.widget.ImageView icon = row.findViewById(R.id.catIcon);
+            android.widget.TextView title = row.findViewById(R.id.catTitle);
+            android.widget.TextView sub = row.findViewById(R.id.catSubtitle);
+            if (icon != null) {
+                icon.setImageResource(c.iconRes);
+                icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, c.colorRes));
+            }
+            android.view.ViewGroup rowVg = (android.view.ViewGroup) row;
+            android.widget.FrameLayout badge = (android.widget.FrameLayout) rowVg.getChildAt(0);
+            if (badge != null && badge.getChildCount() > 0) {
+                android.view.View bg = badge.getChildAt(0);
+                if (bg != null && bg.getBackground() != null) {
+                    bg.getBackground().setTint(androidx.core.content.ContextCompat.getColor(this, c.colorRes));
+                    bg.getBackground().setAlpha(40);
+                }
+            }
+            // tint the badge background via color filter on the chip view? keep simple
+            if (title != null) title.setText(c.titleRes);
+            if (sub != null) sub.setText(c.subtitleRes);
+            row.setOnClickListener(v -> {
+                android.content.Intent i = new android.content.Intent(this, SettingsActivity.class);
+                i.putExtra(EXTRA_CATEGORY, c.key);
+                startActivity(i);
+                overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
+            });
+            row.setAlpha(0f);
+            row.setTranslationY(24f);
+            row.animate().alpha(1f).translationY(0f).setStartDelay(40L * container.getChildCount())
+                    .setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            container.addView(row);
+        }
+    }
+
+    private int categoryTitleRes(String key) {
+        for (Cat c : categories()) if (c.key.equals(key)) return c.titleRes;
+        return R.string.tab_settings;
+    }
+
+    private String sectionIdFor(String key) {
+        for (Cat c : categories()) if (c.key.equals(key)) return c.sectionId;
+        return "";
     }
 
     private void styleSwitch(SwitchCompat sw) {
