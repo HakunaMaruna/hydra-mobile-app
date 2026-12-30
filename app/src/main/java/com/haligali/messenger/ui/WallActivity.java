@@ -26,6 +26,7 @@ import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.Article;
 import com.haligali.messenger.util.ChannelSettings;
+import com.haligali.messenger.util.BridgeState;
 import com.haligali.messenger.util.WallPrefs;
 
 import java.util.ArrayList;
@@ -116,7 +117,8 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
 
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         View gear = findViewById(R.id.wallSettings);
-        if (gear != null) gear.setOnClickListener(v -> showSettings());
+        if (gear != null) gear.setOnClickListener(v ->
+                startActivity(new Intent(this, WallSettingsActivity.class)));
         View catalogLink = findViewById(R.id.wallCatalogLink);
         if (catalogLink != null) catalogLink.setOnClickListener(v ->
                 startActivity(new Intent(this, ChannelCatalogActivity.class)));
@@ -167,6 +169,7 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
     @Override protected void onResume() {
         super.onResume();
         refresh();
+        refreshBridgeStateAsync();
         syncWallArchives();
         // Long-press in the fullscreen video viewer returns here with the menu.
         String[] pendingMenu = MessageAdapter.consumePendingMenu();
@@ -183,6 +186,23 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         super.onPause();
         captureAnchor();
         try { MessageAdapter.clearPendingMenu(); } catch (Throwable ignored) {}
+    }
+
+    /** Check the panel bridge status in the background, then refresh the feed. */
+    private void refreshBridgeStateAsync() {
+        final boolean before = BridgeState.isConnected(this);
+        new Thread(() -> {
+            boolean now = BridgeState.refresh(this);
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                refresh();
+                if (now && !before) syncWallArchives();
+            });
+        }, "wall-bridge-state").start();
+    }
+
+    private boolean wallBridgeActive() {
+        return WallPrefs.bridgeEnabled(this) && BridgeState.isConnected(this);
     }
 
     /** Put the list back where the reader left it, or on the newest post when
@@ -242,8 +262,11 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
     @Override public void onError(String message) {}
     @Override public void onMessage(Msg msg) {
         if (msg == null || msg.peer == null) return;
-        // Wall shows ONLY channels (type == CHANNEL) and their discussion threads.
-        if (ChatStore.typeOf(msg.peer) != com.haligali.messenger.model.ChatType.CHANNEL
+        // Wall shows channels, their discussion threads, and — when the
+        // separate bridge feed is enabled and the bridge is connected —
+        // imported Telegram rooms.
+        boolean bridgePost = ChatStore.isBridgePeer(msg.peer) && wallBridgeActive();
+        if (!bridgePost && ChatStore.typeOf(msg.peer) != com.haligali.messenger.model.ChatType.CHANNEL
                 && !ChannelSettings.isDiscussionJid(msg.peer)) return;
         runOnUiThread(() -> {
             // Follow the tail only when the reader is already there; someone
@@ -281,9 +304,15 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         new Thread(() -> {
             try {
                 com.haligali.messenger.XmppManager xmpp = com.haligali.messenger.XmppManager.get(this);
+                boolean bridgeOn = wallBridgeActive();
                 for (Conversation c : ChatStore.conversations()) {
                     if (c == null || c.peer == null) continue;
-                    if (ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
+                    boolean bridge = ChatStore.isBridgePeer(c.peer);
+                    if (bridge) {
+                        if (!bridgeOn) continue;
+                    } else if (ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) {
+                        continue;
+                    }
                     try { xmpp.syncArchiveForRoom(c.peer); } catch (Throwable ignored) {}
                 }
             } catch (Throwable ignored) {}
@@ -293,14 +322,21 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
     private void refresh() {
         if (adapter == null) return;
         Set<String> hidden = WallPrefs.hiddenChannels(this);
+        Set<String> hiddenBridge = WallPrefs.hiddenBridgeChannels(this);
         boolean onlyArticles = WallPrefs.onlyArticles(this);
+        boolean bridgeOn = wallBridgeActive();
 
         List<Msg> posts = new ArrayList<>();
         for (Conversation c : ChatStore.conversations()) {
             if (c == null || c.peer == null) continue;
-            // Wall shows ONLY channels (type == CHANNEL), not groups, private chats, or bots.
-            if (ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
-            if (hidden.contains(c.peer)) continue;
+            boolean bridge = ChatStore.isBridgePeer(c.peer);
+            if (bridge) {
+                if (!bridgeOn || hiddenBridge.contains(c.peer)) continue;
+            } else {
+                // Wall shows ONLY channels (type == CHANNEL), not groups, private chats, or bots.
+                if (ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
+                if (hidden.contains(c.peer)) continue;
+            }
             List<Msg> msgs = ChatStore.messagesFor(c.peer);
             if (msgs == null) continue;
             for (Msg m : msgs) {
@@ -463,124 +499,6 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         i.putExtra(ChatKitChatActivity.EXTRA_TITLE, XmppManager.displayName(m.peer));
         if (m.id != null) i.putExtra(ChatKitChatActivity.EXTRA_FOCUS_ID, m.id);
         startActivity(i);
-    }
-
-    // ------------------------------------------------------------ settings
-
-    private interface Toggle { void onChange(boolean checked); }
-
-    private void showSettings() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundResource(R.drawable.island_bg);
-        int pad = dp(16);
-        root.setPadding(pad, pad, pad, dp(8));
-
-        TextView title = new TextView(this);
-        title.setText(R.string.wall_settings_title);
-        title.setTextSize(18f);
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        com.haligali.messenger.util.FontPrefs.applyStyle(title, Typeface.BOLD);
-        root.addView(title);
-
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0, dp(8), 0, 0);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.addView(body, new ScrollView.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        int maxHeight = getResources().getDisplayMetrics().heightPixels / 2;
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, maxHeight));
-
-        addSwitch(body, R.string.wall_only_articles, WallPrefs.onlyArticles(this),
-                on -> WallPrefs.setOnlyArticles(this, on));
-
-        TextView section = new TextView(this);
-        section.setText(R.string.wall_channels_section);
-        section.setTextSize(13f);
-        section.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        section.setPadding(0, dp(14), 0, dp(2));
-        body.addView(section);
-
-        Set<String> hidden = WallPrefs.hiddenChannels(this);
-        for (Conversation c : ChatStore.conversations()) {
-            if (c == null || c.peer == null
-                    || ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
-            String name = c.title;
-            if (name == null || name.trim().isEmpty()) name = XmppManager.displayName(c.peer);
-            addChannelRow(body, name, !hidden.contains(c.peer),
-                    on -> WallPrefs.setHidden(this, c.peer, !on));
-        }
-
-        TextView close = new TextView(this);
-        close.setText(R.string.wall_settings_close);
-        close.setTextSize(15f);
-        com.haligali.messenger.util.FontPrefs.applyStyle(close, Typeface.BOLD);
-        close.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
-        close.setPadding(0, dp(12), 0, dp(8));
-        close.setGravity(android.view.Gravity.END);
-        final androidx.appcompat.app.AlertDialog[] dlgHolder = new androidx.appcompat.app.AlertDialog[1];
-        close.setOnClickListener(v -> {
-            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
-            recreate();
-        });
-        root.addView(close);
-
-        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setView(root)
-                .create();
-        dlgHolder[0] = dlg;
-        Window win = dlg.getWindow();
-        if (win != null) {
-            win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            WindowManager.LayoutParams attrs = win.getAttributes();
-            attrs.dimAmount = 0.55f;
-            attrs.width = Math.min(dp(360), getResources().getDisplayMetrics().widthPixels - dp(48));
-            win.setAttributes(attrs);
-        }
-        dlg.setOnDismissListener(d -> refresh());
-        dlg.show();
-    }
-
-    private void addSwitch(LinearLayout parent, int labelRes, boolean checked, Toggle change) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
-        TextView label = new TextView(this);
-        label.setText(labelRes);
-        label.setTextSize(15f);
-        label.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        row.addView(label, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(checked);
-        toggle.setOnCheckedChangeListener((b, on) -> change.onChange(on));
-        row.addView(toggle);
-        parent.addView(row);
-    }
-
-    private void addChannelRow(LinearLayout parent, String name, boolean visible, Toggle change) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(4), 0, dp(4));
-        TextView label = new TextView(this);
-        label.setText(name);
-        label.setTextSize(15f);
-        label.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        label.setMaxLines(1);
-        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        row.addView(label, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(visible);
-        toggle.setOnCheckedChangeListener((b, on) -> change.onChange(on));
-        row.addView(toggle);
-        parent.addView(row);
     }
 
     /**

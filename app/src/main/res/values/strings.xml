@@ -1516,6 +1516,14 @@
     <string name="wall_empty_hint">Подпишитесь на каналы, и их посты появятся здесь.</string>
     <string name="wall_open_catalog">Открыть каталог каналов</string>
     <string name="wall_catalog_short">Каталог</string>
+    <string name="wall_section_feed">Лента</string>
+    <string name="wall_section_channels">Каналы</string>
+    <string name="wall_only_articles_hint">Показывать только длинные статьи, скрывая короткие посты</string>
+    <string name="wall_channels_empty">Подпишитесь на канал, чтобы настроить его ленту</string>
+    <string name="wall_bridge_section">Telegram-мост</string>
+    <string name="wall_bridge_master">Ленты Telegram-моста</string>
+    <string name="wall_bridge_master_hint">Показывать посты из подключённых Telegram-каналов на стене</string>
+    <string name="wall_bridge_empty">Нет импортированных Telegram-каналов</string>
     <string name="contacts_title">Телефонная книга</string>
     <string name="contacts_search_hint">Поиск по имени или адресу</string>
     <string name="contacts_empty">Контактов пока нет</string>

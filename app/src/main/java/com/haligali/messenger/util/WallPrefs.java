@@ -19,6 +19,8 @@ public final class WallPrefs {
     private static final String KEY_ANCHOR_INDEX = "anchor_index";
     private static final String KEY_ANCHOR_OFFSET = "anchor_offset";
     private static final String KEY_ANCHOR_BOTTOM = "anchor_at_bottom";
+    private static final String KEY_BRIDGE_ENABLED = "bridge_feed_enabled";
+    private static final String KEY_BRIDGE_HIDDEN = "hidden_bridge_channels";
 
     private WallPrefs() {}
 
@@ -53,6 +55,38 @@ public final class WallPrefs {
 
     public static void setOnlyArticles(@NonNull Context ctx, boolean on) {
         sp(ctx).edit().putBoolean(KEY_ONLY_ARTICLES, on).apply();
+    }
+
+    // ---- Telegram bridge feed (separate from regular channels) -------------
+
+    /** Master switch for Telegram-bridge feeds on the wall (default on). */
+    public static boolean bridgeEnabled(@NonNull Context ctx) {
+        return sp(ctx).getBoolean(KEY_BRIDGE_ENABLED, true);
+    }
+
+    public static void setBridgeEnabled(@NonNull Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(KEY_BRIDGE_ENABLED, on).apply();
+    }
+
+    /** Bridge rooms the user switched off on the wall. */
+    @NonNull public static Set<String> hiddenBridgeChannels(@NonNull Context ctx) {
+        Set<String> out = new LinkedHashSet<>();
+        String raw = sp(ctx).getString(KEY_BRIDGE_HIDDEN, "");
+        if (raw == null || raw.isEmpty()) return out;
+        for (String part : raw.split("\n")) {
+            if (!part.trim().isEmpty()) out.add(part.trim());
+        }
+        return out;
+    }
+
+    public static void setBridgeHidden(@Nullable Context ctx, @Nullable String peer, boolean hidden) {
+        if (ctx == null || peer == null) return;
+        Set<String> hiddenSet = hiddenBridgeChannels(ctx);
+        if (hidden) hiddenSet.add(peer);
+        else hiddenSet.remove(peer);
+        StringBuilder out = new StringBuilder();
+        for (String p : hiddenSet) out.append(p).append('\n');
+        sp(ctx).edit().putString(KEY_BRIDGE_HIDDEN, out.toString()).apply();
     }
 
     // ---- reading position -------------------------------------------------
