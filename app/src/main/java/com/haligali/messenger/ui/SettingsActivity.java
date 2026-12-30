@@ -241,50 +241,168 @@ public class SettingsActivity extends BaseActivity {
         android.widget.LinearLayout container = findViewById(R.id.settingsHomeList);
         if (container == null) return;
         container.removeAllViews();
-        int pad = com.haligali.messenger.ui.modal.ModalUi.dp(this, 0);
-        for (final Cat c : categories()) {
+
+        // 1. Account — opens account settings directly.
+        Cat accountCat = null;
+        for (Cat c : categories()) if (c.key.equals("account")) { accountCat = c; break; }
+        if (accountCat != null) {
             android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_category, container, false);
             android.widget.ImageView icon = row.findViewById(R.id.catIcon);
             android.widget.TextView title = row.findViewById(R.id.catTitle);
             android.widget.TextView sub = row.findViewById(R.id.catSubtitle);
             if (icon != null) {
-                icon.setImageResource(c.iconRes);
-                icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, c.colorRes));
+                icon.setImageResource(accountCat.iconRes);
+                icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, accountCat.colorRes));
             }
             android.view.ViewGroup rowVg = (android.view.ViewGroup) row;
             android.widget.FrameLayout badge = (android.widget.FrameLayout) rowVg.getChildAt(0);
             if (badge != null && badge.getChildCount() > 0) {
                 android.view.View bg = badge.getChildAt(0);
                 if (bg != null && bg.getBackground() != null) {
-                    bg.getBackground().setTint(androidx.core.content.ContextCompat.getColor(this, c.colorRes));
+                    bg.getBackground().setTint(androidx.core.content.ContextCompat.getColor(this, accountCat.colorRes));
                     bg.getBackground().setAlpha(40);
                 }
             }
-            // tint the badge background via color filter on the chip view? keep simple
-            if (title != null) title.setText(c.titleRes);
-            if (sub != null) sub.setText(c.subtitleRes);
-            // Разделы «В разработке»: без стрелки и без пустой страницы — короткий тост.
-            final boolean soon = c.subtitleRes == R.string.settings_coming_soon;
-            if (soon) {
-                android.view.View chevron = row.findViewById(R.id.catChevron);
-                if (chevron != null) chevron.setVisibility(android.view.View.GONE);
-            }
+            if (title != null) title.setText(accountCat.titleRes);
+            if (sub != null) sub.setText(R.string.settings_my_profile);
+            android.view.View chevron = row.findViewById(R.id.catChevron);
+            if (chevron != null) chevron.setVisibility(android.view.View.VISIBLE);
             row.setOnClickListener(v -> {
-                if (soon) {
-                    Toast.makeText(this, R.string.settings_coming_soon, Toast.LENGTH_SHORT).show();
-                    return;
+                startActivity(new android.content.Intent(this, ProfileSettingsActivity.class));
+                overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
+            });
+            animateSettingsRow(row, container.getChildCount());
+            container.addView(row);
+        }
+
+        // 2. Single unified block of links: chat settings .. diagnostics.
+        {
+            android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+            card.setOrientation(android.widget.LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_settings_card);
+            android.widget.LinearLayout.LayoutParams cardLp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardLp.bottomMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 10);
+            String[] linkKeys = {"chat","privacy","notifications","data","folders","devices","language","updates","diagnostics"};
+            int idx = 0;
+            for (String key : linkKeys) {
+                Cat c = null;
+                for (Cat cat : categories()) if (cat.key.equals(key)) { c = cat; break; }
+                if (c == null) continue;
+                if (idx > 0) {
+                    android.view.View divider = new android.view.View(this);
+                    android.widget.LinearLayout.LayoutParams dlp = new android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, com.haligali.messenger.ui.modal.ModalUi.dp(this, 1));
+                    dlp.setMarginStart(com.haligali.messenger.ui.modal.ModalUi.dp(this, 50));
+                    dlp.setMarginEnd(com.haligali.messenger.ui.modal.ModalUi.dp(this, 14));
+                    divider.setLayoutParams(dlp);
+                    divider.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.divider));
+                    card.addView(divider);
                 }
+                android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_link, card, false);
+                android.widget.ImageView icon = row.findViewById(R.id.linkIcon);
+                android.widget.TextView title = row.findViewById(R.id.linkTitle);
+                android.widget.TextView sub = row.findViewById(R.id.linkSubtitle);
+                if (icon != null) {
+                    icon.setImageResource(c.iconRes);
+                    icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, c.colorRes));
+                }
+                if (title != null) title.setText(c.titleRes);
+                if (sub != null) sub.setText(c.subtitleRes);
+                final String catKey = c.key;
+                final boolean soon = c.subtitleRes == R.string.settings_coming_soon;
+                if (soon) {
+                    android.view.View ch = row.findViewById(R.id.linkChevron);
+                    if (ch != null) ch.setVisibility(android.view.View.GONE);
+                }
+                row.setOnClickListener(v -> {
+                    if (soon) {
+                        Toast.makeText(this, R.string.settings_coming_soon, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    android.content.Intent i = new android.content.Intent(this, SettingsActivity.class);
+                    i.putExtra(EXTRA_CATEGORY, catKey);
+                    startActivity(i);
+                    overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
+                });
+                card.addView(row);
+                idx++;
+            }
+            animateSettingsRow(card, container.getChildCount());
+            container.addView(card, cardLp);
+        }
+
+        // 3. Support — standalone, opens donate dialog immediately.
+        Cat supportCat = null;
+        for (Cat c : categories()) if (c.key.equals("support")) { supportCat = c; break; }
+        if (supportCat != null) {
+            android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_category, container, false);
+            android.widget.ImageView icon = row.findViewById(R.id.catIcon);
+            android.widget.TextView title = row.findViewById(R.id.catTitle);
+            android.widget.TextView sub = row.findViewById(R.id.catSubtitle);
+            if (icon != null) {
+                icon.setImageResource(supportCat.iconRes);
+                icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, supportCat.colorRes));
+            }
+            android.view.ViewGroup rowVg = (android.view.ViewGroup) row;
+            android.widget.FrameLayout badge = (android.widget.FrameLayout) rowVg.getChildAt(0);
+            if (badge != null && badge.getChildCount() > 0) {
+                android.view.View bg = badge.getChildAt(0);
+                if (bg != null && bg.getBackground() != null) {
+                    bg.getBackground().setTint(androidx.core.content.ContextCompat.getColor(this, supportCat.colorRes));
+                    bg.getBackground().setAlpha(40);
+                }
+            }
+            if (title != null) title.setText(supportCat.titleRes);
+            if (sub != null) sub.setText(supportCat.subtitleRes);
+            android.view.View chevron = row.findViewById(R.id.catChevron);
+            if (chevron != null) chevron.setVisibility(android.view.View.VISIBLE);
+            row.setOnClickListener(v -> DonateDialog.show(this));
+            animateSettingsRow(row, container.getChildCount());
+            container.addView(row);
+        }
+
+        // 4. About — standalone, opens about screen immediately.
+        Cat aboutCat = null;
+        for (Cat c : categories()) if (c.key.equals("about")) { aboutCat = c; break; }
+        if (aboutCat != null) {
+            android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_category, container, false);
+            android.widget.ImageView icon = row.findViewById(R.id.catIcon);
+            android.widget.TextView title = row.findViewById(R.id.catTitle);
+            android.widget.TextView sub = row.findViewById(R.id.catSubtitle);
+            if (icon != null) {
+                icon.setImageResource(aboutCat.iconRes);
+                icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, aboutCat.colorRes));
+            }
+            android.view.ViewGroup rowVg = (android.view.ViewGroup) row;
+            android.widget.FrameLayout badge = (android.widget.FrameLayout) rowVg.getChildAt(0);
+            if (badge != null && badge.getChildCount() > 0) {
+                android.view.View bg = badge.getChildAt(0);
+                if (bg != null && bg.getBackground() != null) {
+                    bg.getBackground().setTint(androidx.core.content.ContextCompat.getColor(this, aboutCat.colorRes));
+                    bg.getBackground().setAlpha(40);
+                }
+            }
+            if (title != null) title.setText(aboutCat.titleRes);
+            if (sub != null) sub.setText(aboutCat.subtitleRes);
+            android.view.View chevron = row.findViewById(R.id.catChevron);
+            if (chevron != null) chevron.setVisibility(android.view.View.VISIBLE);
+            row.setOnClickListener(v -> {
                 android.content.Intent i = new android.content.Intent(this, SettingsActivity.class);
-                i.putExtra(EXTRA_CATEGORY, c.key);
+                i.putExtra(EXTRA_CATEGORY, "about");
                 startActivity(i);
                 overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
             });
-            row.setAlpha(0f);
-            row.setTranslationY(24f);
-            row.animate().alpha(1f).translationY(0f).setStartDelay(40L * container.getChildCount())
-                    .setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            animateSettingsRow(row, container.getChildCount());
             container.addView(row);
         }
+    }
+
+    private void animateSettingsRow(android.view.View v, int index) {
+        v.setAlpha(0f);
+        v.setTranslationY(24f);
+        v.animate().alpha(1f).translationY(0f).setStartDelay(40L * index)
+                .setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     private int categoryTitleRes(String key) {
