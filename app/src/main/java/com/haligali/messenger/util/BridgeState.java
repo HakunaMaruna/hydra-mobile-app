@@ -52,12 +52,16 @@ public final class BridgeState {
             for (CommunityStore.Community cm : CommunityStore.list(ctx)) {
                 if (cm != null && com.haligali.messenger.ui.CommunityUi.isBridgeSpace(cm)) return true;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("BRIDGE", "local space probe failed: " + t);
+        }
         try {
             for (Conversation c : ChatStore.conversations()) {
                 if (c != null && c.peer != null && ChatStore.isBridgePeer(c.peer)) return true;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("BRIDGE", "local room probe failed: " + t);
+        }
         return false;
     }
 
