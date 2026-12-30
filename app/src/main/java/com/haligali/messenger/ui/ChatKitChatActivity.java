@@ -525,6 +525,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         // Group rooms show the sender name above incoming messages.
         adapter.setGroupMode(ChatStore.typeOf(peer)
                 == com.haligali.messenger.model.ChatType.GROUP);
+        // Bridge (Telegram) rooms are channel-like: use wide wall bubbles
+        // instead of the narrow 300dp-capped chat bubbles.
+        adapter.setWallMode(ChatStore.isBridgePeer(peer));
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         adapter.setStickerPackListener(link -> showStickerPackPreview(link));
         list.setAdapter(adapter);
