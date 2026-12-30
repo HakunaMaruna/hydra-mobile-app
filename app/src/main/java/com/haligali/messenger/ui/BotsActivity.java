@@ -502,6 +502,11 @@ public class BotsActivity extends BaseActivity {
                 skeleton.setVisibility(View.GONE);
                 loadFailed = failed;
                 initialLoad = false;
+                // botfather_bot и tokenbot выведены из каталога: их функции
+                // выполняет мини-приложение botfather_app. Прячем их и на
+                // клиенте, даже если старый серверный каталог ещё их отдаёт.
+                result.removeIf(b -> b != null && ("botfather_bot".equalsIgnoreCase(b.name)
+                        || "tokenbot".equalsIgnoreCase(b.name)));
                 all.clear();
                 all.addAll(result);
                 refreshCategoryDropdown();
@@ -549,6 +554,8 @@ public class BotsActivity extends BaseActivity {
             if (it == null || it.id == null || it.id.trim().isEmpty()) continue;
             // Виджеты отключены в базовой версии каталога.
             if ("widget".equalsIgnoreCase(it.type)) continue;
+            String skipId = normName(it.id);
+            if ("botfather_bot".equals(skipId) || "tokenbot".equals(skipId)) continue;
             String id = normName(it.id);
             BotEntry sameBot = null;
             java.util.Iterator<BotEntry> iter = result.iterator();
