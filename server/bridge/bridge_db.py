@@ -9,6 +9,7 @@ import json
 import os
 import sqlite3
 import threading
+import contextlib
 import time
 from typing import Any
 
@@ -187,7 +188,7 @@ def upsert_login_state(owner_jid: str, provider: str, step: str,
                        ttl_sec: int = 600) -> None:
     init_db()
     now = _now()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute(
             """
             INSERT INTO bridge_login_state(owner_jid, provider, step, temp_json_enc, temp_nonce, expires_at, updated_at)
@@ -207,7 +208,7 @@ def upsert_login_state(owner_jid: str, provider: str, step: str,
 def get_login_state(owner_jid: str, provider: str) -> dict[str, Any] | None:
     init_db()
     now = _now()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             """
             SELECT owner_jid, provider, step, temp_json_enc, temp_nonce, expires_at, updated_at
@@ -228,7 +229,7 @@ def get_login_state(owner_jid: str, provider: str) -> dict[str, Any] | None:
 
 def clear_login_state(owner_jid: str, provider: str) -> None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute("DELETE FROM bridge_login_state WHERE owner_jid=? AND provider=?",
                      (owner_jid, provider))
         conn.commit()
@@ -240,7 +241,7 @@ def create_account(owner_jid: str, provider: str, external_user_id: str = "",
                    external_name: str = "", status: str = "pending") -> int:
     init_db()
     now = _now()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         cur = conn.execute(
             """
             INSERT INTO bridge_accounts(owner_jid, provider, external_user_id, external_name, status, created_at, updated_at)
@@ -255,7 +256,7 @@ def create_account(owner_jid: str, provider: str, external_user_id: str = "",
 def get_or_create_account(owner_jid: str, provider: str, external_user_id: str = "") -> dict[str, Any]:
     """Return existing account for owner+provider (+external_user_id if given) or create one."""
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         if external_user_id:
             row = conn.execute(
                 """SELECT * FROM bridge_accounts
@@ -278,7 +279,7 @@ def get_or_create_account(owner_jid: str, provider: str, external_user_id: str =
 
 def list_accounts(owner_jid: str) -> list[dict[str, Any]]:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         rows = conn.execute(
             """
             SELECT id, owner_jid, provider, external_user_id, external_name, space_slug, status,
@@ -293,7 +294,7 @@ def list_accounts(owner_jid: str) -> list[dict[str, Any]]:
 def list_active_accounts() -> list[dict[str, Any]]:
     """All active bridge accounts across owners (for the relay worker)."""
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         rows = conn.execute(
             "SELECT * FROM bridge_accounts WHERE status='active' ORDER BY id"
         ).fetchall()
@@ -303,7 +304,7 @@ def list_active_accounts() -> list[dict[str, Any]]:
 def list_enabled_mappings_for_active_accounts() -> list[dict[str, Any]]:
     """Enabled room mappings joined with their active account/owner info."""
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         rows = conn.execute(
             """
             SELECT m.*, a.owner_jid AS owner_jid, a.external_user_id AS external_user_id
@@ -318,14 +319,14 @@ def list_enabled_mappings_for_active_accounts() -> list[dict[str, Any]]:
 
 def get_account(account_id: int) -> dict[str, Any] | None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute("SELECT * FROM bridge_accounts WHERE id=?", (account_id,)).fetchone()
         return dict(row) if row else None
 
 
 def get_account_for_owner(owner_jid: str, provider: str) -> dict[str, Any] | None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             "SELECT * FROM bridge_accounts WHERE owner_jid=? AND provider=? ORDER BY id DESC LIMIT 1",
             (owner_jid, provider),
@@ -351,7 +352,7 @@ def update_account(account_id: int, **fields: Any) -> None:
     sets.append("updated_at=?")
     vals.append(_now())
     vals.append(account_id)
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute(f"UPDATE bridge_accounts SET {', '.join(sets)} WHERE id=?", vals)
         conn.commit()
 
@@ -371,7 +372,7 @@ def set_account_space(account_id: int, space_slug: str) -> None:
 
 def upsert_session(account_id: int, enc_blob: str, nonce: str, algo: str = "aes-256-gcm") -> None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute(
             """
             INSERT INTO bridge_sessions(account_id, enc_blob, nonce, algo, updated_at)
@@ -389,7 +390,7 @@ def upsert_session(account_id: int, enc_blob: str, nonce: str, algo: str = "aes-
 
 def get_session(account_id: int) -> dict[str, Any] | None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             "SELECT account_id, enc_blob, nonce, algo, updated_at FROM bridge_sessions WHERE account_id=?",
             (account_id,),
@@ -399,7 +400,7 @@ def get_session(account_id: int) -> dict[str, Any] | None:
 
 def delete_session(account_id: int) -> None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute("DELETE FROM bridge_sessions WHERE account_id=?", (account_id,))
         conn.commit()
 
@@ -436,7 +437,7 @@ def upsert_room_mapping(account_id: int, external_chat_id: str, room_jid: str,
                         import_enabled: int = 1) -> int:
     init_db()
     now = _now()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute(
             """
             INSERT INTO bridge_room_map(account_id, external_chat_id, external_chat_type, room_jid, space_slug,
@@ -464,7 +465,7 @@ def upsert_room_mapping(account_id: int, external_chat_id: str, room_jid: str,
 
 def get_room_mapping(account_id: int, external_chat_id: str) -> dict[str, Any] | None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             "SELECT * FROM bridge_room_map WHERE account_id=? AND external_chat_id=?",
             (account_id, str(external_chat_id)),
@@ -479,14 +480,14 @@ def list_room_mappings(account_id: int, only_enabled: bool = False) -> list[dict
     if only_enabled:
         q += " AND import_enabled=1 AND sync_enabled=1"
     q += " ORDER BY updated_at DESC, id DESC"
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         rows = conn.execute(q, args).fetchall()
         return [dict(r) for r in rows]
 
 
 def set_room_title(account_id: int, external_chat_id: str, title: str) -> bool:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         cur = conn.execute(
             "UPDATE bridge_room_map SET title=?, updated_at=? WHERE account_id=? AND external_chat_id=?",
             (str(title or ""), _now(), account_id, str(external_chat_id)),
@@ -497,7 +498,7 @@ def set_room_title(account_id: int, external_chat_id: str, title: str) -> bool:
 
 def set_room_avatar(account_id: int, external_chat_id: str, avatar_url: str) -> bool:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         cur = conn.execute(
             "UPDATE bridge_room_map SET avatar_url=?, updated_at=? WHERE account_id=? AND external_chat_id=?",
             (str(avatar_url or ""), _now(), account_id, str(external_chat_id)),
@@ -508,7 +509,7 @@ def set_room_avatar(account_id: int, external_chat_id: str, avatar_url: str) -> 
 
 def set_room_import_enabled(account_id: int, external_chat_id: str, enabled: bool) -> bool:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         cur = conn.execute(
             "UPDATE bridge_room_map SET import_enabled=?, updated_at=? WHERE account_id=? AND external_chat_id=?",
             (1 if enabled else 0, _now(), account_id, str(external_chat_id)),
@@ -524,7 +525,7 @@ def upsert_dialog_cache(account_id: int, dialogs: list[dict[str, Any]]) -> int:
     init_db()
     now = _now()
     n = 0
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         for d in dialogs:
             chat_id = str(d.get("id") or d.get("external_chat_id") or "").strip()
             if not chat_id:
@@ -561,7 +562,7 @@ def upsert_dialog_cache(account_id: int, dialogs: list[dict[str, Any]]) -> int:
 
 def list_dialog_cache(account_id: int, limit: int = 100) -> list[dict[str, Any]]:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         rows = conn.execute(
             """
             SELECT account_id, external_chat_id, external_chat_type, title, handle, import_enabled, last_msg_ts, meta_json, updated_at
@@ -585,7 +586,7 @@ def list_dialog_cache(account_id: int, limit: int = 100) -> list[dict[str, Any]]
 
 def set_dialog_import_enabled(account_id: int, external_chat_id: str, enabled: bool) -> bool:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         cur = conn.execute(
             """UPDATE bridge_dialog_cache SET import_enabled=?, updated_at=?
                WHERE account_id=? AND external_chat_id=?""",
@@ -602,7 +603,7 @@ def record_message(account_id: int, external_chat_id: str, external_msg_id: str,
                    ts: int | None = None) -> bool:
     """Returns True if inserted (new), False if duplicate."""
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         try:
             conn.execute(
                 """
@@ -622,7 +623,7 @@ def get_external_msg_id_by_xmpp(account_id: int, external_chat_id: str, xmpp_id:
     if not xmpp_id:
         return ""
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             """SELECT external_msg_id FROM bridge_messages
                WHERE account_id=? AND external_chat_id=? AND xmpp_id=?
@@ -634,7 +635,7 @@ def get_external_msg_id_by_xmpp(account_id: int, external_chat_id: str, xmpp_id:
 
 def get_xmpp_id_by_external(account_id: int, external_chat_id: str, external_msg_id: str) -> str:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             """SELECT xmpp_id FROM bridge_messages
                WHERE account_id=? AND external_chat_id=? AND external_msg_id=? AND xmpp_id<>''
@@ -654,7 +655,7 @@ def get_latest_outgoing_xmpp_id_up_to(account_id: int, external_chat_id: str, ma
     if max_external_id <= 0:
         return ""
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             """SELECT xmpp_id FROM bridge_messages
                WHERE account_id=? AND external_chat_id=? AND direction='out'
@@ -667,7 +668,7 @@ def get_latest_outgoing_xmpp_id_up_to(account_id: int, external_chat_id: str, ma
 
 def has_message(account_id: int, external_chat_id: str, external_msg_id: str, direction: str) -> bool:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute(
             """SELECT 1 FROM bridge_messages
                WHERE account_id=? AND external_chat_id=? AND external_msg_id=? AND direction=? LIMIT 1""",
@@ -680,14 +681,14 @@ def has_message(account_id: int, external_chat_id: str, external_msg_id: str, di
 
 def get_sync_state(account_id: int) -> dict[str, Any] | None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         row = conn.execute("SELECT * FROM bridge_sync_state WHERE account_id=?", (account_id,)).fetchone()
         return dict(row) if row else None
 
 
 def upsert_sync_state(account_id: int, *, pts: int = 0, qts: int = 0, date: int = 0, seq: int = 0) -> None:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute(
             """
             INSERT INTO bridge_sync_state(account_id, pts, qts, date, seq, updated_at)
@@ -710,7 +711,7 @@ def register_push_endpoint(owner_jid: str, endpoint: str, app_id: str = "") -> b
         return False
     init_db()
     now = _now()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         conn.execute(
             """
             INSERT INTO bridge_push_endpoints(owner_jid, endpoint, app_id, created_at, updated_at)
@@ -731,7 +732,7 @@ def unregister_push_endpoint(owner_jid: str, endpoint: str = "") -> int:
         return 0
     endpoint = str(endpoint or "").strip()
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         if endpoint:
             cur = conn.execute(
                 "DELETE FROM bridge_push_endpoints WHERE owner_jid=? AND endpoint=?",
@@ -751,7 +752,7 @@ def list_push_endpoints(owner_jid: str) -> list[dict[str, Any]]:
     if not owner_jid:
         return []
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         rows = conn.execute(
             """SELECT endpoint, app_id, created_at, updated_at
                FROM bridge_push_endpoints WHERE owner_jid=? ORDER BY id""",
@@ -764,7 +765,7 @@ def list_push_endpoints(owner_jid: str) -> list[dict[str, Any]]:
 
 def status_summary(owner_jid: str) -> dict[str, Any]:
     init_db()
-    with _LOCK, _connect() as conn:
+    with _LOCK, contextlib.closing(_connect()) as conn:
         accounts = conn.execute(
             "SELECT provider, status, COUNT(*) as c FROM bridge_accounts WHERE owner_jid=? GROUP BY provider, status",
             (owner_jid,),

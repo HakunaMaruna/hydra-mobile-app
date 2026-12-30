@@ -278,6 +278,7 @@ public class CatalogDetailActivity extends BaseActivity {
             HttpURLConnection c = null;
             try {
                 c = (HttpURLConnection) new URL(url).openConnection();
+                c.setRequestProperty("User-Agent", "HydraApp/1.0");
                 c.setConnectTimeout(7000);
                 c.setReadTimeout(10000);
                 c.connect();
@@ -456,6 +457,7 @@ public class CatalogDetailActivity extends BaseActivity {
                 HttpURLConnection c = null;
                 try {
                     c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestProperty("User-Agent", "HydraApp/1.0");
                     c.setConnectTimeout(7000);
                     c.setReadTimeout(10000);
                     c.connect();

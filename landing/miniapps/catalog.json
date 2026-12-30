@@ -1,9 +1,7 @@
 {
   "removed_ids": [
     "vpn_indicator",
-    "vpn_widget",
-    "bridge",
-    "bridge_widget"
+    "vpn_widget"
   ],
   "apps": [
     {
@@ -244,6 +242,51 @@
         "installs": 0,
         "users": 0,
         "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
+    },
+    {
+      "id": "bridge",
+      "title": "Мосты",
+      "subtitle": "Telegram ↔ Hydra",
+      "description": "Подключайте Telegram-аккаунт и синхронизируйте выбранные чаты в Hydra. Статус подключения, ввод кода и 2FA, выбор чатов, синхронизация и отключение.",
+      "version": "1.0",
+      "type": "web",
+      "url": "https://hydrachat.online/miniapps/bridge/index.html",
+      "fullscreen": true,
+      "permissions": [
+        "network"
+      ],
+      "icon": "bridge",
+      "photo": "https://hydrachat.online/miniapps/bridge/icon.png",
+      "screenshots": [
+        "https://hydrachat.online/miniapps/bridge/shot1.png",
+        "https://hydrachat.online/miniapps/bridge/shot2.png",
+        "https://hydrachat.online/miniapps/bridge/shot3.png"
+      ],
+      "featured": true,
+      "is_featured": true,
+      "is_recommended": false,
+      "category": "communication",
+      "tags": [
+        "telegram",
+        "мост",
+        "синхронизация",
+        "чаты"
+      ],
+      "badges": [
+        "featured"
+      ],
+      "settings": [],
+      "ratingAvg": 4.5,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 4.5,
         "ratingCount": 0,
         "commentsCount": 0
       }

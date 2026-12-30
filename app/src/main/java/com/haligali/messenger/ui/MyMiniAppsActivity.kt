@@ -259,6 +259,7 @@ class MyMiniAppsActivity : BaseActivity() {
             try {
                 val conn = URL(url).openConnection() as HttpURLConnection
                 try {
+                    conn.setRequestProperty("User-Agent", "HydraApp/1.0")
                     conn.connectTimeout = 7000
                     conn.readTimeout = 10000
                     conn.connect()

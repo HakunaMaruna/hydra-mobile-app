@@ -1496,6 +1496,7 @@ public class BotsActivity extends BaseActivity {
                 try {
                     java.net.URL url = new java.net.URL(photoUrl);
                     java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+                    c.setRequestProperty("User-Agent", "HydraApp/1.0");
                     c.setConnectTimeout(7000);
                     c.setReadTimeout(10000);
                     c.setRequestProperty("Accept", "image/png,image/*;q=0.8,*/*;q=0.5");

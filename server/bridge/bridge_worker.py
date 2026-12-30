@@ -494,6 +494,12 @@ class XmppRelay(slixmpp.ClientXMPP):
         # поэтому не проверяем hostname для локального соединения.
         self.ssl_context.check_hostname = False
         self.ssl_context.verify_mode = ssl.CERT_NONE
+        # Disable channel binding SASL mechanisms (PLUS variants) —
+        # they fail when TLS context is modified for hostname bypass.
+        from slixmpp.util.sasl import client as sasl_client
+        for name in list(sasl_client.MECHANISMS.keys()):
+            if "PLUS" in name:
+                del sasl_client.MECHANISMS[name]
         self.relay = relay
         self.joined: set[str] = set()
         self.ready = asyncio.Event()
@@ -1709,7 +1715,7 @@ async def main() -> None:
         xmpp = XmppRelay(jid_full, password, relay)
         relay.xmpp = xmpp
         try:
-            xmpp.connect((HOST, PORT))
+            xmpp.connect(host=HOST, port=PORT)
             await xmpp.disconnected
         except Exception as e:
             log("XMPP connection loop error:", repr(e))
