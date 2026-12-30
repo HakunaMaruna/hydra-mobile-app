@@ -1244,7 +1244,13 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         TextView emptyTitle = empty.findViewById(R.id.emptyStateTitle);
         TextView emptySubtitle = empty.findViewById(R.id.emptyStateSubtitle);
         TextView emptyAction = empty.findViewById(R.id.emptyStateAction);
-        if (folderFilter != null) {
+        if (!searchQuery.isEmpty()) {
+            // Search found nothing: "No chats yet" with a Create button is wrong here.
+            if (emptyTitle != null) emptyTitle.setText(R.string.search_no_results);
+            if (emptySubtitle != null) emptySubtitle.setVisibility(View.GONE);
+            if (emptyAction != null) emptyAction.setVisibility(View.GONE);
+            empty.setOnClickListener(null);
+        } else if (folderFilter != null) {
             if (emptyTitle != null) emptyTitle.setText(R.string.no_chats_in_folder);
             if (emptySubtitle != null) emptySubtitle.setVisibility(View.GONE);
             if (emptyAction != null) emptyAction.setVisibility(View.GONE);
@@ -1981,6 +1987,10 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 unreadBadge.setVisibility(View.GONE);
                 time.setTextColor(getResources().getColor(R.color.chats_text_muted));
                 title.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(getContext(), R.font.inter_medium));
+            }
+            // A peer typing is "live" news: tint the preview even on a read chat.
+            if (typing && unread == 0 && !roomDeleted && !roomBanned) {
+                preview.setTextColor(getResources().getColor(R.color.hg_primary_text));
             }
             if (mentionCount > 0 && unread > 0) {
                 mentionBadge.setVisibility(View.VISIBLE);

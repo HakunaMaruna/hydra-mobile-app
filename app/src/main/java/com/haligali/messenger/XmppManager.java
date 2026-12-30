@@ -3744,8 +3744,24 @@ public class XmppManager {
         int at = b.indexOf('@');
         String local = at >= 0 ? b.substring(0, at) : b;
         String custom = com.haligali.messenger.util.ProfileNameStore.cached(b);
-        if (custom != null && !custom.trim().isEmpty()) return custom.trim();
-        return local;
+        if (custom != null && !custom.trim().isEmpty()) return cleanDisplayName(custom.trim());
+        return cleanDisplayName(local);
+    }
+
+    /**
+     * Names and JIDs must never show raw markup: a profile name or a peer
+     * registered as "&lt;u&gt;prada&lt;/u&gt;" used to render as "&lt;u&gt;prada&lt;" in the
+     * chat list and header. Drop HTML-like tags and dangling tag fragments.
+     */
+    @NonNull private static String cleanDisplayName(@NonNull String raw) {
+        if (raw.indexOf('<') < 0 && raw.indexOf('>') < 0) return raw;
+        String t = raw.replaceAll("</?[a-zA-Z][^>]*>", "");
+        int lt = t.lastIndexOf('<');
+        if (lt >= 0 && t.indexOf('>', lt) < 0) t = t.substring(0, lt);
+        int gt = t.indexOf('>');
+        if (gt >= 0 && t.lastIndexOf('<', gt) < 0) t = t.substring(gt + 1);
+        t = t.trim();
+        return t.isEmpty() ? raw : t;
     }
 
     /**

@@ -571,11 +571,53 @@ public final class ChatStore {
         }
         return out;
     }
-    public static synchronized void setTyping(@Nullable String peer, boolean composing) {
+    /** Typing indicator lifetime before it hides itself when no stop stanza arrives. */
+    private static final long TYPING_TTL_MS = 8000L;
+
+    public static void setTyping(@Nullable String peer, boolean composing) {
         if (peer == null) return;
-        if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);
-        else typingUntil.remove(peer);
-        // Don't rebuild/scroll the message list just for chat-state; header reads isTyping separately.
+        boolean was = isTyping(peer);
+        synchronized (ChatStore.class) {
+            if (composing) typingUntil.put(peer, System.currentTimeMillis() + TYPING_TTL_MS);
+            else typingUntil.remove(peer);
+        }
+        if (was == composing) return;
+        notifyTypingChanged();
+        if (composing) {
+            // Hide "typing…" at TTL end even if the peer's app never sends
+            // "active"/"paused" (closed app, dropped network).
+            final String key = peer;
+            mainHandler.postDelayed(() -> {
+                boolean expired;
+                synchronized (ChatStore.class) {
+                    Long until = typingUntil.get(key);
+                    expired = until != null && until <= System.currentTimeMillis();
+                    if (expired) typingUntil.remove(key);
+                }
+                if (expired) notifyTypingChanged();
+            }, TYPING_TTL_MS + 120);
+        }
+    }
+
+    /**
+     * Light listener ping for chat-state only: the header and the chat-list
+     * preview need to re-read isTyping(), but nothing in the store changed,
+     * so skip the flow snapshot and the background persist that notifyChanged()
+     * does on every message.
+     */
+    private static void notifyTypingChanged() {
+        List<StoreListener> copy;
+        synchronized (ChatStore.class) { copy = new ArrayList<>(listeners); }
+        if (copy.isEmpty()) return;
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            for (StoreListener l : copy) l.onStoreChanged();
+        } else {
+            mainHandler.post(() -> {
+                List<StoreListener> c2;
+                synchronized (ChatStore.class) { c2 = new ArrayList<>(listeners); }
+                for (StoreListener l : c2) l.onStoreChanged();
+            });
+        }
     }
     public static synchronized boolean isTyping(@NonNull String peer) {
         Long until = typingUntil.get(peer);

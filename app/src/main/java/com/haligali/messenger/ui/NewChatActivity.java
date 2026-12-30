@@ -294,6 +294,9 @@ public class NewChatActivity extends BaseActivity {
             TextView st = v.findViewById(R.id.status);
             String letter = r.title == null || r.title.isEmpty() ? "?" : r.title.substring(0, 1).toUpperCase(Locale.getDefault());
             avatar.setText(letter);
+            // Same per-person colours as the chat list, not one green wall.
+            com.haligali.messenger.util.AvatarPalette.tint(avatar, NewChatActivity.this,
+                    r.jid == null || r.jid.isEmpty() ? r.title : r.jid);
             name.setText(r.title == null ? "" : r.title);
             st.setText(r.subtitle == null ? "" : r.subtitle);
             return v;
