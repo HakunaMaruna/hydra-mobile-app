@@ -50,6 +50,16 @@
                     android:contentDescription="@string/auth_show_password"/>
             </FrameLayout>
 
+            <!-- Forgot-password entry: login mode only -->
+            <TextView android:id="@+id/forgotPassword" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="end" android:layout_marginTop="4dp"
+                android:minHeight="48dp" android:minWidth="48dp" android:gravity="center_vertical"
+                android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                android:text="@string/security_forgot_link" android:textColor="@color/hg_primary_text"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true" android:focusable="true"/>
+
             <!-- confirm password: registration mode only -->
             <FrameLayout android:id="@+id/password2Wrap" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" android:visibility="gone">

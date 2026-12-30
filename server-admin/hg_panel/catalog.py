@@ -567,6 +567,11 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
         for item in all_items.values():
             if item.get("status") != "published":
                 continue
+            # Явно приватный элемент (public=False) не попадает в каталог,
+            # даже если статус успел побыть published. Старые записи без поля
+            # public остаются видимыми для обратной совместимости.
+            if item.get("public") is False:
+                continue
             # Виджеты отключены в базовой версии продукта: в ленту не попадают.
             if str(item.get("type") or "").lower() == "widget":
                 continue
@@ -642,7 +647,7 @@ def catalog_get(item_id, user_id=None):
     with _CATALOG_LOCK:
         items = _load_items_locked()
         item = _resolve_item_locked(items, item_id)
-        if not item or item.get("status") != "published":
+        if not item or item.get("status") != "published" or item.get("public") is False:
             return None
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
@@ -1005,7 +1010,7 @@ def catalog_categories():
         items = _load_items_locked()
         cats = {}
         for item in items.values():
-            if item.get("status") != "published":
+            if item.get("status") != "published" or item.get("public") is False:
                 continue
             slug = str(item.get("category") or "").strip()
             if not slug:
@@ -1135,7 +1140,7 @@ def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False,
                     continue
                 if str(item.get("type") or "").lower() != want_type:
                     continue
-                if item.get("status") != "published":
+                if item.get("status") != "published" or item.get("public") is False:
                     continue
                 out.append(_item_public(item, stats, user_items, ratings, uid=uid,
                                         bot_favorites=bot_favs))
@@ -1178,7 +1183,7 @@ def catalog_room_app_add(room_jid, item_id, actor):
         item = items.get(item_id)
         if not isinstance(item, dict):
             return None, "not_found"
-        if item.get("status") != "published":
+        if item.get("status") != "published" or item.get("public") is False:
             return None, "not_found"
         item_type = str(item.get("type") or "").lower()
         if item_type == "widget":

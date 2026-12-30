@@ -50,7 +50,7 @@ if [ -n "$ROLLBACK_DIR" ]; then
     "$ROLLBACK_DIR/server-admin/Caddyfile" "$TARGET_DIR/Caddyfile" || true
   # mini app, которой не было до выкладки, убираем отдельно (rsync её не удаляет,
   # т.к. в бэкапе каталога landing/miniapps/botfather отсутствовал).
-  sroot rm -rf "$TARGET_DIR/landing/miniapps/botfather" || true
+  sroot rm -rf "$TARGET_DIR/landing/miniapps/botfather" "$TARGET_DIR/landing/miniapps/botfather_app" || true
   [ -f "$ROLLBACK_DIR/api-bin.py" ] && sroot cp -a "$ROLLBACK_DIR/api-bin.py" "$API_BIN" && sroot chmod +x "$API_BIN"
   [ -f "$ROLLBACK_DIR/botfather.py" ] && sroot cp -a "$ROLLBACK_DIR/botfather.py" "$BOTFATHER_PY"
   run $SUDO systemctl restart "$SERVICE" || true
@@ -78,7 +78,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 tar -xzf "$ARTIFACT" -C "$STAGE"
 tar -xzf "$EXTRAS" -C "$STAGE"
-[ -f "$STAGE/botfather/index.html" ] || die "extras без botfather/index.html"
+[ -f "$STAGE/botfather_app/index.html" ] || die "extras без botfather_app/index.html"
 [ -f "$STAGE/botfather.py" ] || die "extras без botfather.py"
 grep -q "/api/v1/miniapps" "$STAGE/server-admin/Caddyfile" || die "в артефакте Caddyfile нет @miniappapi"
 grep -q "moderationDashPanel" "$STAGE/server-admin/app.js" || die "в артефакте app.js нет сводки модерации"
@@ -96,15 +96,15 @@ with tempfile.TemporaryDirectory() as td:
                            cfile=os.path.join(td, rel.replace('/', '_') + 'c'))
     # Запись botfather в extras обязана ссылаться на уже существующие файлы.
     repo = json.load(open(os.path.join(stage, 'catalog.json'), encoding='utf-8'))
-    bf = [a for a in repo.get('apps', []) if a.get('id') == 'botfather']
-    assert bf, 'extras catalog.json без записи botfather'
+    bf = [a for a in repo.get('apps', []) if a.get('id') == 'botfather_app']
+    assert bf, 'extras catalog.json без записи botfather_app'
     rec = bf[0]
     for url in rec.get('screenshots') or []:
-        assert url.startswith('https://hydrachat.online/miniapps/botfather/'), url
+        assert url.startswith('https://hydrachat.online/miniapps/botfather_app/'), url
         name = url.rsplit('/', 1)[1]
-        assert os.path.isfile(os.path.join(stage, 'botfather', name)), name
-    assert rec.get('url', '').endswith('/miniapps/botfather/index.html'), rec.get('url')
-    assert os.path.isfile(os.path.join(stage, 'botfather', 'index.html'))
+        assert os.path.isfile(os.path.join(stage, 'botfather_app', name)), name
+    assert rec.get('url', '').endswith('/miniapps/botfather_app/index.html'), rec.get('url')
+    assert os.path.isfile(os.path.join(stage, 'botfather_app', 'index.html'))
 print('py_compile + extras OK')
 PY
 
@@ -115,7 +115,7 @@ log "бэкап -> $BACKUP"
 if [ "$DRY_RUN" != "1" ]; then
   $SUDO mkdir -p "$BACKUP"
   $SUDO rsync -a --exclude 'landing/apk/' --exclude 'landing/updates/' \
-    --exclude 'landing/miniapps/botfather/' "$TARGET_DIR/" "$BACKUP/server-admin/"
+    --exclude 'landing/miniapps/botfather_app/' "$TARGET_DIR/" "$BACKUP/server-admin/"
   $SUDO cp -a "$API_BIN" "$BACKUP/api-bin.py"
   $SUDO cp -a "$BOTFATHER_PY" "$BACKUP/botfather.py" 2>/dev/null || true
   # Оставляем 2 бэкапа — как deploy_remote.sh (защита от disk-full).
@@ -136,7 +136,7 @@ rollback() {
     "$BACKUP/server-admin/" "$TARGET_DIR/"
   $SUDO test -f "$BACKUP/server-admin/Caddyfile" && $SUDO sh -c 'cat "$1" > "$2"' _ \
     "$BACKUP/server-admin/Caddyfile" "$TARGET_DIR/Caddyfile" || true
-  $SUDO rm -rf "$TARGET_DIR/landing/miniapps/botfather" || true
+  $SUDO rm -rf "$TARGET_DIR/landing/miniapps/botfather" "$TARGET_DIR/landing/miniapps/botfather_app" || true
   $SUDO cp -a "$BACKUP/api-bin.py" "$API_BIN" && $SUDO chmod +x "$API_BIN"
   $SUDO cp -a "$BACKUP/botfather.py" "$BOTFATHER_PY" 2>/dev/null || true
   $SUDO systemctl restart "$SERVICE" || true
@@ -164,20 +164,20 @@ sroot chmod +x "$API_BIN"
 # __pycache__ мог появиться у бота/панели только после рестарта — ок.
 
 # ---------- 2. landing: botfather mini app + аддитивный catalog.json ----------
-log "2/5 landing/miniapps/botfather + запись botfather в catalog.json"
-sroot mkdir -p "$TARGET_DIR/landing/miniapps/botfather"
-sroot cp -a "$STAGE/botfather/." "$TARGET_DIR/landing/miniapps/botfather/"
+log "2/5 landing/miniapps/botfather_app + запись botfather_app в catalog.json"
+sroot mkdir -p "$TARGET_DIR/landing/miniapps/botfather_app"
+sroot cp -a "$STAGE/botfather_app/." "$TARGET_DIR/landing/miniapps/botfather_app/"
 if [ "$DRY_RUN" = "1" ]; then
-  printf '[dry-run] merge catalog.json: добавить id=botfather (существующие записи не меняются)\n'
+  printf '[dry-run] merge catalog.json: добавить id=botfather_app (существующие записи не меняются)\n'
   python3 - "$TARGET_DIR/landing/miniapps/catalog.json" "$STAGE/catalog.json" <<'PY'
 import json, sys
 prod = json.load(open(sys.argv[1], encoding='utf-8'))
 repo = json.load(open(sys.argv[2], encoding='utf-8'))
 print('  сейчас:', [a.get('id') for a in prod.get('apps', [])])
 print('  будет :', [a.get('id') for a in prod.get('apps', [])]
-      + ([] if any(a.get('id') == 'botfather' for a in prod.get('apps', [])) else ['botfather']))
-print('  (запись botfather из extras присутствует:',
-      any(a.get('id') == 'botfather' for a in repo.get('apps', [])), ')')
+      + ([] if any(a.get('id') == 'botfather_app' for a in prod.get('apps', [])) else ['botfather_app']))
+print('  (запись botfather_app из extras присутствует:',
+      any(a.get('id') == 'botfather_app' for a in repo.get('apps', [])), ')')
 PY
 else
   python3 - "$TARGET_DIR/landing/miniapps/catalog.json" "$STAGE/catalog.json" <<'PY'
@@ -186,11 +186,11 @@ prod_path, repo_path = sys.argv[1], sys.argv[2]
 with open(prod_path, encoding='utf-8') as f:
     prod = json.load(f)
 apps = prod.setdefault('apps', [])
-if any(isinstance(a, dict) and a.get('id') == 'botfather' for a in apps):
-    print('botfather уже есть в прод-catalog.json — оставляем как есть')
+if any(isinstance(a, dict) and a.get('id') == 'botfather_app' for a in apps):
+    print('botfather_app уже есть в прод-catalog.json — оставляем как есть')
 else:
     repo = json.load(open(repo_path, encoding='utf-8'))
-    bf = next(a for a in repo.get('apps', []) if a.get('id') == 'botfather')
+    bf = next(a for a in repo.get('apps', []) if a.get('id') == 'botfather_app')
     apps.append(bf)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(prod_path), prefix='.catalog-', suffix='.tmp')
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
@@ -198,7 +198,7 @@ else:
         f.write('\n')
     os.chmod(tmp, 0o644)
     os.replace(tmp, prod_path)
-    print('добавлена запись botfather; apps =', [a.get('id') for a in apps])
+    print('добавлена запись botfather_app; apps =', [a.get('id') for a in apps])
 PY
 fi
 
@@ -247,7 +247,7 @@ code() { curl -sk -m 10 -o /dev/null -w '%{http_code}' "$1"; }
 h1=$(code https://hydrachat.online/api/v1/botfather/bots)
 h2=$(code https://hydrachat.online/api/v1/miniapps/mine)
 h3=$(code https://hydrachat.online/api/v1/catalog)
-h4=$(code https://hydrachat.online/miniapps/botfather/index.html)
+h4=$(code https://hydrachat.online/miniapps/botfather_app/index.html)
 h5=$(code https://hydrachat.online/api/health)
 h6=$(code https://panel.hydrachat.online/api/v1/botfather/bots)
 printf '  botfather/bots=%s miniapps/mine=%s catalog=%s page=%s health=%s panel_botfather=%s\n' "$h1" "$h2" "$h3" "$h4" "$h5" "$h6"

@@ -7526,6 +7526,22 @@ public class XmppManager {
         return legacy;
     }
 
+    /**
+     * Replace the saved password after an in-app password change so auto-login
+     * and /api/me Basic-auth requests keep working without re-entering it.
+     * If encryption fails we drop the stale secret instead of keeping the old one.
+     */
+    public void setSavedPassword(@NonNull String password) {
+        String enc = com.haligali.messenger.util.SecretBox.encrypt(password);
+        if (enc == null) {
+            com.haligali.messenger.util.DiagLog.w("AUTH", "could not encrypt updated saved password");
+            prefs.edit().remove("password_enc").remove("password").apply();
+            return;
+        }
+        prefs.edit().putString("password_enc", enc).remove("password")
+                .putBoolean("saved", hasSavedAccount()).apply();
+    }
+
     /** True if the throwable represents an authentication failure (bad/changed password). */
     public static boolean isAuthFailure(Throwable t) {
         Throwable cur = t;

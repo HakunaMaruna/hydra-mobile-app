@@ -169,6 +169,83 @@
                         android:text="@string/settings_group_privacy" android:textColor="@color/hg_tag_bot_text"
                         android:textAppearance="@style/TextAppearance.HG.Label"/>
                 </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:layout_marginStart="28dp"
+                    android:text="@string/security_section_desc" android:textColor="@color/text_secondary"
+                    android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                <TextView android:id="@+id/securityStatusNote" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:layout_marginStart="28dp" android:layout_marginEnd="14dp"
+                    android:minHeight="48dp" android:gravity="center_vertical"
+                    android:paddingTop="6dp" android:paddingBottom="6dp"
+                    android:textColor="@color/hg_danger" android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true" android:focusable="true" android:visibility="gone"/>
+
+                <!-- Account access: password, recovery email, two-factor auth -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:background="@drawable/bg_settings_card" android:layout_marginTop="8dp">
+                    <LinearLayout android:id="@+id/securityPasswordRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                        android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                            android:src="@drawable/ic_lock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:text="@string/security_password_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                                android:text="@string/security_password_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        </LinearLayout>
+                        <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="50dp" android:background="@color/divider"/>
+                    <LinearLayout android:id="@+id/securityEmailRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                        android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                            android:src="@drawable/ic_shield" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:text="@string/security_email_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                            <TextView android:id="@+id/securityEmailState" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                                android:text="@string/security_email_not_linked" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        </LinearLayout>
+                        <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="50dp" android:background="@color/divider"/>
+                    <LinearLayout android:id="@+id/securityTotpRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                        android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                            android:src="@drawable/ic_lock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:text="@string/security_totp_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                            <TextView android:id="@+id/securityTotpState" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                                android:text="@string/security_totp_off" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        </LinearLayout>
+                        <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="50dp" android:background="@color/divider"/>
+                    <LinearLayout android:id="@+id/securityBackupRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                        android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground"
+                        android:visibility="gone">
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                            android:src="@drawable/ic_shield" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                android:text="@string/security_backup_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                            <TextView android:id="@+id/securityBackupState" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                                android:text="@string/security_backup_desc" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        </LinearLayout>
+                        <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                    </LinearLayout>
+                </LinearLayout>
+
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="vertical" android:background="@drawable/bg_settings_card" android:layout_marginTop="8dp">
                     <LinearLayout android:id="@+id/blockedUsersRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"

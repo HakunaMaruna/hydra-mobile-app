@@ -51,7 +51,7 @@ hydra.h2onetwork.pro {
 	}
 	root * /srv/landing
 
-	@auth path /api/auth/captcha /api/auth/register
+	@auth path /api/auth/captcha /api/auth/register /api/auth/password/* /api/auth/login/check /api/auth/login/verify
 	handle @auth {
 		reverse_proxy 172.17.0.1:8787
 	}
@@ -135,6 +135,12 @@ panel.hydrachat.online {
 	handle @bot {
 		reverse_proxy 172.17.0.1:8789
 	}
+	# Webmail (Roundcube -> Apache on the docker gateway; never exposed directly).
+	redir /webmail /webmail/ 308
+	@webmail path /webmail/*
+	handle @webmail {
+		reverse_proxy 172.17.0.1:8088
+	}
 	# Панель — только статика дашборда. Исходники (api.py, hg_panel, Caddyfile,
 	# бэкапы) лежат в том же /srv, поэтому отдаём строго перечисленные файлы.
 	@panel_static path / /index.html /app.js /styles.css /tokens.css /favicon.ico /manifest.webmanifest /uploads/*
@@ -161,7 +167,7 @@ hydrachat.online {
 		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.hydra","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.hydrabeta","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
 	}
 	root * /srv/landing
-	@auth path /api/auth/captcha /api/auth/register
+	@auth path /api/auth/captcha /api/auth/register /api/auth/password/* /api/auth/login/check /api/auth/login/verify
 	handle @auth {
 		reverse_proxy 172.17.0.1:8787
 	}
@@ -331,7 +337,7 @@ app.hydrachat.online {
 		Referrer-Policy same-origin
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
-	@auth path /api/auth/captcha /api/auth/register
+	@auth path /api/auth/captcha /api/auth/register /api/auth/password/* /api/auth/login/check /api/auth/login/verify
 	handle @auth {
 		reverse_proxy 172.17.0.1:8787
 	}

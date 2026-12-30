@@ -1710,6 +1710,171 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     `;
   }
 
+  async function renderSiteMetrics(){
+    if(!$content) return;
+    renderLoading('Метрики сайта');
+    let d=null;
+    try {
+      const r = await apiFetch('/api/site-metrics');
+      if(r && !r.error) d = r;
+    } catch(e){}
+    if(!d){
+      $content.innerHTML = '<div class="pageHead"><div><h1>Метрики сайта</h1></div></div><div class="empty">Нет данных. Проверьте API.</div>'; return;
+    }
+    const seo = d.seo || {};
+    const perf = d.performance || {};
+    const status = d.status || {};
+    const card = (title, body) => `<div class="panel"><div class="panelHead"><h2>${esc(title)}</h2></div><div style="line-height:1.75;color:#cbd5e1;font-size:14px">${body}</div></div>`;
+    const kv = (k,v) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #263248"><span class="muted">${esc(k)}</span><span class="mono">${esc(v||'—')}</span></div>`;
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Метрики сайта hydrachat.online</h1><p>SEO, производительность и доступность</p></div></div>
+      <div class="grid2">
+        ${card('SEO метаданные', `
+          ${kv('Title', seo.title)}
+          ${kv('Description', seo.description)}
+          ${kv('Keywords', seo.keywords)}
+          ${kv('Canonical', seo.canonical)}
+          ${kv('OG Title', seo.ogTitle)}
+          ${kv('OG Description', seo.ogDescription)}
+          ${kv('OG Image', seo.ogImage)}
+          ${kv('Robots', seo.robots)}
+          ${kv('Lang', seo.lang)}
+        `)}
+        ${card('Производительность', `
+          ${kv('Время ответа (мс)', perf.responseTime)}
+          ${kv('Размер страницы (КБ)', perf.pageSize)}
+          ${kv('Код ответа', status.code)}
+          ${kv('SSL сертификат', status.ssl)}
+        `)}
+        ${card('Заголовки безопасности', `
+          ${kv('HSTS', status.hsts)}
+          ${kv('X-Frame-Options', status.xFrameOptions)}
+          ${kv('CSP', status.csp)}
+          ${kv('X-Content-Type-Options', status.xContentType)}
+        `)}
+        ${card('Информация', `
+          <p>Данные обновляются при каждом запросе. Для детального SEO-анализа используйте Google Search Console, Lighthouse и PageSpeed Insights.</p>
+          <p><a class="btn btnSm" href="https://pagespeed.web.dev/analysis?url=https://hydrachat.online" target="_blank" rel="noopener">PageSpeed Insights</a>
+          <a class="btn btnSm" href="https://search.google.com/search-console" target="_blank" rel="noopener" style="margin-left:8px">Search Console</a></p>
+        `)}
+      </div>
+    `;
+  }
+
+  async function renderMail(){
+    renderLoading('Почта');
+    let st, mb;
+    try {
+      [st, mb] = await Promise.all([apiFetch('/api/mail/status'), apiFetch('/api/mail/mailboxes')]);
+    } catch(e){ pageError('Почта', e); return; }
+    const boxes = (mb && mb.mailboxes) || [];
+    const domain = (st && st.domain) || (mb && mb.domain) || 'hydrachat.online';
+    const webmail = (st && st.webmailUrl) || '';
+    const errText = (code) => ({
+      bad_localpart: 'Некорректный адрес ящика (латиница, цифры, точка, дефис, подчёркивание)',
+      bad_email: 'Некорректный адрес ящика',
+      weak_password: 'Слишком простой пароль: минимум 8 символов, буквы и цифры',
+      exists: 'Такой ящик уже существует',
+      not_found: 'Ящик не найден',
+      rate_limited: 'Слишком много запросов, попробуйте позже'
+    }[code] || ('Ошибка: ' + code));
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Почта</h1><p>Ящики домена ${esc(domain)} и веб-почта.</p></div>
+        <div class="rowActions">
+          ${webmail ? `<a class="btn btnPrimary" href="${esc(webmail)}" target="_blank" rel="noopener">Открыть веб-почту</a>` : ''}
+          <button class="btn" id="mailRefresh">Обновить</button>
+        </div></div>
+      <div class="cards">
+        ${card('Почтовый сервер (SMTP)', st && st.postfix ? 'Работает' : 'Остановлен', st && st.postfix ? 'исходящая доставка' : 'проверьте сервис postfix')}
+        ${card('Хранилище (IMAP)', st && st.dovecot ? 'Работает' : 'Остановлен', st && st.dovecot ? 'приём и хранение ящиков' : 'проверьте сервис dovecot')}
+        ${card('Ящиков', st && st.mailboxCount != null ? st.mailboxCount : boxes.length, 'домен ' + domain)}
+      </div>
+      <div class="panel">
+        <div class="panelHead"><h2>Новый ящик</h2><span class="muted">@${esc(domain)}</span></div>
+        <div class="form" style="max-width:640px">
+          <label>Адрес
+            <div style="display:flex;gap:8px;align-items:center">
+              <input id="mailNewLocal" placeholder="name" autocomplete="off" spellcheck="false" style="flex:1"/>
+              <span class="muted">@${esc(domain)}</span>
+            </div>
+          </label>
+          <label>Пароль
+            <div style="display:flex;gap:8px">
+              <input id="mailNewPass" type="text" autocomplete="off" spellcheck="false" style="flex:1"/>
+              <button class="btn" type="button" id="mailGenPass">Сгенерировать</button>
+            </div>
+          </label>
+          <div class="rowActions"><button class="btn btnPrimary" id="mailCreate">Создать ящик</button></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panelHead"><h2>Ящики</h2>${pill(boxes.length + ' шт.', 'pillBlue')}</div>
+        <div class="tableWrap"><table><thead><tr><th>Адрес</th><th>Действия</th></tr></thead><tbody>
+          ${boxes.length ? boxes.map(b=>`<tr><td class="mono">${esc(b.email || b)}</td><td><div class="rowActions">
+            <button class="btn btnSm" data-mail-pass="${esc(b.email || b)}">Сменить пароль</button>
+            <button class="btn btnSm btnDanger" data-mail-del="${esc(b.email || b)}">Удалить</button>
+          </div></td></tr>`).join('') : '<tr><td colspan="2" class="empty">Ящиков пока нет</td></tr>'}
+        </tbody></table></div>
+      </div>`;
+    document.getElementById('mailRefresh')?.addEventListener('click', ()=>renderMail());
+    document.getElementById('mailGenPass')?.addEventListener('click', ()=>{
+      const inp = document.getElementById('mailNewPass');
+      if(inp) inp.value = genPassword(16);
+    });
+    document.getElementById('mailCreate')?.addEventListener('click', async ()=>{
+      const local = (document.getElementById('mailNewLocal')?.value || '').trim().toLowerCase();
+      const pass = document.getElementById('mailNewPass')?.value || '';
+      if(!local || !pass) return;
+      try {
+        const r = await apiFetch('/api/mail/mailboxes', {method:'POST', body: JSON.stringify({localpart: local, password: pass})});
+        const email = r.email || (local + '@' + domain);
+        showModal('Ящик создан', `<div class="form">
+          <p class="muted">Сохраните данные доступа — пароль больше не будет показан.</p>
+          <label>Адрес <input type="text" readonly value="${esc(email)}" onclick="this.select()"/></label>
+          <label>Пароль <input type="text" readonly value="${esc(pass)}" onclick="this.select()"/></label>
+          <div class="rowActions"><button class="btn" id="mailCopyCreds">Скопировать данные</button></div>
+        </div>`, `<button class="btn btnPrimary" id="mailCredsDone">Готово</button>`);
+        document.getElementById('mailCopyCreds')?.addEventListener('click', async ()=>{
+          const ok = await copyText(email + '\n' + pass);
+          const b = document.getElementById('mailCopyCreds'); if(b) b.textContent = ok ? 'Скопировано' : 'Не удалось скопировать';
+        });
+        document.getElementById('mailCredsDone')?.addEventListener('click', ()=>{ closeModal(); renderMail(); });
+      } catch(ex) { alert(errText(ex?.message || String(ex))); }
+    });
+    $content.querySelectorAll('[data-mail-pass]').forEach(btn=>btn.addEventListener('click', ()=>{
+      const email = btn.getAttribute('data-mail-pass') || '';
+      showModal('Новый пароль для ' + email, `<div class="form">
+        <label>Новый пароль
+          <div style="display:flex;gap:8px">
+            <input id="mailResetPass" type="text" autocomplete="off" spellcheck="false" style="flex:1"/>
+            <button class="btn" type="button" id="mailResetGen">Сгенерировать</button>
+          </div>
+        </label>
+        <p class="muted">Минимум 8 символов, буквы и цифры. Старый пароль перестанет действовать.</p>
+      </div>`, `<button class="btn" id="mailResetCancel">Отмена</button><button class="btn btnPrimary" id="mailResetSave">Сохранить</button>`);
+      document.getElementById('mailResetCancel')?.addEventListener('click', closeModal);
+      document.getElementById('mailResetGen')?.addEventListener('click', ()=>{ const i=document.getElementById('mailResetPass'); if(i) i.value=genPassword(16); });
+      document.getElementById('mailResetSave')?.addEventListener('click', async ()=>{
+        const pass = document.getElementById('mailResetPass')?.value || '';
+        if(!pass) return;
+        try {
+          await apiFetch('/api/mail/password', {method:'POST', body: JSON.stringify({email, password: pass})});
+          showModal('Пароль изменён', `<div class="form"><p class="muted">Новый пароль для ${esc(email)}:</p><label>Пароль <input type="text" readonly value="${esc(pass)}" onclick="this.select()"/></label><div class="rowActions"><button class="btn" id="mailCopyPass">Скопировать пароль</button></div></div>`, `<button class="btn btnPrimary" id="mailPassDone">Готово</button>`);
+          document.getElementById('mailCopyPass')?.addEventListener('click', async ()=>{ const ok=await copyText(pass); const b=document.getElementById('mailCopyPass'); if(b) b.textContent=ok?'Скопировано':'Не удалось скопировать'; });
+          document.getElementById('mailPassDone')?.addEventListener('click', ()=>{ closeModal(); renderMail(); });
+        } catch(ex) { alert(errText(ex?.message || String(ex))); }
+      });
+    }));
+    $content.querySelectorAll('[data-mail-del]').forEach(btn=>btn.addEventListener('click', async ()=>{
+      const email = btn.getAttribute('data-mail-del') || '';
+      if(!confirm('Удалить ящик ' + email + ' и всю его почту? Действие необратимо.')) return;
+      try {
+        await apiFetch('/api/mail/delete', {method:'POST', body: JSON.stringify({email})});
+        renderMail();
+      } catch(ex) { alert(errText(ex?.message || String(ex))); }
+    }));
+  }
+
   async function renderSettings(){
     if(!$content) return;
     renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={}, accounts={items:[]}, motd=null, alertHist={items:[]};
@@ -2227,6 +2392,9 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
   }
 
   const AUDIT_LABELS = {
+    'mail.mailbox_create': 'Создан почтовый ящик',
+    'mail.mailbox_password': 'Сменён пароль почтового ящика',
+    'mail.mailbox_delete': 'Удалён почтовый ящик',
     'admin.login': 'Вход', 'admin.login_failed': 'Неудачный вход', 'admin.login_blocked': 'Вход заблокирован',
     'admin.logout': 'Выход',
     'user.create': 'Создан пользователь', 'user.ban': 'Бан', 'user.unban': 'Разбан',
@@ -2312,7 +2480,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     document.getElementById('auditNext')?.addEventListener('click', () => { auditState.offset += auditState.limit; renderAudit(); });
   }
 
-  const VALID_PAGES=new Set(['dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','moderation','moderation-bots','vhosts','acl','modules','logs','audit','docs','settings','powerdns','files','tickets']);
+  const VALID_PAGES=new Set(['mail','dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','moderation','moderation-bots','vhosts','acl','modules','logs','audit','docs','settings','powerdns','files','tickets']);
   function normalizePage(page){ return (page==='channels'||page==='groups') ? 'rooms' : (VALID_PAGES.has(page) ? page : 'dashboard'); }
   function pageFromHash(){ const h=(location.hash||'').replace(/^#/, '').split('?')[0]; return VALID_PAGES.has(h) ? h : null; }
   let currentPage=pageFromHash() || 'dashboard';
@@ -2505,11 +2673,13 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     else if(currentPage==='logs') renderLogs();
     else if(currentPage==='audit') renderAudit();
     else if(currentPage==='docs') renderDocs();
+    else if(currentPage==='site-metrics') renderSiteMetrics();
     else if(currentPage==='bots') renderBots();
     else if(currentPage==='moderation') renderModeration();
     else if(currentPage==='moderation-bots') renderBotsModeration();
     else if(currentPage==='powerdns') renderPowerdns();
     else if(currentPage==='files') renderFiles();
+    else if(currentPage==='mail') renderMail();
     else if(currentPage==='settings') renderSettings();
     updateReportsBadge().catch(()=>{});
     updateModerationBadge().catch(()=>{});
