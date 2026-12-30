@@ -759,10 +759,10 @@ public final class MessageProcessor {
                         text = com.haligali.messenger.util.Str.get(R.string.msg_decode_retry_tap);
                     } else {
                         // Live failure under every known key: stale/foreign key.
-                        // Drop only the CURRENT key (history stays decryptable)
-                        // and force key re-exchange so the next message can be
-                        // decrypted with a fresh shared secret (throttled).
-                        xmpp.keyPrefs.edit().remove("key:" + xmpp.normalizeJid(peer)).apply();
+                        // Keep the current key too — deleting it discarded the
+                        // only copy of a key that still opens older archived
+                        // messages once the sender rotates again. Re-request the
+                        // peer key and let the next message use the fresh one.
                         xmpp.announceKey(peer, true);
                         text = com.haligali.messenger.util.Str.get(R.string.msg_decode_retry_tap);
                     }

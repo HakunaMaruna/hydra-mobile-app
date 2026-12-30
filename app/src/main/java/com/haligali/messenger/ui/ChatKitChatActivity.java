@@ -153,6 +153,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private com.haligali.messenger.ui.WaveformView recordWave;
     private final List<Integer> recordAmps = new ArrayList<>();
     private final java.util.List<MentionCandidate> mentionCandidates = new java.util.ArrayList<>();
+    /** Last silent placeholder retry per peer (30s throttle, no toast). */
+    private final java.util.HashMap<String, Long> autoDecryptRetryAt = new java.util.HashMap<>();
 
     /** Candidate for @ autocomplete with type info. */
     private static class MentionCandidate {
@@ -505,6 +507,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 try { xmpp.markPostViewed(peer, msg.id); } catch (Throwable ignored) {}
             }
             @Override public void onDecryptRetry(Msg msg) { retryDecrypt(msg); }
+            @Override public void onDecryptRetryAuto(Msg msg) { retryDecryptAuto(msg); }
             @Override public void onThreadOpen(Msg msg) {
                 String preview = msg.text == null ? ""
                         : com.haligali.messenger.ui.RichText.toPlain(msg.text);
@@ -1763,19 +1766,36 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         }
 
         private void retryDecrypt(Msg msg) {
+            retryDecryptInternal(msg, true);
+        }
+
+        private void retryDecryptAuto(Msg msg) {
+            retryDecryptInternal(msg, false);
+        }
+
+        private void retryDecryptInternal(Msg msg, boolean showToast) {
             if (msg == null) return;
-            Toast.makeText(this, R.string.toast_key_refresh, Toast.LENGTH_SHORT).show();
+            String p = msg.peer != null && !msg.peer.isEmpty() ? msg.peer : peer;
+            if (p == null) return;
+            if (showToast) {
+                Toast.makeText(this, R.string.toast_key_refresh, Toast.LENGTH_SHORT).show();
+            } else {
+                long now = System.currentTimeMillis();
+                Long last = autoDecryptRetryAt.get(p);
+                if (last != null && now - last < 30_000L) return;
+                autoDecryptRetryAt.put(p, now);
+            }
             new Thread(() -> {
                 try {
-                    if (peer != null && !xmpp.isConferenceJid(peer)) {
-                        xmpp.announceKey(peer, true);
+                    if (!xmpp.isConferenceJid(p)) {
+                        xmpp.announceKey(p, true);
                     } else {
                         // Group OMEMO: there is no 1:1 key exchange; nudge sync/reconnect.
                         xmpp.ensureConnected();
                         xmpp.requestMamSync();
                     }
                 } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("CRYPTO", "manual decrypt retry failed peer=" + peer, t);
+                    com.haligali.messenger.util.DiagLog.w("CRYPTO", "decrypt retry failed peer=" + p, t);
                 }
             }, "decrypt-retry").start();
         }

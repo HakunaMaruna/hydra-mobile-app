@@ -1027,19 +1027,35 @@ public final class ConnectionManager {
 
     /**
      * Older builds stored their <em>own</em> key under the peer's JID when a carbon copy of a
-     * key announcement came back. Those entries make every incoming message undecryptable, so
-     * drop all stored contact keys once. Our own key pair is kept; peers are re-asked lazily.
+     * key announcement came back. Those entries make every incoming message undecryptable.
+     * Migrate every stored peer key into key history before clearing the current slot: the
+     * old reset dropped the key outright, so after an update archived HGENC1 messages could
+     * never be decrypted again. Our own key pair is kept; peers re-announce lazily.
      */
     private void resetStaleContactKeysOnce() {
         try {
             if (xmpp.keyPrefs.getBoolean("keys_reset_v2", false)) return;
             SharedPreferences.Editor e = xmpp.keyPrefs.edit();
+            String ownKey = xmpp.crypto.publicKeyB64();
+            int migrated = 0;
             for (String k : new ArrayList<>(xmpp.keyPrefs.getAll().keySet())) {
-                if (k.startsWith("key:")) e.remove(k);
+                if (!k.startsWith("key:")) continue;
+                String peer = k.substring("key:".length());
+                String b64 = xmpp.keyPrefs.getString(k, null);
+                if (peer.isEmpty()) { e.remove(k); continue; }
+                if (b64 != null && !b64.isEmpty() && !b64.equals(ownKey)) {
+                    String hist = xmpp.keyPrefs.getString("keyhist:" + peer, null);
+                    String merged = XmppManager.prependKeyHistory(hist, b64, null,
+                            XmppManager.MAX_CONTACT_KEY_HISTORY);
+                    if (merged != null) e.putString("keyhist:" + peer, merged);
+                    migrated++;
+                }
+                e.remove(k);
             }
             e.putBoolean("keys_reset_v2", true);
             e.apply();
-            com.haligali.messenger.util.DiagLog.i("KEY", "one-time reset of stored contact keys");
+            com.haligali.messenger.util.DiagLog.i("KEY",
+                    "one-time reset of stored contact keys (archived " + migrated + " in history)");
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("KEY", "stale contact key reset failed: " + t);
         }

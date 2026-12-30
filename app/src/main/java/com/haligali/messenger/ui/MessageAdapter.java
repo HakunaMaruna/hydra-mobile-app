@@ -59,6 +59,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         default void onThreadOpen(Msg msg) {}
         /** Tap on an undecryptable message placeholder (request key refresh / retry). */
         default void onDecryptRetry(Msg msg) {}
+        /** Placeholder scrolled into view: retry silently (throttled by the host). */
+        default void onDecryptRetryAuto(Msg msg) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
@@ -703,7 +705,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
+    private static final int LINK_COLOR_IN = 0xFF168ACD;
+    private static final int LINK_COLOR_OUT = 0xFFA9E4FF;
+
+    private static int linkColor(boolean outgoing) {
+        return outgoing ? LINK_COLOR_OUT : LINK_COLOR_IN;
+    }
+
     private CharSequence formatBody(String text) {
+        return formatBody(text, false);
+    }
+
+    private CharSequence formatBody(String text, boolean outgoing) {
         if (text == null || text.isEmpty()) return "";
         text = prepareBodyHtml(text);
         final CharSequence rendered;
@@ -769,14 +782,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     if (normalizedUrl == null || normalizedUrl.isEmpty()) continue;
 
                     spanned.removeSpan(span);
-                    spanned.setSpan(new ExternalUrlSpan(normalizedUrl), start, end, flags);
+                    spanned.setSpan(new ExternalUrlSpan(normalizedUrl, outgoing), start, end, flags);
                 }
             }
             // Internal entity links (own channels/users/bots) render inside
             // the app as compact @name deep links that open the chat or
             // channel directly; the long URL form is only for sharing or
             // opening from the internet.
-            try { shortenEntitySpans(spanned); } catch (Throwable ignored) {}
+            try { shortenEntitySpans(spanned, outgoing); } catch (Throwable ignored) {}
             // Hidden text: the editor marks spoilers with a sentinel colour.
             ForegroundColorSpan[] colors = spanned.getSpans(0, spanned.length(), ForegroundColorSpan.class);
             if (colors != null) {
@@ -825,13 +838,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 while (mm2.find()) {
                     int s = mm2.start(), e = mm2.end();
                     if (s >= 0 && e > s && e <= spanned.length()) {
-                        spanned.setSpan(new ForegroundColorSpan(0xFF7FC4FF), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        spanned.setSpan(new ForegroundColorSpan(linkColor(outgoing)), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         spanned.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         boolean hasLink = spanned.getSpans(s, e, URLSpan.class).length > 0;
                         if (!hasLink) {
                             String peer = resolveMentionPeer(mm2.group());
                             if (peer != null) {
-                                spanned.setSpan(new MentionSpan(peer), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                spanned.setSpan(new MentionSpan(peer, outgoing), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                             }
                         }
                     }
@@ -875,7 +888,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Web links leave Hydra and open in an external browser. */
     private static final class ExternalUrlSpan extends URLSpan {
-        ExternalUrlSpan(String url) { super(url); }
+        private final boolean outgoing;
+        ExternalUrlSpan(String url, boolean outgoing) { super(url); this.outgoing = outgoing; }
+
+        @Override public void updateDrawState(TextPaint ds) {
+            super.updateDrawState(ds);
+            ds.setColor(linkColor(outgoing));
+            ds.setUnderlineText(false);
+        }
 
         @Override public void onClick(View widget) {
             String target = normalizeExternalUrl(getURL());
@@ -960,6 +980,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      * Back-to-front so replacements do not shift earlier offsets.
      */
     private static void shortenEntitySpans(SpannableStringBuilder spanned) {
+        shortenEntitySpans(spanned, false);
+    }
+
+    private static void shortenEntitySpans(SpannableStringBuilder spanned, boolean outgoing) {
         if (spanned == null) return;
         URLSpan[] all = spanned.getSpans(0, spanned.length(), URLSpan.class);
         if (all == null) return;
@@ -973,7 +997,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (s < 0 || e <= s || e > spanned.length()) continue;
             spanned.removeSpan(span);
             spanned.replace(s, e, label);
-            spanned.setSpan(new InternalEntitySpan(span.getURL()), s, s + label.length(), f);
+            spanned.setSpan(new InternalEntitySpan(span.getURL(), outgoing), s, s + label.length(), f);
         }
     }
 
@@ -1018,7 +1042,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Own entity (@channel/@user) link: opens inside the app, never the browser. */
     private static final class InternalEntitySpan extends URLSpan {
-        InternalEntitySpan(String url) { super(url); }
+        private final boolean outgoing;
+        InternalEntitySpan(String url, boolean outgoing) { super(url); this.outgoing = outgoing; }
 
         @Override public void onClick(View widget) {
             try {
@@ -1038,8 +1063,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         @Override public void updateDrawState(TextPaint ds) {
             super.updateDrawState(ds);
-            ds.setColor(0xFF7FC4FF);
-            ds.setUnderlineText(true);
+            ds.setColor(linkColor(outgoing));
+            ds.setUnderlineText(false);
         }
     }
 
@@ -1069,7 +1094,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** @mention of a known user/channel: opens that chat. */
     private static final class MentionSpan extends ClickableSpan {
         private final String peer;
-        MentionSpan(String peer) { this.peer = peer; }
+        private final boolean outgoing;
+        MentionSpan(String peer, boolean outgoing) { this.peer = peer; this.outgoing = outgoing; }
 
         @Override public void onClick(View widget) {
             try {
@@ -1086,7 +1112,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         @Override public void updateDrawState(TextPaint ds) {
-            ds.setColor(0xFF7FC4FF);
+            ds.setColor(linkColor(outgoing));
             ds.setUnderlineText(false);
         }
     }
@@ -1269,6 +1295,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.meta.setVisibility(View.VISIBLE);
         if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
         if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
+        resetWallStyle(h);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
         h.body.setMaxWidth(wallMode ? maxBubbleW : dp(h, 300));
         h.body.setMaxLines(Integer.MAX_VALUE);
@@ -1453,7 +1480,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.body.setVisibility(View.GONE);
             } else {
                 h.body.setVisibility(View.VISIBLE);
-                CharSequence __rendered = applyEmojiTokens(formatBody(m.text), m, pos);
+                CharSequence __rendered = applyEmojiTokens(formatBody(m.text, out), m, pos);
                 h.body.setText(__rendered);
                 // Very long bot/system texts (e.g. BotFather HELP, 1172 chars)
                 // made 3000px+ bubbles that filled the viewport and pushed
@@ -1473,7 +1500,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (m.text != null && m.text.trim().startsWith("HGBTN1:")) {
                     try {
                         org.json.JSONObject __bj = new org.json.JSONObject(m.text.trim().substring(7));
-                        h.body.setText(formatBody(__bj.optString("text", "")));
+                        h.body.setText(formatBody(__bj.optString("text", ""), out));
                         renderBotButtons(h, m, __bj.optJSONArray("buttons"));
                     } catch (Throwable ignored) {}
                 }
@@ -1482,7 +1509,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     // Pack card (bindLinkPreview) replaces the raw link text.
                     String clean = m.text.replace(__sp, "").trim();
                     if (clean.isEmpty()) h.body.setVisibility(View.GONE);
-                    else h.body.setText(formatBody(clean));
+                    else h.body.setText(formatBody(clean, out));
                 } else if (__sp != null && stickerPackListener != null) {
                     CharSequence __cur = h.body.getText();
                     android.text.SpannableStringBuilder __ssb = new android.text.SpannableStringBuilder(__cur);
@@ -1641,6 +1668,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.mediaReactionsRow != null) h.mediaReactionsRow.setVisibility(View.GONE);
         }
         bindCommentAction(h, m, h.commentActionRow, h.commentActionText, h.commentDivider);
+        if (wallMode && !m.deletedForAll) styleWallPost(h, m);
         // Only the playing voice bubble breathes. Selected rows stay still and
         // use the translucent blue highlight instead (Telegram multi-select).
         boolean voicePlaying = m.id != null && m.id.equals(playingId)
@@ -1677,6 +1705,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             View.OnClickListener retryDecrypt = v -> actionListener.onDecryptRetry(m);
             h.bubble.setOnClickListener(retryDecrypt);
             h.body.setOnClickListener(retryDecrypt);
+        }
+
+        // Placeholders retried silently when they scroll into view: the user
+        // should not have to tap each old message to refresh the key.
+        if (!selectionMode && actionListener != null && m.id != null && !m.deletedForAll
+                && m.text != null && isDecryptPlaceholderText(m.text)) {
+            if (autoDecryptTried.size() > 500) autoDecryptTried.clear();
+            if (autoDecryptTried.add(m.id)) {
+                actionListener.onDecryptRetryAuto(m);
+            }
         }
 
         // 10.2.2: явная кнопка "Повторить" для неудачной отправки или расшифровки.
@@ -1790,6 +1828,289 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         attachMessageGestures(h.itemView, h, false);
         applyLock(h, m);
+    }
+
+    /** Width available to a full-width bridge/channel post card. */
+    private int wallPostWidth(H h) {
+        if (h == null || h.itemView == null) return 0;
+        int row = h.itemView.getWidth();
+        if (row <= 0) row = h.itemView.getResources().getDisplayMetrics().widthPixels - dp(h, 24);
+        return Math.max(dp(h, 240), row);
+    }
+
+    /** Restore per-message styles that a recycled wall post may have changed. */
+    private void resetWallStyle(H h) {
+        if (h == null) return;
+        if (h.linkPreview != null && h.linkPreview.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) h.linkPreview.getLayoutParams();
+            int mh = dp(h, 12), mv = dp(h, 8);
+            lp.setMargins(mh, mv, mh, mv);
+            h.linkPreview.setLayoutParams(lp);
+        }
+        if (h.linkImage != null) {
+            h.linkImage.setMaxHeight(dp(h, 160));
+            h.linkImage.setAdjustViewBounds(true);
+            android.view.ViewGroup.LayoutParams ilp = h.linkImage.getLayoutParams();
+            if (ilp != null && ilp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                ilp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.linkImage.setLayoutParams(ilp);
+            }
+        }
+        if (h.linkTextBlock != null) {
+            int p = dp(h, 10), pv = dp(h, 8);
+            h.linkTextBlock.setPadding(p, pv, p, pv);
+        }
+        if (h.linkTitle != null) {
+            h.linkTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+            h.linkTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        }
+        if (h.linkDesc != null) h.linkDesc.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+        if (h.linkDomain != null) h.linkDomain.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
+        if (h.fileRow != null) {
+            h.fileRow.setBackground(null);
+            h.fileRow.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), dp(h, 4));
+            ViewGroup.LayoutParams flp = h.fileRow.getLayoutParams();
+            if (flp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) flp).setMargins(0, 0, 0, 0);
+            }
+        }
+        if (h.fileName != null) h.fileName.setMaxWidth(dp(h, 252));
+        if (h.reactionsRow != null) {
+            if (h.reactionsRow.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) h.reactionsRow.getLayoutParams();
+                rlp.gravity = Gravity.END;
+                rlp.setMargins(0, dp(h, 4), 0, dp(h, 2));
+                h.reactionsRow.setLayoutParams(rlp);
+            }
+        }
+        if (h.commentDivider != null) {
+            ViewGroup.LayoutParams dlp = h.commentDivider.getLayoutParams();
+            if (dlp instanceof ViewGroup.MarginLayoutParams) {
+                int m = dp(h, 12);
+                ((ViewGroup.MarginLayoutParams) dlp).setMargins(m, dp(h, 4), m, 0);
+            }
+        }
+        if (h.commentActionRow != null) {
+            h.commentActionRow.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), dp(h, 10));
+        }
+    }
+
+    /**
+     * Telegram-channel style card for bridge imports and other wall feeds:
+     * wide white card, comfortable body typography, full-width media and a
+     * rounded link preview. Kept separate from normal chat bubbles so the
+     * direct/group conversation layout is untouched.
+     */
+    private void styleWallPost(H h, Msg m) {
+        if (h == null || h.bubble == null || h.itemView == null) return;
+        Context ctx = h.itemView.getContext();
+        int wallW = wallPostWidth(h);
+        int pad = dp(h, 14);
+        LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        blp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        blp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        blp.gravity = Gravity.START;
+        blp.setMargins(0, 0, 0, 0);
+        h.bubble.setLayoutParams(blp);
+        h.bubble.setMinimumWidth(0);
+        h.bubble.setPadding(0, 0, 0, 0);
+        h.bubble.setBackgroundResource(R.drawable.bg_post_card);
+        h.bubble.setClipToOutline(true);
+        h.bubble.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        h.bubble.setElevation(dp(h, 1));
+        h.bubble.setLayerType(View.LAYER_TYPE_NONE, null);
+        h.bubble.setAlpha(1f);
+
+        int text = ContextCompat.getColor(ctx, R.color.hg_text);
+        int text2 = ContextCompat.getColor(ctx, R.color.hg_text_2);
+        h.body.setTextColor(text);
+        if (h.authorRow != null) {
+            h.authorRow.setPadding(pad, dp(h, 12), pad, dp(h, 2));
+        }
+        if (h.replyBlock != null) {
+            setChildMarginsDp(h, h.replyBlock, 12, 10, 12, 4);
+            setCardMatchParent(h.replyBlock);
+        }
+
+        boolean voice = "voice".equals(m.mediaKind) || "audio".equals(m.mediaKind);
+        boolean video = "video".equals(m.mediaKind);
+        boolean file = "file".equals(m.mediaKind);
+        boolean image = ("image".equals(m.mediaKind)
+                || (m.imageUri != null && m.mediaKind == null))
+                && (m.albumMediaUrls == null || m.albumMediaUrls.isEmpty());
+        boolean album = h.albumContainer != null && h.albumContainer.getVisibility() == View.VISIBLE;
+        boolean sticker = image && com.haligali.messenger.util.MediaStore.isSticker(m);
+
+        if (image && !sticker && h.imageWrap != null && h.imageWrap.getVisibility() == View.VISIBLE) {
+            // applyPhotoSize() already gave the photo its aspect-true full-card
+            // size (bounded by the viewport height); centre it inside the card.
+            android.view.ViewGroup.LayoutParams wlp = h.imageWrap.getLayoutParams();
+            if (wlp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) wlp;
+                llp.gravity = Gravity.CENTER_HORIZONTAL;
+                h.imageWrap.setLayoutParams(llp);
+                int width = llp.width > 0 ? llp.width : wallW;
+                int radius = width >= wallW - dp(h, 2) ? 0 : 10;
+                h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
+                roundFrame(h.imageWrap, radius);
+                if (h.image instanceof RoundImageView) {
+                    ((RoundImageView) h.image).setCornerRadiusPx(dp(h, radius));
+                }
+            }
+            if (h.imageMetaBar != null && h.imageMetaBar.getVisibility() == View.VISIBLE) {
+                h.imageMetaBar.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 10));
+            }
+        } else if (video && h.imageWrap != null && h.imageWrap.getVisibility() == View.VISIBLE) {
+            int vh = wallVideoHeight(h, m, wallW);
+            android.view.ViewGroup.LayoutParams wlp = h.imageWrap.getLayoutParams();
+            if (wlp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) wlp;
+                llp.width = wallW;
+                llp.height = vh;
+                llp.gravity = Gravity.START;
+                h.imageWrap.setLayoutParams(llp);
+            }
+            android.view.ViewGroup.LayoutParams ilp = h.image.getLayoutParams();
+            if (ilp instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) ilp;
+                flp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                flp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                flp.gravity = Gravity.NO_GRAVITY;
+                h.image.setLayoutParams(flp);
+            }
+            h.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
+            roundFrame(h.imageWrap, 4);
+            if (h.image instanceof RoundImageView) {
+                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 4));
+            }
+            if (h.inlineVideo != null) roundFrame(h.inlineVideo, 4);
+        }
+
+        if (h.body.getVisibility() == View.VISIBLE) {
+            android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
+            if (bodyLp != null) {
+                bodyLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                h.body.setLayoutParams(bodyLp);
+            }
+            h.body.setMaxWidth(Integer.MAX_VALUE);
+            boolean mediaCaption = image || video || file || voice || album;
+            int top = mediaCaption ? dp(h, 10) : dp(h, 12);
+            int bottom = dp(h, 4);
+            h.body.setPadding(pad, top, pad, bottom);
+            h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
+            h.body.setLineSpacing(dp(h, 3), 1f);
+            h.body.setTextColor(text);
+        }
+        if (h.voiceRow != null && h.voiceRow.getVisibility() == View.VISIBLE) {
+            setChildMarginsDp(h, h.voiceRow, 12, 12, 12, 4);
+            setCardMatchParent(h.voiceRow);
+        }
+        if (h.fileRow != null && h.fileRow.getVisibility() == View.VISIBLE) {
+            h.fileRow.setBackgroundResource(R.drawable.bg_post_tile);
+            h.fileRow.setPadding(pad, dp(h, 12), pad, dp(h, 12));
+            ViewGroup.LayoutParams flp = h.fileRow.getLayoutParams();
+            if (flp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) flp;
+                llp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                int m12 = dp(h, 12);
+                llp.setMargins(m12, dp(h, 12), m12, dp(h, 6));
+                h.fileRow.setLayoutParams(llp);
+            }
+            if (h.fileName != null) h.fileName.setMaxWidth(Math.max(dp(h, 120), wallW - dp(h, 108)));
+        }
+        if (h.pollContainer != null && h.pollContainer.getVisibility() == View.VISIBLE) {
+            h.pollContainer.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), dp(h, 8));
+        }
+        if (h.buttonsContainer != null && h.buttonsContainer.getVisibility() == View.VISIBLE) {
+            h.buttonsContainer.setPadding(dp(h, 12), dp(h, 4), dp(h, 12), dp(h, 8));
+        }
+        if (h.linkPreview != null && h.linkPreview.getVisibility() == View.VISIBLE) {
+            ViewGroup.LayoutParams lp0 = h.linkPreview.getLayoutParams();
+            if (lp0 instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) lp0;
+                int m12 = dp(h, 12);
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                lp.setMargins(m12, dp(h, 10), m12, dp(h, 10));
+                h.linkPreview.setLayoutParams(lp);
+            }
+            h.linkPreview.setBackgroundResource(m.outgoing
+                    ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+            if (h.linkTextBlock != null) {
+                h.linkTextBlock.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
+            }
+            if (h.linkTitle != null) {
+                h.linkTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f);
+                h.linkTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                h.linkTitle.setTextColor(text);
+            }
+            if (h.linkDesc != null) {
+                h.linkDesc.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+                h.linkDesc.setTextColor(text2);
+            }
+            if (h.linkDomain != null) {
+                h.linkDomain.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
+            }
+            if (h.linkImage != null) h.linkImage.setMaxHeight(dp(h, 220));
+        }
+        if (h.metaRow != null && h.metaRow.getVisibility() == View.VISIBLE) {
+            if (h.commentActionRow != null) {
+                // keep meta above comment footer
+            }
+            if (h.meta != null) {
+                int bottom = h.commentActionRow != null
+                        && h.commentActionRow.getVisibility() == View.VISIBLE
+                        ? dp(h, 10) : dp(h, 12);
+                h.meta.setPadding(pad, dp(h, 2), pad, bottom);
+                h.meta.setTextColor(text2);
+            }
+            ViewGroup.LayoutParams mlp = h.metaRow.getLayoutParams();
+            if (mlp instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) mlp).width = ViewGroup.LayoutParams.MATCH_PARENT;
+            }
+        }
+        if (h.signature != null && h.signature.getVisibility() == View.VISIBLE) {
+            h.signature.setPadding(pad, dp(h, 2), pad, dp(h, 6));
+        }
+        if (h.reactionsRow != null && h.reactionsRow.getVisibility() == View.VISIBLE) {
+            ViewGroup.LayoutParams rl = h.reactionsRow.getLayoutParams();
+            if (rl instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) rl;
+                rlp.gravity = Gravity.START;
+                rlp.setMargins(pad, dp(h, 4), pad, dp(h, 2));
+                h.reactionsRow.setLayoutParams(rlp);
+            }
+        }
+        if (h.commentDivider != null && h.commentDivider.getVisibility() == View.VISIBLE) {
+            ViewGroup.LayoutParams dlp = h.commentDivider.getLayoutParams();
+            if (dlp instanceof ViewGroup.MarginLayoutParams) {
+                int cm = dp(h, 12);
+                ((ViewGroup.MarginLayoutParams) dlp).setMargins(cm, dp(h, 6), cm, 0);
+            }
+        }
+        if (h.commentActionRow != null && h.commentActionRow.getVisibility() == View.VISIBLE) {
+            h.commentActionRow.setPadding(pad, dp(h, 10), pad, dp(h, 12));
+            ViewGroup.LayoutParams clp = h.commentActionRow.getLayoutParams();
+            if (clp instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) clp).width = ViewGroup.LayoutParams.MATCH_PARENT;
+            }
+        }
+        if (h.retryAction != null && h.retryAction.getVisibility() == View.VISIBLE) {
+            ViewGroup.LayoutParams rlp = h.retryAction.getLayoutParams();
+            if (rlp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) rlp).setMargins(0, 0, pad, dp(h, 4));
+            }
+        }
+    }
+
+    private int wallVideoHeight(H h, Msg m, int wallW) {
+        int fallback = dp(h, 220);
+        android.util.DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
+        int maxH = Math.max(dp(h, 180), (int) (dm.heightPixels * 0.58f));
+        if (m == null || m.mediaWidth <= 0 || m.mediaHeight <= 0) return fallback;
+        int px = Math.round(wallW * ((float) m.mediaHeight / (float) m.mediaWidth));
+        return Math.max(dp(h, 180), Math.min(maxH, px));
     }
 
     /**
@@ -1906,6 +2227,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Holders currently on screen (for scroll-driven video autoplay). */
     private final java.util.List<H> boundHolders = new java.util.ArrayList<>();
+    /** Placeholder ids already auto-retried while scrolling, so recycling never loops. */
+    private final java.util.HashSet<String> autoDecryptTried = new java.util.HashSet<>();
     private int lastScrollDy = 0;
 
     /** Stop and hide the inline muted video player (recycled rows, any rebind). */
@@ -2264,7 +2587,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // that extra inset the album edge sits on the contour and looks cut off
         // (right on outgoing, left on incoming). Keep an even 4dp gutter from
         // the visible bubble edge on both sides and from the top.
-        if (!showsQuote(m)) {
+        if (wallMode) {
+            h.bubble.setPadding(0, 0, 0, 0);
+        } else if (!showsQuote(m)) {
             int gutter = dp(h, 4);
             int tailInset = dp(h, 8);
             int padL = gutter + (m.outgoing ? 0 : tailInset);
@@ -2274,7 +2599,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         Context ctx = h.itemView.getContext();
         // Respect the real row width (list padding + bubble padding), otherwise
         // the right edge of the mosaic is clipped on outgoing and the left on incoming.
-        int containerW = Math.min(dp(h, 300), mediaMaxWidth(h, wallMode ? 0.95f : 0.75f));
+        int containerW = wallMode
+                ? Math.max(dp(h, 160), wallPostWidth(h) - dp(h, 24))
+                : Math.min(dp(h, 300), mediaMaxWidth(h, wallMode ? 0.95f : 0.75f));
         if (containerW < dp(h, 120)) containerW = dp(h, 120);
         int n = urls.size();
         int show = Math.min(n, com.haligali.messenger.util.MediaStore.MAX_ALBUM_PHOTOS);
@@ -2305,7 +2632,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (cLp != null) {
             cLp.width = containerW;
             cLp.height = containerH;
-            cLp.gravity = m.outgoing ? Gravity.END : Gravity.START;
+            cLp.gravity = Gravity.START;
+            if (wallMode) {
+                int m12 = dp(h, 12);
+                cLp.setMargins(m12, dp(h, 10), m12, dp(h, 6));
+            } else {
+                cLp.setMargins(0, 0, 0, 0);
+            }
             h.albumContainer.setLayoutParams(cLp);
         }
         h.albumContainer.setPadding(0, 0, 0, 0);
@@ -3867,7 +4200,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // The exact photo size is applied at the end of this method
             // (applyPhotoSize), so the rounded corners land on the photo itself.
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText(formatBody(m.text.trim()));
+            h.body.setText(formatBody(m.text.trim(), m.outgoing));
             h.body.setMaxWidth(imgMax);
             // Caption text line stays at 20dp from the bubble edge either way:
             // 4dp gutter + 16dp padding, or 8dp gutter (quoted) + 12dp.
@@ -3956,14 +4289,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void applyPhotoSize(H h, int bitmapW, int bitmapH) {
         if (h == null || h.image == null || bitmapW <= 0 || bitmapH <= 0) return;
         android.util.DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
-        int bubbleMax = mediaMaxWidth(h, wallMode ? 0.95f : 0.75f);
+        int bubbleMax = wallMode ? wallPostWidth(h) : mediaMaxWidth(h, 0.75f);
         // The photo spans the bubble content width: subtract the bubble's own
         // left/right padding (4dp with a caption, 0 for a photo-only message).
         int gutters = h.bubble != null
                 ? h.bubble.getPaddingLeft() + h.bubble.getPaddingRight() : 0;
         int maxW = Math.max(dp(h, 96), bubbleMax - gutters);
-        int maxH = Math.max(dp(h, 96), (int) (dm.heightPixels * 0.55f));
-        float scale = Math.min(1f, Math.min(maxW / (float) bitmapW, maxH / (float) bitmapH));
+        int maxH = Math.max(dp(h, 96), (int) (dm.heightPixels * (wallMode ? 0.58f : 0.55f)));
+        float scale = Math.min(wallMode ? Float.MAX_VALUE : 1f,
+                Math.min(maxW / (float) bitmapW, maxH / (float) bitmapH));
         int w = Math.max(1, Math.round(bitmapW * scale));
         int ht = Math.max(1, Math.round(bitmapH * scale));
         h.image.setMaxWidth(Integer.MAX_VALUE);
@@ -4005,7 +4339,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // square: the bubble is drawn in a software layer, where clipping a
         // child view is ignored.
         android.graphics.drawable.Drawable current = h.image.getDrawable();
-        if (current instanceof android.graphics.drawable.BitmapDrawable) {
+        if (!wallMode && current instanceof android.graphics.drawable.BitmapDrawable) {
             android.graphics.Bitmap raw = ((android.graphics.drawable.BitmapDrawable) current).getBitmap();
             Object tag = h.image.getTag();
             String key = tag instanceof String ? (String) tag : null;
@@ -4361,7 +4695,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // and the caption keeps its 12dp visible gutter on both sides.
             h.bubble.setPadding(videoPadL, 0, videoPadR, 0);
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText(formatBody(m.text.trim()));
+            h.body.setText(formatBody(m.text.trim(), m.outgoing));
             h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
@@ -4744,7 +5078,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 && !m.text.trim().startsWith("📎") && !m.text.trim().startsWith("🎬")
                 && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m))) {
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText(formatBody(m.text.trim()));
+            h.body.setText(formatBody(m.text.trim(), m.outgoing));
         } else {
             h.body.setVisibility(View.GONE);
         }

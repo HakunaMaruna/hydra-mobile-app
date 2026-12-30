@@ -215,11 +215,43 @@ public class XmppManager {
         }
     }
 
+    /** How many replaced peer keys stay available for archived ciphertext. */
+    static final int MAX_CONTACT_KEY_HISTORY = 16;
+
     /**
-     * All keys tried when decrypting from a peer: current first, then up to
-     * three previous keys kept in {@code keyhist:<peer>} (JSON array). A peer
-     * who reinstalls gets a new keypair; without history every archived
-     * HGENC1 message under the old key became permanently undecryptable.
+     * Prepend a key to the history JSON array, dropping duplicates, the
+     * excluded key (usually the new current key) and anything past the cap.
+     * Shared by live key rotation and the one-time migration so an update can
+     * never erase a key that still protects archived messages.
+     */
+    static String prependKeyHistory(String existingJson, String newKey, String excludeKey, int max) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            if (newKey != null && !newKey.isEmpty() && !newKey.equals(excludeKey)) arr.put(newKey);
+            if (existingJson != null && !existingJson.isEmpty()) {
+                org.json.JSONArray prev = new org.json.JSONArray(existingJson);
+                for (int i = 0; i < prev.length() && arr.length() < max; i++) {
+                    String p = prev.optString(i, "");
+                    if (p.isEmpty() || p.equals(excludeKey)) continue;
+                    boolean dup = false;
+                    for (int j = 0; j < arr.length(); j++) {
+                        if (p.equals(arr.optString(j, ""))) { dup = true; break; }
+                    }
+                    if (!dup) arr.put(p);
+                }
+            }
+            return arr.toString();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "key history merge failed: " + t);
+            return existingJson;
+        }
+    }
+
+    /**
+     * All keys tried when decrypting from a peer: current first, then previous
+     * keys kept in {@code keyhist:<peer>} (JSON array). A peer who reinstalls
+     * gets a new keypair; without history every archived HGENC1 message under
+     * the old key became permanently undecryptable.
      */
     java.util.List<PublicKey> contactPublicKeys(String bareJid) {
         java.util.List<PublicKey> out = new java.util.ArrayList<>();
@@ -255,21 +287,9 @@ public class XmppManager {
         android.content.SharedPreferences.Editor ed = keyPrefs.edit().putString("key:" + bareJid, pubB64);
         // Keep the replaced key decryptable for archived messages (history, newest first).
         if (old != null && !old.isEmpty() && !old.equals(pubB64) && !old.equals(crypto.publicKeyB64())) {
-            try {
-                org.json.JSONArray arr = new org.json.JSONArray();
-                arr.put(old);
-                String hist = keyPrefs.getString("keyhist:" + bareJid, null);
-                if (hist != null && !hist.isEmpty()) {
-                    org.json.JSONArray prev = new org.json.JSONArray(hist);
-                    for (int i = 0; i < prev.length() && arr.length() < 3; i++) {
-                        String p = prev.optString(i, "");
-                        if (!p.isEmpty() && !p.equals(old) && !p.equals(pubB64)) arr.put(p);
-                    }
-                }
-                ed.putString("keyhist:" + bareJid, arr.toString());
-            } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.w("KEY", "key history update failed peer=" + bareJid + ": " + t);
-            }
+            String hist = keyPrefs.getString("keyhist:" + bareJid, null);
+            String merged = prependKeyHistory(hist, old, pubB64, MAX_CONTACT_KEY_HISTORY);
+            if (merged != null) ed.putString("keyhist:" + bareJid, merged);
             com.haligali.messenger.util.DiagLog.w("KEY",
                     "contact key changed peer=" + bareJid + " (previous key kept for old messages)");
         }

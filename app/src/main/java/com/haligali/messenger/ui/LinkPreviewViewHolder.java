@@ -40,6 +40,7 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
 
     private final Listener listener;
     private int bindPosition = RecyclerView.NO_POSITION;
+    private boolean wallMode;
 
     public LinkPreviewViewHolder(@NonNull View itemView, Listener listener) {
         super(itemView);
@@ -64,6 +65,7 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
      */
     public boolean bind(@NonNull Context ctx, @NonNull Msg m, boolean wallMode, int position, @Nullable String link) {
         bindPosition = position;
+        this.wallMode = wallMode;
         reset();
         if (m.deletedForAll || link == null) return false;
 
@@ -78,6 +80,9 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
         }
         if (linkTitle != null) linkTitle.setText(link);
         if (linkDesc != null) linkDesc.setVisibility(View.GONE);
+        if (linkImage != null) {
+            linkImage.setMaxHeight((int) (160 * ctx.getResources().getDisplayMetrics().density));
+        }
 
         linkPreview.setOnClickListener(v -> {
             if (listener != null) listener.onLinkClicked(v, link);
@@ -108,9 +113,11 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
     private void applyBubbleLayout(Context ctx, boolean wallMode) {
         if (bubble == null) return;
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bubble.getLayoutParams();
-        int width = (int) (ctx.getResources().getDisplayMetrics().widthPixels
-                * (wallMode ? 0.84f : 0.74f));
-        lp.width = width;
+        // Bridge/feed posts are full-width cards; only regular chat bubbles
+        // follow the 74% column width.
+        lp.width = wallMode
+                ? LinearLayout.LayoutParams.MATCH_PARENT
+                : (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.74f);
         bubble.setLayoutParams(lp);
     }
 
@@ -161,6 +168,10 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
                     if (bmp == null) return;
                     holder.itemView.post(() -> {
                         if (holder.bindPosition != pos) return;
+                        if (holder.wallMode) {
+                            holder.linkImage.setMaxHeight((int) (220 * holder.itemView
+                                    .getResources().getDisplayMetrics().density));
+                        }
                         holder.linkImage.setImageBitmap(bmp);
                         // Deterministic height from the real aspect ratio:
                         // adjustViewBounds alone can measure against stale
@@ -172,7 +183,8 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
                                     (LinearLayout.LayoutParams) holder.linkImage.getLayoutParams();
                             float d = holder.itemView.getResources().getDisplayMetrics().density;
                             int h = (int) (w * (float) bmp.getHeight() / bmp.getWidth());
-                            ilp.height = Math.max(1, Math.min(h, (int) (160 * d)));
+                            int cap = (int) ((holder.wallMode ? 220 : 160) * d);
+                            ilp.height = Math.max(1, Math.min(h, cap));
                             holder.linkImage.setLayoutParams(ilp);
                         }
                         holder.linkImage.setVisibility(View.VISIBLE);
