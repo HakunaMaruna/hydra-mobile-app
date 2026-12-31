@@ -6098,6 +6098,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             View jump = findViewById(R.id.unreadJump);
             if (jump == null) return;
             jump.setVisibility(firstUnreadIndex() >= 0 ? View.VISIBLE : View.GONE);
+            com.haligali.messenger.miniapp.MiniAppHost.updateJumpBottom(this);
         }
 
         private void toggleMute() {
