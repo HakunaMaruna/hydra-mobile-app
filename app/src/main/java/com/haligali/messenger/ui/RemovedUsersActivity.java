@@ -57,7 +57,7 @@ public class RemovedUsersActivity extends BaseActivity {
             try {
                 List<String> out = XmppManager.get(this).roomOutcasts(roomJid);
                 if (out != null) list.addAll(out);
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 users.clear();
@@ -87,7 +87,7 @@ public class RemovedUsersActivity extends BaseActivity {
             dlg.dismiss();
             new Thread(() -> {
                 boolean done = false;
-                try { done = XmppManager.get(this).unbanRoomUser(roomJid, jid); } catch (Throwable ignored) {}
+                try { done = XmppManager.get(this).unbanRoomUser(roomJid, jid); } catch (Exception ignored) {}
                 final boolean okDone = done;
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;

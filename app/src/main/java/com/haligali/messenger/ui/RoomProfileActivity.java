@@ -206,7 +206,7 @@ public class RoomProfileActivity extends BaseActivity {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("link", link));
                 Toast.makeText(this, R.string.media_copy_link, Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         });
     }
 
@@ -231,24 +231,24 @@ public class RoomProfileActivity extends BaseActivity {
         new Thread(() -> {
             String role = "";
             int count = -1;
-            try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
+            try { role = xmpp.channelRole(roomJid); } catch (Exception ignored) {}
             if (!isGroup) {
                 try {
                     int pub = xmpp.publicRoomSubscriberCount(roomJid);
                     if (pub > 0) count = pub;
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
             }
             if (count <= 0) {
                 try {
                     List<String> members = xmpp.channelMembers(roomJid);
                     if (members != null && !members.isEmpty()) count = members.size();
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
             }
             if (count <= 0 && isGroup) {
                 try {
                     List<String> occ = xmpp.roomOccupantBareJids(roomJid);
                     if (occ != null && !occ.isEmpty()) count = occ.size();
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
             }
             final String r = role == null ? "" : role;
             final int c = count;
@@ -303,7 +303,7 @@ public class RoomProfileActivity extends BaseActivity {
                     if (m != null && !m.deletedForAll) loaded.add(m);
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         messages = loaded;
         renderTab();
     }
@@ -497,7 +497,7 @@ public class RoomProfileActivity extends BaseActivity {
             row.setOnClickListener(v -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
             });
             mediaContainer.addView(row);
         }
