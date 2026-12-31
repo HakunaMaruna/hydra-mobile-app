@@ -86,6 +86,7 @@ public final class ConnectionManager {
         this.ctx = xmpp.ctx;
         loadOrCreateOwnKey();
         resetStaleContactKeysOnce();
+        restoreContactKeysFromHistoryOnce();
     }
 
     /**
@@ -1037,27 +1038,78 @@ public final class ConnectionManager {
             if (xmpp.keyPrefs.getBoolean("keys_reset_v2", false)) return;
             SharedPreferences.Editor e = xmpp.keyPrefs.edit();
             String ownKey = xmpp.crypto.publicKeyB64();
-            int migrated = 0;
+            int removed = 0;
+            int kept = 0;
             for (String k : new ArrayList<>(xmpp.keyPrefs.getAll().keySet())) {
                 if (!k.startsWith("key:")) continue;
                 String peer = k.substring("key:".length());
                 String b64 = xmpp.keyPrefs.getString(k, null);
                 if (peer.isEmpty()) { e.remove(k); continue; }
-                if (b64 != null && !b64.isEmpty() && !b64.equals(ownKey)) {
-                    String hist = xmpp.keyPrefs.getString("keyhist:" + peer, null);
-                    String merged = XmppManager.prependKeyHistory(hist, b64, null,
-                            XmppManager.MAX_CONTACT_KEY_HISTORY);
-                    if (merged != null) e.putString("keyhist:" + peer, merged);
-                    migrated++;
+                // Only the corrupted entries (our own key stored under a peer's
+                // JID by the old carbon-copy bug) are dropped. Every other
+                // stored peer key is left untouched so live encryption keeps
+                // working after an update.
+                if (b64 != null && !b64.isEmpty() && b64.equals(ownKey)) {
+                    e.remove(k);
+                    removed++;
+                    com.haligali.messenger.util.DiagLog.w("KEY",
+                            "removed own key stored under peer=" + peer);
+                } else {
+                    kept++;
                 }
-                e.remove(k);
             }
             e.putBoolean("keys_reset_v2", true);
             e.apply();
             com.haligali.messenger.util.DiagLog.i("KEY",
-                    "one-time reset of stored contact keys (archived " + migrated + " in history)");
+                    "one-time stale-key cleanup: removed=" + removed + " kept=" + kept);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("KEY", "stale contact key reset failed: " + t);
+        }
+    }
+
+    /**
+     * Repair installations that already ran the old (aggressive) reset: it
+     * deleted every {@code key:<peer>} and left only {@code keyhist:<peer>},
+     * which made {@link com.haligali.messenger.XmppManager#contactPublicKey}
+     * return null and broke outgoing HGENC1 encryption until the peer
+     * re-announced. Restore the newest usable key from history into the
+     * current slot so live traffic works again immediately.
+     */
+    private void restoreContactKeysFromHistoryOnce() {
+        try {
+            if (xmpp.keyPrefs.getBoolean("keys_reset_v3", false)) return;
+            SharedPreferences.Editor e = xmpp.keyPrefs.edit();
+            String ownKey = xmpp.crypto.publicKeyB64();
+            int restored = 0;
+            for (String k : new ArrayList<>(xmpp.keyPrefs.getAll().keySet())) {
+                if (!k.startsWith("keyhist:")) continue;
+                String peer = k.substring("keyhist:".length());
+                if (peer.isEmpty()) continue;
+                if (xmpp.keyPrefs.getString("key:" + peer, null) != null) continue;
+                String hist = xmpp.keyPrefs.getString(k, null);
+                if (hist == null || hist.trim().isEmpty()) continue;
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(hist);
+                    for (int i = 0; i < arr.length(); i++) {
+                        String b64 = arr.optString(i, "");
+                        if (b64.isEmpty() || b64.equals(ownKey)) continue;
+                        try {
+                            com.haligali.messenger.util.Crypto.parsePublicKey(b64);
+                            e.putString("key:" + peer, b64);
+                            restored++;
+                            break;
+                        } catch (GeneralSecurityException ignored) {}
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("KEY", "history restore parse failed peer=" + peer + ": " + t);
+                }
+            }
+            e.putBoolean("keys_reset_v3", true);
+            e.apply();
+            com.haligali.messenger.util.DiagLog.i("KEY",
+                    "one-time restore of contact keys from history: restored=" + restored);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "restore contact keys failed: " + t);
         }
     }
 

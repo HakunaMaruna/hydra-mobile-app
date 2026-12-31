@@ -196,12 +196,55 @@ public class XmppManager {
 
     @NonNull public String ownPublicKeyB64() { return crypto.publicKeyB64(); }
 
-    public boolean hasKeyFor(@NonNull String bareJid) { return keyPrefs.getString("key:" + bareJid, null) != null; }
+    public boolean hasKeyFor(@NonNull String bareJid) {
+        if (keyPrefs.getString("key:" + bareJid, null) != null) return true;
+        // A key kept only in history still lets us encrypt/decrypt; treat it
+        // as "having a key" so updates do not disable live traffic.
+        String hist = keyPrefs.getString("keyhist:" + bareJid, null);
+        if (hist == null || hist.trim().isEmpty()) return false;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(hist);
+            String ownKey = crypto.publicKeyB64();
+            for (int i = 0; i < arr.length(); i++) {
+                String b64 = arr.optString(i, "");
+                if (b64.isEmpty() || b64.equals(ownKey)) continue;
+                try { com.haligali.messenger.util.Crypto.parsePublicKey(b64); return true; }
+                catch (GeneralSecurityException ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "key history read failed: " + t);
+        }
+        return false;
+    }
 
-    @NonNull public String contactKeyB64(@NonNull String bareJid) { return keyPrefs.getString("key:" + bareJid, null); }
+    @NonNull public String contactKeyB64(@NonNull String bareJid) {
+        String cur = keyPrefs.getString("key:" + bareJid, null);
+        if (cur != null) return cur;
+        String hist = keyPrefs.getString("keyhist:" + bareJid, null);
+        if (hist == null) return null;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(hist);
+            String ownKey = crypto.publicKeyB64();
+            for (int i = 0; i < arr.length(); i++) {
+                String b64 = arr.optString(i, "");
+                if (b64.isEmpty() || b64.equals(ownKey)) continue;
+                try { com.haligali.messenger.util.Crypto.parsePublicKey(b64); return b64; }
+                catch (GeneralSecurityException ignored) {}
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "key history read failed: " + t);
+        }
+        return null;
+    }
 
     PublicKey contactPublicKey(String bareJid) {
         String b64 = keyPrefs.getString("key:" + bareJid, null);
+        if (b64 == null) {
+            // Fall back to the newest usable key kept in history (e.g. after an
+            // update that cleared the current slot). This keeps outgoing HGENC1
+            // encryption working instead of failing closed.
+            b64 = contactKeyB64(bareJid);
+        }
         if (b64 == null) return null;
         if (b64.equals(crypto.publicKeyB64())) {
             // Corrupted entry from the old carbon-copy bug: this is our own key, not the peer's.
