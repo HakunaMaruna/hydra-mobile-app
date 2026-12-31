@@ -281,6 +281,10 @@
     <string name="settings_group_folders">Папки</string>
     <string name="settings_group_devices">Устройства</string>
     <string name="settings_group_language">Язык</string>
+    <string name="settings_language_title">Язык интерфейса</string>
+    <string name="settings_language_dialog_title">Язык интерфейса</string>
+    <string name="language_russian">Русский</string>
+    <string name="language_english">English</string>
     <string name="settings_coming_soon">В разработке</string>
 
     <!-- Notification Settings -->

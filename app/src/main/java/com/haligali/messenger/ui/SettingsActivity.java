@@ -122,6 +122,7 @@ public class SettingsActivity extends BaseActivity {
 
         bindThemeModeRow();
         bindFontFamilyRow();
+        bindLanguageRow();
 
         SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
         styleSwitch(autoplay);
@@ -257,7 +258,7 @@ public class SettingsActivity extends BaseActivity {
             new Cat("data", R.string.settings_storage, R.drawable.ic_storage, R.color.hg_tag_chat_text, "sectionData", R.string.settings_cache_size),
             new Cat("folders", R.string.settings_group_folders, R.drawable.ic_folder_move, R.color.hg_tag_bot_text, "sectionFolders", R.string.settings_coming_soon),
             new Cat("devices", R.string.settings_group_devices, R.drawable.ic_lock, R.color.hg_primary, "sectionDevices", R.string.settings_omemo_devices),
-            new Cat("language", R.string.settings_group_language, R.drawable.ic_info, R.color.hg_tag_chat_text, "sectionLanguage", R.string.settings_coming_soon),
+            new Cat("language", R.string.settings_group_language, R.drawable.ic_flag, R.color.hg_tag_chat_text, "sectionLanguage", R.string.settings_coming_soon),
             new Cat("updates", R.string.settings_group_updates, R.drawable.ic_download, R.color.hg_primary_text, "sectionUpdates", R.string.settings_check_updates),
             new Cat("diagnostics", R.string.settings_diagnostics, R.drawable.ic_history, R.color.hg_primary_text, "sectionDiagnostics", R.string.settings_logs),
             new Cat("support", R.string.settings_group_support, R.drawable.ic_heart, R.color.hg_danger, "sectionSupport", R.string.settings_donate_title),
@@ -336,9 +337,17 @@ public class SettingsActivity extends BaseActivity {
                     icon.setColorFilter(androidx.core.content.ContextCompat.getColor(this, c.colorRes));
                 }
                 if (title != null) title.setText(c.titleRes);
-                if (sub != null) sub.setText(c.subtitleRes);
+                final boolean isLanguage = "language".equals(c.key);
+                if (sub != null) {
+                    if (isLanguage) {
+                        sub.setText(com.haligali.messenger.util.LanguagePrefs.displayName(
+                                this, com.haligali.messenger.util.LanguagePrefs.currentTag(this)));
+                    } else {
+                        sub.setText(c.subtitleRes);
+                    }
+                }
                 final String catKey = c.key;
-                final boolean soon = c.subtitleRes == R.string.settings_coming_soon;
+                final boolean soon = !isLanguage && c.subtitleRes == R.string.settings_coming_soon;
                 if (soon) {
                     android.view.View ch = row.findViewById(R.id.linkChevron);
                     if (ch != null) ch.setVisibility(android.view.View.GONE);
@@ -1019,6 +1028,41 @@ public class SettingsActivity extends BaseActivity {
                         if (!picked.equals(ThemePrefs.getMode(this))) {
                             ThemePrefs.setMode(this, picked);
                             recreate();
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        });
+    }
+
+    private void bindLanguageRow() {
+        View row = findViewById(R.id.languageRow);
+        TextView value = findViewById(R.id.languageValue);
+        Runnable refresh = () -> {
+            if (value == null) return;
+            value.setText(com.haligali.messenger.util.LanguagePrefs.displayName(
+                    this, com.haligali.messenger.util.LanguagePrefs.currentTag(this)));
+        };
+        refresh.run();
+        if (row == null) return;
+        row.setOnClickListener(v -> {
+            final String[] tags = {
+                    com.haligali.messenger.util.LanguagePrefs.TAG_RU,
+                    com.haligali.messenger.util.LanguagePrefs.TAG_EN
+            };
+            CharSequence[] labels = {
+                    getString(R.string.language_russian),
+                    getString(R.string.language_english)
+            };
+            int checked = com.haligali.messenger.util.LanguagePrefs.TAG_EN.equals(
+                    com.haligali.messenger.util.LanguagePrefs.currentTag(this)) ? 1 : 0;
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setTitle(R.string.settings_language_dialog_title)
+                    .setSingleChoiceItems(labels, checked, (d, which) -> {
+                        d.dismiss();
+                        String picked = tags[which];
+                        if (!picked.equals(com.haligali.messenger.util.LanguagePrefs.currentTag(this))) {
+                            com.haligali.messenger.util.LanguagePrefs.setLanguage(picked);
                         }
                     })
                     .setNegativeButton(android.R.string.cancel, null)

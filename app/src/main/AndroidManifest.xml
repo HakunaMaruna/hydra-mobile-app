@@ -313,6 +313,16 @@
         <activity android:name=".ui.RoomProfileActivity" android:exported="false"/>
         <activity android:name=".ui.GroupPermissionsActivity" android:exported="false"/>
         <activity android:name=".ui.RemovedUsersActivity" android:exported="false"/>
+
+        <!-- Persist the in-app language on Android < 13 (AppCompat auto-store). -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
         <activity android:name=".ui.ForwardPickerActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.QrScanActivity" android:exported="false" android:screenOrientation="portrait"/>
         <activity android:name=".ui.ChannelInviteActivity" android:exported="false"

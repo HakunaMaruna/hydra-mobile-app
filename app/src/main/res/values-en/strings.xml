@@ -978,6 +978,10 @@ cache</string>
     <string name="settings_group_folders">Folders</string>
     <string name="settings_group_devices">Devices</string>
     <string name="settings_group_language">Language</string>
+    <string name="settings_language_title">App language</string>
+    <string name="settings_language_dialog_title">App language</string>
+    <string name="language_russian">Русский</string>
+    <string name="language_english">English</string>
     <string name="settings_coming_soon">Coming soon</string>
     <string name="settings_group_design">Chat settings</string>
     <string name="settings_group_media">Messages &amp; media</string>
