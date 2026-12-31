@@ -128,10 +128,10 @@ android {
             // Public release: its own package, so it installs NEXT TO the
             // HG Alice / HG Bob test builds instead of replacing them.
             applicationIdSuffix ".hydra"
-            // Release versioning is pinned here, not derived from the CI
-            // -Pvc run counter: bump both for every public release.
-            versionCode 33
-            versionName "1.0.33-beta"
+            // Release versioning: derived from -Pvc if provided (CI passes tag number),
+            // otherwise falls back to pinned value. Bump versionName for every public release.
+            versionCode ((project.findProperty("vc") ?: 35) as Integer)
+            versionName "1.0.35-beta"
             buildConfigField "String", "TEST_USER", "\"hydra\""
             resValue "string", "app_name", "Hydra"
             resValue "string", "app_name_short", "Hydra"

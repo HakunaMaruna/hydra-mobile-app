@@ -74,10 +74,18 @@ jobs:
 
       - name: Build Hydra release
         shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -o pipefail
+          # Extract version code from tag (e.g. v1.0.34-beta -> 34)
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; fi
+          VC=$(echo "$TAG" | sed -E 's/v[0-9]+\.[0-9]+\.([0-9]+).*/\1/')
+          echo "Building with versionCode=$VC (tag=$TAG)"
           for i in 1 2 3; do
-            if ./gradlew :app:assembleHydraRelease :app:bundleHydraRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
+            if ./gradlew :app:assembleHydraRelease :app:bundleHydraRelease --no-daemon -Pvc="$VC" 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
             sleep 20
           done
