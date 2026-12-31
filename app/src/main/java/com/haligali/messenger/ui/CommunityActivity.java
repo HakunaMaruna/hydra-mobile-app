@@ -147,7 +147,7 @@ public class CommunityActivity extends BaseActivity {
         if (headerAvatar != null) headerAvatar.setOnClickListener(v -> {
             CommunityStore.Community current = CommunityStore.get(this, communityId);
             if (!canEditSpace(current)) return;
-            try { spacePhotoPicker.launch("image/*"); } catch (Throwable ignored) {}
+            try { spacePhotoPicker.launch("image/*"); } catch (Exception e) { com.haligali.messenger.util.DiagLog.w("SPACE", "photo picker failed: " + e); }
         });
         list = findViewById(R.id.communityChats);
         empty = findViewById(R.id.communityEmpty);

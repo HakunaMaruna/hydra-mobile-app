@@ -155,7 +155,7 @@ public final class CommunityUi {
                     lastTs = c.lastTimestamp;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ignored) {}
         if (time != null) time.setText(listTime(lastTs));
         if (unread != null) {
             if (totalUnread > 0) {
