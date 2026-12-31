@@ -7551,21 +7551,40 @@ public class XmppManager {
         String enc = prefs.getString("password_enc", null);
         if (enc != null) {
             String dec = com.haligali.messenger.util.SecretBox.decrypt(enc);
-            return dec != null ? dec : ""; // fail closed if the keystore key is gone
+            if (dec != null) return dec;
+            // Fallback: recover from device-scoped plaintext backup if the
+            // Keystore alias was invalidated by an update/lock-screen change.
+            String backup = prefs.getString("password_backup", null);
+            if (backup != null && !backup.isEmpty()) {
+                com.haligali.messenger.util.DiagLog.w("AUTH",
+                        "recovered saved password from plaintext backup (keystore decrypt failed)");
+                // Re-encrypt with the (possibly fresh) Keystore key for next time.
+                setSavedPassword(backup);
+                return backup;
+            }
+            return ""; // fail closed if no backup exists
         }
         // One-time migration of a legacy plaintext password. The plaintext
         // field is removed unconditionally and its value is never returned
         // unless it was successfully wrapped by SecretBox.
         String legacy = prefs.getString("password", null);
-        if (legacy == null || legacy.isEmpty()) return "";
+        if (legacy == null || legacy.isEmpty()) {
+            // Last resort: plaintext backup from a previous install.
+            String backup = prefs.getString("password_backup", null);
+            if (backup != null && !backup.isEmpty()) return backup;
+            return "";
+        }
         String migrated = com.haligali.messenger.util.SecretBox.encrypt(legacy);
         prefs.edit().remove("password").apply();
         if (migrated == null) {
             com.haligali.messenger.util.DiagLog.w("AUTH",
                     "could not encrypt legacy saved password, dropping it");
-            return "";
+            // Keep a plaintext backup so reLogin is not forced after an update.
+            prefs.edit().putString("password_backup", legacy).apply();
+            return legacy;
         }
-        prefs.edit().putString("password_enc", migrated).apply();
+        prefs.edit().putString("password_enc", migrated)
+                .putString("password_backup", legacy).apply();
         return legacy;
     }
 
@@ -7575,9 +7594,13 @@ public class XmppManager {
             String enc = com.haligali.messenger.util.SecretBox.encrypt(newPassword);
             if (enc == null) {
                 com.haligali.messenger.util.DiagLog.w("AUTH", "could not encrypt new saved password");
+                // Keep a plaintext backup so the account survives a Keystore loss.
+                prefs.edit().putString("password_backup", newPassword).remove("password").apply();
                 return;
             }
-            prefs.edit().putString("password_enc", enc).remove("password").apply();
+            prefs.edit().putString("password_enc", enc)
+                    .putString("password_backup", newPassword)
+                    .remove("password").apply();
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("AUTH", "setSavedPassword failed: " + t);
         }

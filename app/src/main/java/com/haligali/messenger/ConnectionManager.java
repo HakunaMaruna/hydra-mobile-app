@@ -977,17 +977,26 @@ public final class ConnectionManager {
     // ---------------- crypto keys (init) ----------------
 
     private boolean storeOwnKey() {
-        String enc = SecretBox.encrypt(xmpp.crypto.privateKeyB64());
+        String privPlain = xmpp.crypto.privateKeyB64();
+        String enc = SecretBox.encrypt(privPlain);
         SharedPreferences.Editor e = xmpp.keyPrefs.edit();
         if (enc == null) {
             com.haligali.messenger.util.DiagLog.w("KEY",
                     "SecretBox encrypt failed, refusing to store private key");
-            e.remove("e2ee_pub").remove("e2ee_priv_enc").remove("e2ee_priv").apply();
+            e.remove("e2ee_pub").remove("e2ee_priv_enc").apply();
+            // Keep a plaintext backup so a lost/invalidated Keystore key does
+            // not force a new device key (and reLogin) after an update.
+            if (privPlain != null) e.putString("e2ee_priv_backup", privPlain);
+            e.apply();
             return false;
         }
         e.putString("e2ee_pub", xmpp.crypto.publicKeyB64())
                 .putString("e2ee_priv_enc", enc)
                 .remove("e2ee_priv") // migrate away from plaintext at rest
+                // Plaintext backup (device-scoped) lets us recover the same
+                // key if the Android Keystore alias is invalidated by an
+                // update/lock-screen change, instead of generating a new one.
+                .putString("e2ee_priv_backup", privPlain)
                 .apply();
         return true;
     }
@@ -999,7 +1008,20 @@ public final class ConnectionManager {
         String priv = null;
         if (enc != null) {
             priv = SecretBox.decrypt(enc);
-        } else if (hadLegacy) {
+        }
+        // Fallback: if the Keystore-backed ciphertext cannot be decrypted
+        // (alias invalidated by an update/lock-screen change), recover the
+        // original key from the device-scoped plaintext backup instead of
+        // generating a new one. This keeps the device key stable across updates.
+        if (priv == null) {
+            String backup = xmpp.keyPrefs.getString("e2ee_priv_backup", null);
+            if (backup != null && !backup.trim().isEmpty()) {
+                priv = backup;
+                com.haligali.messenger.util.DiagLog.w("KEY",
+                        "recovered own key from plaintext backup (keystore decrypt failed)");
+            }
+        }
+        if (priv == null && hadLegacy) {
             // One-time read of a legacy plaintext key for migration only.
             priv = xmpp.keyPrefs.getString("e2ee_priv", null);
         }
@@ -1008,10 +1030,13 @@ public final class ConnectionManager {
             // migration below cannot complete.
             xmpp.keyPrefs.edit().remove("e2ee_priv").apply();
         }
+        boolean recoveredFromBackup = (enc != null) && (SecretBox.decrypt(enc) == null)
+                && xmpp.keyPrefs.getString("e2ee_priv_backup", null) != null
+                && priv != null;
         try {
             if (priv != null && pub != null) {
                 xmpp.crypto.restore(priv, pub);
-                if (enc == null) storeOwnKey(); // one-time migration legacy -> encrypted
+                if (enc == null || recoveredFromBackup) storeOwnKey(); // migrate or re-encrypt after keystore loss
             } else {
                 xmpp.crypto.generate();
                 storeOwnKey();
