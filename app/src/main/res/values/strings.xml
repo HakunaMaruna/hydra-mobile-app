@@ -282,6 +282,29 @@
     <string name="settings_group_devices">Устройства</string>
     <string name="settings_group_language">Язык</string>
     <string name="settings_coming_soon">В разработке</string>
+
+    <!-- Notification Settings -->
+    <string name="notify_settings_global">Общие</string>
+    <string name="notify_settings_enabled">Уведомления включены</string>
+    <string name="notify_settings_disabled">Уведомления выключены</string>
+    <string name="notify_settings_disabled_hint">Включите в системных настройках</string>
+    <string name="notify_settings_open_system">Настройки уведомлений</string>
+    <string name="notify_settings_open_system_hint">Откройте системные настройки для управления звуком и вибрацией</string>
+    <string name="notify_settings_private_chats">Личные чаты</string>
+    <string name="notify_settings_private_chats_hint">Уведомления со звуком</string>
+    <string name="notify_settings_groups">Групповые чаты</string>
+    <string name="notify_settings_groups_hint">Уведомления со звуком</string>
+    <string name="notify_settings_channels">Каналы</string>
+    <string name="notify_settings_channels_hint">Уведомления со звуком</string>
+    <string name="notify_settings_muted_chats">Мьютированные чаты</string>
+    <string name="notify_settings_muted_chats_hint">%1$d чатов без звука</string>
+    <string name="notify_settings_muted_chats_empty">Нет мьютированных чатов</string>
+    <string name="notify_settings_sound_vibration">Звук и вибрация</string>
+    <string name="notify_settings_sound_vibration_hint">Настройте в системных параметрах канала</string>
+    <string name="notify_settings_preview">Предпросмотр</string>
+    <string name="notify_settings_preview_hint">Показывать текст сообщения в уведомлении</string>
+    <string name="notify_settings_led">LED-индикатор</string>
+    <string name="notify_settings_led_hint">Мигать светодиодом при сообщении</string>
     <string name="settings_group_design">Настройка чатов</string>
     <string name="settings_group_media">Сообщения и медиа</string>
     <string name="settings_storage">Хранилище и кэш</string>

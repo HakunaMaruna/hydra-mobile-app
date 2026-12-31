@@ -25,6 +25,9 @@ import com.haligali.messenger.util.UpdateManager;
 import com.haligali.messenger.util.UpdatePrefs;
 import com.haligali.messenger.util.UpdateRelease;
 import com.haligali.messenger.util.Str;
+import com.haligali.messenger.util.MuteStore;
+import com.haligali.messenger.util.NotificationPrefs;
+import com.haligali.messenger.util.Notifier;
 
 public class SettingsActivity extends BaseActivity {
 
@@ -212,6 +215,9 @@ public class SettingsActivity extends BaseActivity {
 
         refreshSecurityStatus();
 
+        // Notifications section
+        setupNotificationSettings();
+
         findViewById(R.id.back).setOnClickListener(v -> {
             finish();
             overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
@@ -247,7 +253,7 @@ public class SettingsActivity extends BaseActivity {
             new Cat("account", R.string.settings_group_account, R.drawable.ic_users, R.color.hg_tag_chat_text, "sectionAccount", R.string.settings_my_profile),
             new Cat("chat", R.string.settings_group_design, R.drawable.ic_moon, R.color.hg_primary, "sectionChat", R.string.settings_theme),
             new Cat("privacy", R.string.settings_group_privacy, R.drawable.ic_lock, R.color.hg_tag_bot_text, "sectionPrivacy", R.string.privacy_blocked_title),
-            new Cat("notifications", R.string.settings_group_notifications, R.drawable.ic_check_circle_on, R.color.hg_danger, "sectionNotifications", R.string.settings_coming_soon),
+            new Cat("notifications", R.string.settings_group_notifications, R.drawable.ic_check_circle_on, R.color.hg_danger, "sectionNotifications", R.string.notify_settings_enabled),
             new Cat("data", R.string.settings_storage, R.drawable.ic_storage, R.color.hg_tag_chat_text, "sectionData", R.string.settings_cache_size),
             new Cat("folders", R.string.settings_group_folders, R.drawable.ic_folder_move, R.color.hg_tag_bot_text, "sectionFolders", R.string.settings_coming_soon),
             new Cat("devices", R.string.settings_group_devices, R.drawable.ic_lock, R.color.hg_primary, "sectionDevices", R.string.settings_omemo_devices),
@@ -445,6 +451,120 @@ public class SettingsActivity extends BaseActivity {
         sw.setTrackTintList(new ColorStateList(states, new int[]{on, off}));
         int white = 0xFFFFFFFF;
         sw.setThumbTintList(new ColorStateList(states, new int[]{white, white}));
+    }
+
+    // ======= Notification Settings =======
+
+    private void setupNotificationSettings() {
+        // Status row - opens system notification settings
+        View statusRow = findViewById(R.id.notifyStatusRow);
+        if (statusRow != null) {
+            statusRow.setOnClickListener(v -> openSystemNotificationSettings());
+            updateNotificationStatus();
+        }
+
+        // Preview toggle
+        SwitchCompat previewSwitch = findViewById(R.id.notifyPreviewSwitch);
+        if (previewSwitch != null) {
+            styleSwitch(previewSwitch);
+            previewSwitch.setChecked(NotificationPrefs.isPreviewEnabled(this));
+            previewSwitch.setOnCheckedChangeListener((btn, checked) ->
+                    NotificationPrefs.setPreviewEnabled(this, checked));
+        }
+
+        // LED toggle (hide on Android 8+ where LED is controlled by system channel settings)
+        View ledRow = findViewById(R.id.notifyLedRow);
+        SwitchCompat ledSwitch = findViewById(R.id.notifyLedSwitch);
+        if (ledRow != null && ledSwitch != null) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                // On Android 8+, LED is controlled by system channel - hide this row
+                ledRow.setVisibility(android.view.View.GONE);
+            } else {
+                styleSwitch(ledSwitch);
+                ledSwitch.setChecked(NotificationPrefs.isLedEnabled(this));
+                ledSwitch.setOnCheckedChangeListener((btn, checked) ->
+                        NotificationPrefs.setLedEnabled(this, checked));
+            }
+        }
+
+        // Muted chats row
+        View mutedRow = findViewById(R.id.notifyMutedRow);
+        TextView mutedHint = findViewById(R.id.notifyMutedHint);
+        if (mutedRow != null) {
+            mutedRow.setOnClickListener(v -> showMutedChatsDialog());
+            updateMutedChatsCount(mutedHint);
+        }
+    }
+
+    private void updateNotificationStatus() {
+        android.widget.ImageView icon = findViewById(R.id.notifyStatusIcon);
+        TextView title = findViewById(R.id.notifyStatusTitle);
+        TextView hint = findViewById(R.id.notifyStatusHint);
+        if (icon == null || title == null || hint == null) return;
+
+        boolean enabled = Notifier.canNotify(this);
+        if (enabled) {
+            icon.setColorFilter(ContextCompat.getColor(this, R.color.hg_success));
+            title.setText(R.string.notify_settings_enabled);
+        } else {
+            icon.setColorFilter(ContextCompat.getColor(this, R.color.hg_danger));
+            title.setText(R.string.notify_settings_disabled);
+        }
+        hint.setText(R.string.notify_settings_open_system_hint);
+    }
+
+    private void openSystemNotificationSettings() {
+        Intent intent = new Intent();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            intent.setAction(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+        } else {
+            intent.setAction("android.settings.APP_NOTIFICATION_SETTINGS");
+            intent.putExtra("app_package", getPackageName());
+            intent.putExtra("app_uid", getApplicationInfo().uid);
+        }
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            // Fallback to general app settings
+            Intent fallback = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            fallback.setData(android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(fallback);
+        }
+    }
+
+    private void updateMutedChatsCount(TextView hint) {
+        if (hint == null) return;
+        int count = MuteStore.getMutedCount(this);
+        if (count > 0) {
+            hint.setText(getString(R.string.notify_settings_muted_chats_hint, count));
+        } else {
+            hint.setText(R.string.notify_settings_muted_chats_empty);
+        }
+    }
+
+    private void showMutedChatsDialog() {
+        java.util.List<String> mutedPeers = MuteStore.getMutedPeers(this);
+        if (mutedPeers.isEmpty()) {
+            Toast.makeText(this, R.string.notify_settings_muted_chats_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Show dialog with muted chats list
+        String[] items = new String[mutedPeers.size()];
+        for (int i = 0; i < mutedPeers.size(); i++) {
+            items[i] = mutedPeers.get(i);
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.notify_settings_muted_chats)
+                .setItems(items, (dialog, which) -> {
+                    // Clicking unmutes the chat
+                    String peer = mutedPeers.get(which);
+                    MuteStore.setMuted(this, peer, false);
+                    Toast.makeText(this, R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
+                    updateMutedChatsCount(findViewById(R.id.notifyMutedHint));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void bindUpdates() {
@@ -926,6 +1046,8 @@ public class SettingsActivity extends BaseActivity {
         super.onResume();
         updateCacheInfo();
         updateLogsInfo();
+        updateNotificationStatus();
+        updateMutedChatsCount(findViewById(R.id.notifyMutedHint));
         TextView wi = findViewById(R.id.wallpaperInfo);
         if (wi != null) {
             int p = WallpaperStore.effectivePreset(this, null);
