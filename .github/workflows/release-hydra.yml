@@ -144,7 +144,7 @@ jobs:
           tag = os.environ["RELEASE_VERSION"]
           full_tag = os.environ["RELEASE_TAG"]
           repo = os.environ["REPO_SLUG"]
-          vc = int(os.environ.get("VC", "35"))
+          vc = int(tag.split(".")[2].split("-")[0])
           apk = Path(f"hydra-{tag}.apk")
           manifest = {
               "schema": 1,
