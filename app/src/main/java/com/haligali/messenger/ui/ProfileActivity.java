@@ -23,11 +23,17 @@ public class ProfileActivity extends BaseActivity {
     private String profileJid = "";
     private String profileFallbackTitle = "";
 
+    private boolean animatedIn = false;
+
     /** Own photo/bio may change in ProfileSettings while this screen is paused. */
     @Override protected void onResume() {
         super.onResume();
         bindName();
         bindAbout();
+        if (!animatedIn) {
+            animatedIn = true;
+            animateCards();
+        }
         if (!profileSelf) {
             // Pull latest public profile (avatar + bio NOTE) in background.
             XmppManager.get(this).fetchAvatar(profileJid);
@@ -485,6 +491,23 @@ public class ProfileActivity extends BaseActivity {
         if (jid == null) return "";
         int slash = jid.indexOf('/');
         return slash >= 0 ? jid.substring(0, slash) : jid;
+    }
+
+    private void animateCards() {
+        int delay = 120;
+        int[] ids = {R.id.aboutCard, R.id.fingerprintCard, R.id.openChat, R.id.qrButton};
+        for (int id : ids) {
+            View v = findViewById(id);
+            if (v != null && v.getVisibility() == View.VISIBLE) {
+                v.setAlpha(0f);
+                v.setTranslationY(16f);
+                v.animate().alpha(1f).translationY(0f)
+                        .setStartDelay(delay).setDuration(240)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
+                delay += 70;
+            }
+        }
     }
 
     private String statusLabel(String jid, String st) {
