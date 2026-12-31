@@ -263,10 +263,10 @@
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="10dp" android:layout_marginBottom="96dp"
             android:src="@drawable/ic_unread"
-            android:tint="@color/chats_text_primary"
-            android:background="@drawable/bg_mute_button"
+            android:tint="@color/white"
+            android:background="@drawable/bg_unread_jump"
             android:padding="10dp" android:scaleType="centerInside"
-            android:elevation="4dp"
+            android:elevation="6dp"
             android:contentDescription="@string/jump_to_unread"
             android:visibility="gone"/>
 
