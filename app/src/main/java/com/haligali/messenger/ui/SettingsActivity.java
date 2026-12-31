@@ -103,7 +103,7 @@ public class SettingsActivity extends BaseActivity {
         if (dtitle != null) dtitle.setText(categoryTitleRes(category));
 
         // Hide all sections except the selected one.
-        String[] allSections = {"sectionAccount","sectionChat","sectionPrivacy","sectionNotifications","sectionData","sectionFolders","sectionDevices","sectionLanguage","sectionUpdates","sectionDiagnostics","sectionSupport","sectionAbout"};
+        String[] allSections = {"sectionAccount","sectionChat","sectionPrivacy","sectionNotifications","sectionData","sectionFolders","sectionDevices","sectionUpdates","sectionDiagnostics","sectionSupport","sectionAbout"};
         for (String sid : allSections) {
             int rid = getResources().getIdentifier(sid, "id", getPackageName());
             View v = rid != 0 ? findViewById(rid) : null;
@@ -122,7 +122,6 @@ public class SettingsActivity extends BaseActivity {
 
         bindThemeModeRow();
         bindFontFamilyRow();
-        bindLanguageRow();
 
         SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
         styleSwitch(autoplay);
@@ -353,6 +352,10 @@ public class SettingsActivity extends BaseActivity {
                     if (ch != null) ch.setVisibility(android.view.View.GONE);
                 }
                 row.setOnClickListener(v -> {
+                    if (isLanguage) {
+                        showLanguageDialog();
+                        return;
+                    }
                     if (soon) {
                         Toast.makeText(this, R.string.settings_coming_soon, Toast.LENGTH_SHORT).show();
                         return;
@@ -1035,39 +1038,54 @@ public class SettingsActivity extends BaseActivity {
         });
     }
 
-    private void bindLanguageRow() {
-        View row = findViewById(R.id.languageRow);
-        TextView value = findViewById(R.id.languageValue);
+    private void showLanguageDialog() {
+        View root = getLayoutInflater().inflate(R.layout.dialog_language, null, false);
+        final String current = com.haligali.messenger.util.LanguagePrefs.currentTag(this);
+        final String[] selected = {current};
+        View ru = root.findViewById(R.id.langRu);
+        View en = root.findViewById(R.id.langEn);
+        View ruCheck = root.findViewById(R.id.langRuCheck);
+        View enCheck = root.findViewById(R.id.langEnCheck);
         Runnable refresh = () -> {
-            if (value == null) return;
-            value.setText(com.haligali.messenger.util.LanguagePrefs.displayName(
-                    this, com.haligali.messenger.util.LanguagePrefs.currentTag(this)));
+            boolean ruOn = com.haligali.messenger.util.LanguagePrefs.TAG_RU.equals(selected[0]);
+            ru.setBackgroundResource(ruOn
+                    ? R.drawable.bg_modal_item_selected : R.drawable.bg_modal_item);
+            en.setBackgroundResource(ruOn
+                    ? R.drawable.bg_modal_item : R.drawable.bg_modal_item_selected);
+            ruCheck.setVisibility(ruOn ? View.VISIBLE : View.GONE);
+            enCheck.setVisibility(ruOn ? View.GONE : View.VISIBLE);
         };
         refresh.run();
-        if (row == null) return;
-        row.setOnClickListener(v -> {
-            final String[] tags = {
-                    com.haligali.messenger.util.LanguagePrefs.TAG_RU,
-                    com.haligali.messenger.util.LanguagePrefs.TAG_EN
-            };
-            CharSequence[] labels = {
-                    getString(R.string.language_russian),
-                    getString(R.string.language_english)
-            };
-            int checked = com.haligali.messenger.util.LanguagePrefs.TAG_EN.equals(
-                    com.haligali.messenger.util.LanguagePrefs.currentTag(this)) ? 1 : 0;
-            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                    .setTitle(R.string.settings_language_dialog_title)
-                    .setSingleChoiceItems(labels, checked, (d, which) -> {
-                        d.dismiss();
-                        String picked = tags[which];
-                        if (!picked.equals(com.haligali.messenger.util.LanguagePrefs.currentTag(this))) {
-                            com.haligali.messenger.util.LanguagePrefs.setLanguage(picked);
-                        }
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+        ru.setOnClickListener(v -> {
+            selected[0] = com.haligali.messenger.util.LanguagePrefs.TAG_RU;
+            refresh.run();
         });
+        en.setOnClickListener(v -> {
+            selected[0] = com.haligali.messenger.util.LanguagePrefs.TAG_EN;
+            refresh.run();
+        });
+
+        final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(root).create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        root.findViewById(R.id.languageClose).setOnClickListener(v -> dlg.dismiss());
+        root.findViewById(R.id.languageCancel).setOnClickListener(v -> dlg.dismiss());
+        root.findViewById(R.id.languageSave).setOnClickListener(v -> {
+            dlg.dismiss();
+            if (!selected[0].equals(current)) {
+                com.haligali.messenger.util.LanguagePrefs.setLanguage(selected[0]);
+            }
+        });
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            int width = Math.min(com.haligali.messenger.ui.modal.ModalUi.dp(this, 320),
+                    getResources().getDisplayMetrics().widthPixels
+                            - com.haligali.messenger.ui.modal.ModalUi.dp(this, 48));
+            dlg.getWindow().setLayout(width,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     private static String fmtBytes(long b) {
