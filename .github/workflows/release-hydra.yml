@@ -85,7 +85,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="${{ inputs.tag }}"; fi
           VC=$(echo "$TAG" | sed -E 's/v[0-9]+\.[0-9]+\.([0-9]+).*/\1/')
           echo "Auto-bumping to versionCode=$VC versionName=${TAG#v}"
-          sed -i "s/versionCode [0-9]*/versionCode $VC/" app/build.gradle
+          sed -i "s/versionCode [0-9][0-9]*/versionCode $VC/" app/build.gradle
           sed -i "s/versionName \"1\.0\.[0-9]*-beta\"/versionName \"${TAG#v}\"/" app/build.gradle
           for i in 1 2 3; do
             if ./gradlew :app:assembleHydraRelease :app:bundleHydraRelease --no-daemon -Pvc="$VC" 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
