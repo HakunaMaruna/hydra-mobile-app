@@ -589,6 +589,34 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 // the lower half starts; one that scrolls out of view stops.
                 // Browsers only re-run this when the view actually moves.
                 try { adapter.reevaluateInlineVideos(); } catch (Throwable ignored) {}
+                // Dismiss the "unread messages" divider once the user has
+                // scrolled past the unread block (Telegram-style): either the
+                // first unread row is no longer visible, or the list reached
+                // the bottom. Otherwise the divider stayed in history forever.
+                if (pendingUnread > 0 && dy > 0) {
+                    LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
+                            ? (LinearLayoutManager) list.getLayoutManager() : null;
+                    if (lm != null) {
+                        int firstVisible = lm.findFirstVisibleItemPosition();
+                        int firstUnread = firstUnreadIndex();
+                        if (firstUnread < 0 || firstVisible >= firstUnread || isAtBottom(lm)) {
+                            pendingUnread = 0;
+                            scheduleRefresh();
+                        }
+                    }
+                }
+            }
+            @Override public void onScrollStateChanged(RecyclerView rv, int newState) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE || pendingUnread <= 0) return;
+                LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
+                        ? (LinearLayoutManager) list.getLayoutManager() : null;
+                if (lm == null) return;
+                int firstVisible = lm.findFirstVisibleItemPosition();
+                int firstUnread = firstUnreadIndex();
+                if (firstUnread < 0 || firstVisible >= firstUnread || isAtBottom(lm)) {
+                    pendingUnread = 0;
+                    scheduleRefresh();
+                }
             }
         });
 
@@ -6079,6 +6107,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
             adapter.setFirstUnreadId(firstUnreadId);
             adapter.setItems(msgs);
+            // Auto-dismiss the divider if every unread message is already on
+            // screen (bottom reached): nothing left to "catch up" on.
+            if (pendingUnread > 0 && lm != null && isAtBottom(lm)) {
+                pendingUnread = 0;
+                adapter.setFirstUnreadId(null);
+            }
             try {
                 com.haligali.messenger.util.DiagLog.i("CHAT", "refresh peer=" + peer
                         + " msgs=" + msgs.size() + " adapter=" + adapter.getItemCount()
