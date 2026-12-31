@@ -94,8 +94,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     /** True while the room banner's quick OMEMO toggle is running. */
     private boolean roomOmemoBusy = false;
     private View jumpBottom;
-    /** Unread counter on the "scroll to bottom" button (Telegram-style). */
-    private TextView jumpBottomBadge;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
     private boolean pendingUnreadCaptured = false;
@@ -579,7 +577,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         View encBannerClose = findViewById(R.id.encBannerClose);
         if (encBannerClose != null) encBannerClose.setOnClickListener(v -> hideEncryptionBanner());
         jumpBottom = findViewById(R.id.jumpBottom);
-        jumpBottomBadge = findViewById(R.id.jumpBottomBadge);
         if (jumpBottom != null) jumpBottom.setOnClickListener(v -> scrollToBottom());
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView rv, int dx, int dy) {
@@ -7278,14 +7275,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (jumpBottom == null || adapter == null) return;
             boolean show = adapter.getItemCount() > 0 && !isNearBottom();
             jumpBottom.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (jumpBottomBadge != null) {
-                if (show && pendingUnread > 0) {
-                    jumpBottomBadge.setText(pendingUnread > 99 ? "99+" : String.valueOf(pendingUnread));
-                    jumpBottomBadge.setVisibility(View.VISIBLE);
-                } else {
-                    jumpBottomBadge.setVisibility(View.GONE);
-                }
-            }
             // Стрелка держится над композером и переезжает влево, пока
             // внизу справа открыта лента свёрнутых мини-приложений.
             com.haligali.messenger.miniapp.MiniAppHost.updateJumpBottom(this);
