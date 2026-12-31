@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Category header inside a space: small quiet label above a group of chats. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@color/chats_bg">
+
+    <TextView android:id="@+id/sectionTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="18dp" android:paddingEnd="18dp"
+        android:paddingTop="14dp" android:paddingBottom="4dp"
+        android:textColor="@color/text_secondary"
+        android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
+        android:singleLine="true" android:ellipsize="end"/>
+</LinearLayout>

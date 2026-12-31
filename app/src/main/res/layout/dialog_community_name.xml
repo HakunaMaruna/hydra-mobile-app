@@ -45,6 +45,16 @@
         android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodyLarge"
         android:maxLines="1"/>
 
+    <EditText android:id="@+id/communityDescription" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
+        android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+        android:minHeight="48dp" android:gravity="top"
+        android:inputType="textMultiLine|textCapSentences"
+        android:hint="@string/community_description_hint" android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
+        android:maxLength="500" android:maxLines="3"/>
+
     <TextView android:id="@+id/communityCreate" android:layout_width="match_parent"
         android:layout_height="48dp" android:layout_marginTop="10dp"
         android:gravity="center" android:background="@drawable/bg_select_pill"

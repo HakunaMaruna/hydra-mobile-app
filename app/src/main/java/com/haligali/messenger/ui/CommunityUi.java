@@ -141,8 +141,30 @@ public final class CommunityUi {
         View presence = row.findViewById(R.id.presenceDot);
 
         if (presence != null) presence.setVisibility(View.GONE);
-        if (time != null) time.setText("");
-        if (unread != null) unread.setVisibility(View.GONE);
+        // Aggregate unread count and the latest activity across the space's chats,
+        // so the Spaces list shows at a glance what needs attention.
+        int totalUnread = 0;
+        long lastTs = 0;
+        java.util.Set<String> peers = new java.util.HashSet<>();
+        if (cm.peers != null) peers.addAll(cm.peers);
+        if (cm.localPeers != null) peers.addAll(cm.localPeers);
+        for (String peer : peers) totalUnread += ChatStore.unreadCount(peer);
+        try {
+            for (Conversation c : ChatStore.conversations()) {
+                if (c != null && peers.contains(c.peer) && c.lastTimestamp > lastTs) {
+                    lastTs = c.lastTimestamp;
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (time != null) time.setText(listTime(lastTs));
+        if (unread != null) {
+            if (totalUnread > 0) {
+                unread.setVisibility(View.VISIBLE);
+                unread.setText(totalUnread > 99 ? "99+" : String.valueOf(totalUnread));
+            } else {
+                unread.setVisibility(View.GONE);
+            }
+        }
         if (mention != null) mention.setVisibility(View.GONE);
 
         if (title != null) title.setText(cm.name);

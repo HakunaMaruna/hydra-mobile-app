@@ -48,6 +48,12 @@ public class CommunityActivity extends BaseActivity {
     private ImageButton settingsButton;
     private ChatAdapter adapter;
     private final List<Conversation> chats = new ArrayList<>();
+    /** List rows: Conversation for a chat, String for a category header. */
+    private final List<Object> rows = new ArrayList<>();
+    private ImageView headerPhoto;
+    private TextView headerLetter;
+    private TextView headerStats;
+    private View pinnedCard;
     /** Audience sizes for channel/group rows, like in the chats tab. */
     private final java.util.Map<String, Integer> memberCounts = new java.util.HashMap<>();
     private volatile boolean memberCountsFetching;
@@ -133,6 +139,16 @@ public class CommunityActivity extends BaseActivity {
         title = findViewById(R.id.communityTitle);
         description = findViewById(R.id.communityDescription);
         pinnedPostView = findViewById(R.id.communityPinnedPost);
+        pinnedCard = findViewById(R.id.spacePinnedCard);
+        headerPhoto = findViewById(R.id.spaceHeaderPhoto);
+        headerLetter = findViewById(R.id.spaceHeaderLetter);
+        headerStats = findViewById(R.id.spaceHeaderStats);
+        View headerAvatar = findViewById(R.id.spaceHeaderAvatar);
+        if (headerAvatar != null) headerAvatar.setOnClickListener(v -> {
+            CommunityStore.Community current = CommunityStore.get(this, communityId);
+            if (!canEditSpace(current)) return;
+            try { spacePhotoPicker.launch("image/*"); } catch (Throwable ignored) {}
+        });
         list = findViewById(R.id.communityChats);
         empty = findViewById(R.id.communityEmpty);
 
@@ -149,8 +165,10 @@ public class CommunityActivity extends BaseActivity {
         adapter = new ChatAdapter();
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= chats.size()) return;
-            Conversation c = chats.get(position);
+            if (position < 0 || position >= rows.size()) return;
+            Object rowItem = rows.get(position);
+            if (!(rowItem instanceof Conversation)) return;
+            Conversation c = (Conversation) rowItem;
             Intent open = new Intent(this, ChatKitChatActivity.class);
             open.putExtra(ChatKitChatActivity.EXTRA_PEER, c.peer);
             open.putExtra(ChatKitChatActivity.EXTRA_TITLE,
@@ -158,10 +176,12 @@ public class CommunityActivity extends BaseActivity {
             startActivity(open);
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= chats.size()) return true;
+            if (position < 0 || position >= rows.size()) return true;
+            Object rowItem = rows.get(position);
+            if (!(rowItem instanceof Conversation)) return true;
             CommunityStore.Community current = CommunityStore.get(this, communityId);
             if (!canEditSpace(current)) return true;
-            Conversation c = chats.get(position);
+            Conversation c = (Conversation) rowItem;
             java.util.List<String> actions = new java.util.ArrayList<>();
             actions.add(getString(R.string.community_remove));
             actions.add(getString(R.string.community_set_category));
@@ -1380,9 +1400,52 @@ public class CommunityActivity extends BaseActivity {
             description.setText(desc);
             description.setVisibility(desc.isEmpty() ? View.GONE : View.VISIBLE);
         }
+        if (headerStats != null) {
+            String vis = "public".equals(cm.visibility) ? getString(R.string.space_visibility_public)
+                    : "private".equals(cm.visibility) ? getString(R.string.space_visibility_private)
+                    : getString(R.string.space_visibility_local);
+            int memberCount = cm.members == null ? 0 : cm.members.size();
+            if (memberCount == 0 && cm.owner != null) memberCount = 1;
+            String stats = vis + " · " + getString(R.string.community_count, cm.peers.size())
+                    + " · " + getString(R.string.community_header_members, memberCount);
+            headerStats.setText(stats);
+        }
+        if (headerPhoto != null && headerLetter != null) {
+            boolean hasPhoto = false;
+            if (cm.photo != null && !cm.photo.isEmpty()) {
+                android.graphics.Bitmap bmp = CommunityUi.loadPhoto(this, cm.photo);
+                if (bmp != null) {
+                    if (!CommunityUi.applyPhoto(headerPhoto, this, cm.photo)) {
+                        headerPhoto.setImageBitmap(bmp);
+                    }
+                    hasPhoto = true;
+                }
+            }
+            if (hasPhoto) {
+                headerPhoto.setVisibility(View.VISIBLE);
+                headerLetter.setVisibility(View.GONE);
+            } else if (CommunityUi.isBridgeSpace(cm)) {
+                int pad = Math.round(14 * getResources().getDisplayMetrics().density);
+                headerPhoto.setImageResource(R.drawable.ic_bridge);
+                headerPhoto.setColorFilter(androidx.core.content.ContextCompat.getColor(
+                        this, R.color.hg_primary_text));
+                headerPhoto.setPadding(pad, pad, pad, pad);
+                headerPhoto.setVisibility(View.VISIBLE);
+                headerLetter.setVisibility(View.GONE);
+            } else {
+                headerPhoto.setVisibility(View.GONE);
+                headerPhoto.setColorFilter(null);
+                headerPhoto.setPadding(0, 0, 0, 0);
+                String letter = CommunityUi.monogram(cm.name);
+                headerLetter.setText(letter);
+                headerLetter.setTextSize(letter.codePointCount(0, letter.length()) >= 2 ? 16f : 22f);
+                headerLetter.setVisibility(View.VISIBLE);
+            }
+        }
         if (pinnedPostView != null) {
             String post = cm.pinnedPost == null ? "" : cm.pinnedPost.trim();
             pinnedPostView.setText(post);
+            if (pinnedCard != null) pinnedCard.setVisibility(post.isEmpty() ? View.GONE : View.VISIBLE);
             pinnedPostView.setVisibility(post.isEmpty() ? View.GONE : View.VISIBLE);
         }
         boolean canEdit = canEditSpace(cm);
@@ -1399,6 +1462,23 @@ public class CommunityActivity extends BaseActivity {
                 c = new Conversation(peer, ChatStore.titleFor(peer), "", 0L, false, false);
             }
             chats.add(c);
+        }
+        // Group chats by their category: plain chats first, then each category
+        // as a quiet section header, keeping the chosen order inside a group.
+        rows.clear();
+        java.util.LinkedHashMap<String, List<Conversation>> groups = new java.util.LinkedHashMap<>();
+        for (Conversation c : chats) {
+            String cat = cm.peerCategories == null ? null : cm.peerCategories.get(c.peer);
+            cat = cat == null ? "" : cat.trim();
+            List<Conversation> bucket = groups.get(cat);
+            if (bucket == null) { bucket = new ArrayList<>(); groups.put(cat, bucket); }
+            bucket.add(c);
+        }
+        List<Conversation> plain = groups.remove("");
+        if (plain != null) rows.addAll(plain);
+        for (java.util.Map.Entry<String, List<Conversation>> e : groups.entrySet()) {
+            rows.add(e.getKey());
+            rows.addAll(e.getValue());
         }
         ensureMemberCounts();
         adapter.notifyDataSetChanged();
@@ -1459,18 +1539,48 @@ public class CommunityActivity extends BaseActivity {
     }
 
     private final class ChatAdapter extends BaseAdapter {
-        @Override public int getCount() { return chats.size(); }
-        @Override public Object getItem(int position) { return chats.get(position); }
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
         @Override public long getItemId(int position) { return position; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int position) {
+            return rows.get(position) instanceof String ? 1 : 0;
+        }
+        @Override public boolean isEnabled(int position) {
+            return !(rows.get(position) instanceof String);
+        }
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
+            Object item = rows.get(position);
+            if (item instanceof String) {
+                View header = convertView;
+                if (header == null) header = LayoutInflater.from(CommunityActivity.this)
+                        .inflate(R.layout.item_space_section, parent, false);
+                TextView label = header.findViewById(R.id.sectionTitle);
+                if (label != null) {
+                    label.setText(getString(R.string.community_category_title,
+                            (String) item, categoryCount((String) item)));
+                }
+                return header;
+            }
             View row = convertView;
             if (row == null) row = LayoutInflater.from(CommunityActivity.this)
                     .inflate(R.layout.item_chat, parent, false);
-            Conversation c = chats.get(position);
+            Conversation c = (Conversation) item;
             return CommunityUi.bindChatRow(row, c, memberCounts.getOrDefault(c.peer, 0));
         }
+    }
+
+    private int categoryCount(String category) {
+        int n = 0;
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null || cm.peerCategories == null) return 0;
+        for (Conversation c : chats) {
+            String cat = cm.peerCategories.get(c.peer);
+            if (cat != null && category.equals(cat.trim())) n++;
+        }
+        return n;
     }
 
     private int dp(int v) {

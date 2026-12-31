@@ -49,18 +49,72 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView android:id="@+id/communityDescription"
+    <!-- Space identity card: avatar, description, stats and the pinned post. -->
+    <LinearLayout android:id="@+id/spaceHeaderCard"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingBottom="8dp" android:textColor="@color/text_secondary"
-        android:textAppearance="@style/TextAppearance.HG.BodySmall" android:maxLines="3" android:ellipsize="end"
-        android:visibility="gone"/>
-    <TextView android:id="@+id/communityPinnedPost"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingBottom="8dp" android:textColor="@color/hg_primary_text"
-        android:textAppearance="@style/TextAppearance.HG.Body" android:maxLines="4" android:ellipsize="end"
-        android:visibility="gone"/>
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp" android:orientation="vertical"
+        android:background="@drawable/bg_settings_card"
+        android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="12dp" android:paddingBottom="12dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <FrameLayout android:id="@+id/spaceHeaderAvatar"
+                android:layout_width="56dp" android:layout_height="56dp"
+                android:clickable="true" android:focusable="true">
+                <TextView android:id="@+id/spaceHeaderLetter"
+                    android:layout_width="56dp" android:layout_height="56dp"
+                    android:background="@drawable/avatar_bg" android:gravity="center"
+                    android:textColor="@color/hg_on_primary"
+                    android:textAppearance="@style/TextAppearance.HG.H2"
+                    android:importantForAccessibility="no"/>
+                <ImageView android:id="@+id/spaceHeaderPhoto"
+                    android:layout_width="56dp" android:layout_height="56dp"
+                    android:background="@drawable/avatar_bg" android:outlineProvider="background"
+                    android:clipToOutline="true" android:scaleType="centerCrop"
+                    android:visibility="gone" android:importantForAccessibility="no"
+                    android:contentDescription="@null"/>
+            </FrameLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="12dp"
+                android:orientation="vertical">
+                <TextView android:id="@+id/communityDescription"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary"
+                    android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                    android:maxLines="3" android:ellipsize="end"
+                    android:visibility="gone"/>
+                <TextView android:id="@+id/spaceHeaderStats"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:textColor="@color/hg_primary_text"
+                    android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
+                    android:singleLine="true" android:ellipsize="end"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/spacePinnedCard"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:orientation="horizontal"
+            android:background="@drawable/bg_space_pinned" android:paddingEnd="12dp">
+            <View android:layout_width="3dp" android:layout_height="match_parent"
+                android:background="@color/hg_primary"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="10dp"
+                android:paddingTop="8dp" android:paddingBottom="8dp"
+                android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/community_pinned_label"
+                    android:textColor="@color/hg_primary_text"
+                    android:textAppearance="@style/TextAppearance.HG.Micro"/>
+                <TextView android:id="@+id/communityPinnedPost"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:textColor="@color/text_primary"
+                    android:textAppearance="@style/TextAppearance.HG.Body"
+                    android:maxLines="4" android:ellipsize="end"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">

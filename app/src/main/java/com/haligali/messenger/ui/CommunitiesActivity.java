@@ -441,6 +441,7 @@ public class CommunitiesActivity extends BaseActivity {
                 content.findViewById(R.id.communityHeader), dlg::dismiss);
 
         final EditText name = content.findViewById(R.id.communityName);
+        final EditText descInput = content.findViewById(R.id.communityDescription);
         pendingPhoto = null;
         dialogPhoto = content.findViewById(R.id.communityPhoto);
         dialogLetter = content.findViewById(R.id.communityPhotoLetter);
@@ -469,6 +470,10 @@ public class CommunitiesActivity extends BaseActivity {
                 return;
             }
             CommunityStore.Community cm = CommunityStore.create(this, value);
+            if (cm != null && descInput != null && descInput.getText() != null) {
+                String descValue = descInput.getText().toString().trim();
+                if (!descValue.isEmpty()) CommunityStore.setDescription(this, cm.id, descValue);
+            }
             if (cm != null && pendingPhoto != null) {
                 String path = CommunityUi.savePhoto(this, cm.id, pendingPhoto);
                 if (path != null) CommunityStore.setPhoto(this, cm.id, path);
