@@ -188,6 +188,15 @@ public class ProfileActivity extends BaseActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
+        // Subtle entrance animation for the avatar (Telegram-style).
+        View avatarFrame = findViewById(R.id.avatarFrame);
+        if (avatarFrame != null) {
+            avatarFrame.setAlpha(0f);
+            avatarFrame.setScaleX(0.85f);
+            avatarFrame.setScaleY(0.85f);
+            avatarFrame.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+        }
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
         String jid = getIntent().getStringExtra(EXTRA_JID);
