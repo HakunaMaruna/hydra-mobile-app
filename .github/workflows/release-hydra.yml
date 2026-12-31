@@ -101,7 +101,7 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
-          set -euxo pipefail
+          set -eo pipefail
           TAG="$REF_NAME"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; fi
           OUT="hydra-${TAG#v}.apk"
