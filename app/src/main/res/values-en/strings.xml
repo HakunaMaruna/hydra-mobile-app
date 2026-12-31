@@ -1650,6 +1650,9 @@ cache</string>
     <string name="community_catalog_join_approval">Join by request</string>
     <string name="community_catalog_open">Open space catalog</string>
     <string name="community_catalog_bad_slug">Could not determine the space address</string>
+    <string name="community_catalog_open_space">Open</string>
+    <string name="community_catalog_members">Members: %1$d</string>
+    <string name="community_joined_named">You joined “%1$s”</string>
     <string name="community_listed_toggle">Show in catalog</string>
     <string name="community_banned_title">Blocked</string>
     <string name="community_banned_title_n">Blocked (%1$d)</string>

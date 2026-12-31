@@ -41,6 +41,8 @@ public class CommunitiesActivity extends BaseActivity {
     private boolean showArchived;
     private final android.os.Handler catalogHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable catalogPending;
+    /** Catalog avatars being fetched right now, keyed by slug and photo version. */
+    private final java.util.Set<String> catalogPhotoLoading = new java.util.HashSet<>();
 
     /** Photo picked in the create dialog, saved once the space exists. */
     private Uri pendingPhoto;
@@ -261,40 +263,11 @@ public class CommunitiesActivity extends BaseActivity {
             @Override public long getItemId(int position) { return position; }
             @Override public android.view.View getView(int position, android.view.View convertView,
                                                        android.view.ViewGroup parent) {
-                android.widget.LinearLayout box;
-                TextView title;
-                TextView subtitle;
-                if (convertView instanceof android.widget.LinearLayout) {
-                    box = (android.widget.LinearLayout) convertView;
-                    title = (TextView) box.getChildAt(0);
-                    subtitle = (TextView) box.getChildAt(1);
-                } else {
-                    box = new android.widget.LinearLayout(CommunitiesActivity.this);
-                    box.setOrientation(android.widget.LinearLayout.VERTICAL);
-                    int pad = dp(10);
-                    box.setPadding(pad, pad, pad, pad);
-                    box.setBackgroundResource(R.drawable.tab_ripple);
-                    title = new TextView(CommunitiesActivity.this);
-                    title.setTextColor(androidx.core.content.ContextCompat.getColor(
-                            CommunitiesActivity.this, R.color.text_primary));
-                    title.setTextSize(15f);
-                    com.haligali.messenger.util.FontPrefs.applyStyle(title, android.graphics.Typeface.BOLD);
-                    subtitle = new TextView(CommunitiesActivity.this);
-                    subtitle.setTextColor(androidx.core.content.ContextCompat.getColor(
-                            CommunitiesActivity.this, R.color.text_secondary));
-                    subtitle.setTextSize(13f);
-                    box.addView(title);
-                    box.addView(subtitle);
-                }
-                JSONObject item = rows.get(position);
-                String name = item.optString("name", "");
-                title.setText(name.isEmpty() ? item.optString("slug", "") : name);
-                String desc = item.optString("description", "").trim();
-                String mode = "approval".equals(item.optString("joinMode", "open"))
-                        ? getString(R.string.community_catalog_join_approval)
-                        : getString(R.string.community_catalog_join_open);
-                subtitle.setText(desc.isEmpty() ? mode : desc + " · " + mode);
-                return box;
+                android.view.View row = convertView;
+                if (row == null) row = LayoutInflater.from(CommunitiesActivity.this)
+                        .inflate(R.layout.item_space_catalog, parent, false);
+                bindCatalogRow(row, rows.get(position), this);
+                return row;
             }
         };
         listView.setAdapter(catalogAdapter);
@@ -366,6 +339,128 @@ public class CommunitiesActivity extends BaseActivity {
         });
         dialog.setOnShowListener(d -> load.run());
         dialog.show();
+    }
+
+    /** Draws one Element-style catalog card: avatar, name, description, size and join action. */
+    private void bindCatalogRow(View row, JSONObject item, final android.widget.BaseAdapter adapter) {
+        final String slug = item.optString("slug", "");
+        String name = item.optString("name", "").trim();
+        if (name.isEmpty()) name = slug;
+        String desc = item.optString("description", "").trim();
+        boolean needsApproval = "approval".equals(item.optString("joinMode", "open"));
+        org.json.JSONArray peers = item.optJSONArray("peers");
+        int chats = peers == null ? 0 : peers.length();
+        int members = item.optInt("memberCount", 0);
+        long photoVersion = item.optLong("photoUpdatedAt", 0L);
+
+        TextView photoLetter = row.findViewById(R.id.catalogAvatar);
+        ImageView photo = row.findViewById(R.id.catalogPhoto);
+        TextView title = row.findViewById(R.id.catalogName);
+        TextView descView = row.findViewById(R.id.catalogDescription);
+        TextView meta = row.findViewById(R.id.catalogMeta);
+        TextView join = row.findViewById(R.id.catalogJoin);
+
+        if (title != null) title.setText(name);
+        if (descView != null) {
+            if (desc.isEmpty()) {
+                descView.setVisibility(View.GONE);
+            } else {
+                descView.setText(desc);
+                descView.setVisibility(View.VISIBLE);
+            }
+        }
+        if (meta != null) {
+            // The public catalog sends the number of chats inside. Use the
+            // member count when the server provides it.
+            String size = members > 0 ? getString(R.string.community_catalog_members, members)
+                    : getString(R.string.community_count, chats);
+            String mode = needsApproval ? getString(R.string.community_catalog_join_approval)
+                    : getString(R.string.community_catalog_join_open);
+            meta.setText(size + " · " + mode);
+        }
+
+        if (photo != null && photoLetter != null) {
+            android.graphics.Bitmap bmp = photoVersion > 0
+                    ? SpaceCloudSync.cachedPublicPhoto(slug, photoVersion) : null;
+            if (bmp != null) {
+                photo.setImageBitmap(bmp);
+                photo.setVisibility(View.VISIBLE);
+                photoLetter.setVisibility(View.GONE);
+            } else {
+                photo.setVisibility(View.GONE);
+                String letter = CommunityUi.monogram(name);
+                photoLetter.setText(letter);
+                photoLetter.setTextSize(letter.codePointCount(0, letter.length()) >= 2 ? 15f : 20f);
+                photoLetter.setVisibility(View.VISIBLE);
+                final String key = slug + "|" + photoVersion;
+                if (photoVersion > 0 && slug != null && !slug.isEmpty()
+                        && !catalogPhotoLoading.contains(key)) {
+                    catalogPhotoLoading.add(key);
+                    new Thread(() -> {
+                        SpaceCloudSync.fetchPublicPhoto(slug, photoVersion);
+                        runOnUiThread(() -> {
+                            catalogPhotoLoading.remove(key);
+                            if (isFinishing() || isDestroyed()) return;
+                            adapter.notifyDataSetChanged();
+                        });
+                    }, "space-catalog-photo").start();
+                }
+            }
+        }
+
+        if (join != null) {
+            CommunityStore.Community mine = slug.isEmpty() ? null : CommunityStore.bySlug(this, slug);
+            if (mine != null) {
+                join.setText(R.string.community_catalog_open_space);
+                join.setTextColor(androidx.core.content.ContextCompat.getColor(
+                        this, R.color.hg_primary_text));
+                join.setBackgroundResource(R.drawable.bg_space_join_open);
+                join.setOnClickListener(v -> startActivity(CommunityActivity.intent(this, mine.id)));
+            } else {
+                join.setText(needsApproval ? R.string.community_request_join : R.string.community_join);
+                join.setTextColor(androidx.core.content.ContextCompat.getColor(
+                        this, R.color.hg_on_primary_container));
+                join.setBackgroundResource(R.drawable.bg_space_join_pill);
+                join.setOnClickListener(v -> joinCatalogSpace(slug, adapter));
+            }
+        }
+    }
+
+    /** Joins a public space straight from its catalog card, without the preview dialog. */
+    private void joinCatalogSpace(String rawSlug, final android.widget.BaseAdapter adapter) {
+        final String slug = Usernames.spaceSlug(rawSlug);
+        if (!Usernames.isValidSpaceSlug(slug)) {
+            Toast.makeText(this, R.string.community_catalog_bad_slug, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CommunityStore.Community existing = CommunityStore.bySlug(this, slug);
+        if (existing != null) {
+            startActivity(CommunityActivity.intent(this, existing.id));
+            return;
+        }
+        new Thread(() -> {
+            JSONObject response = SpaceCloudSync.requestJoin(getApplicationContext(), slug, "");
+            JSONObject space = response == null ? null : response.optJSONObject("space");
+            boolean pending = response != null && space != null
+                    && (response.optBoolean("pending", false) || space.optBoolean("pending", false));
+            final CommunityStore.Community joined = !pending && space != null
+                    ? CommunityStore.mergeRemote(getApplicationContext(), space) : null;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (pending) {
+                    Toast.makeText(this, R.string.community_join_requested, Toast.LENGTH_LONG).show();
+                    adapter.notifyDataSetChanged();
+                } else if (joined == null) {
+                    Toast.makeText(this, R.string.community_join_failed, Toast.LENGTH_LONG).show();
+                } else {
+                    refresh();
+                    adapter.notifyDataSetChanged();
+                    Toast.makeText(this, getString(R.string.community_joined_named, joined.name),
+                            Toast.LENGTH_SHORT).show();
+                    startActivity(CommunityActivity.intent(this, joined.id));
+                }
+            });
+        }, "space-join").start();
     }
 
     private void openCatalogSpace(String rawSlug) {

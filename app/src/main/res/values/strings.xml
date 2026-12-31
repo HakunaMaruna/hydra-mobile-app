@@ -1308,6 +1308,9 @@
     <string name="community_catalog_join_approval">Вступление по заявке</string>
     <string name="community_catalog_open">Открыть каталог пространств</string>
     <string name="community_catalog_bad_slug">Не удалось определить адрес пространства</string>
+    <string name="community_catalog_open_space">Открыть</string>
+    <string name="community_catalog_members">Участников: %1$d</string>
+    <string name="community_joined_named">Вы вступили в «%1$s»</string>
     <string name="community_listed_toggle">Показывать в каталоге</string>
     <string name="community_banned_title">Заблокированные</string>
     <string name="community_banned_title_n">Заблокированные (%1$d)</string>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Open action on a catalog card when the user is already a member of the space. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/hg_surface_2"/>
+            <stroke android:width="1dp" android:color="@color/hg_outline"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent"/>
+            <stroke android:width="1dp" android:color="@color/hg_outline"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+</selector>

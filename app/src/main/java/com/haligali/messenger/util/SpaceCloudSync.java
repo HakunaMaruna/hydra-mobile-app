@@ -250,6 +250,62 @@ public final class SpaceCloudSync {
         }
     }
 
+    /** Small in-memory cache of public space avatars, keyed by slug and photo version. */
+    private static final java.util.Map<String, Bitmap> PUBLIC_PHOTOS = new java.util.HashMap<>();
+
+    /** Returns an already loaded public space avatar, or null when it must be fetched. */
+    @Nullable public static Bitmap cachedPublicPhoto(@NonNull String slug, long version) {
+        synchronized (PUBLIC_PHOTOS) { return PUBLIC_PHOTOS.get(slug + "|" + version); }
+    }
+
+    /**
+     * Fetches the avatar of a public space for a catalog card. Blocking call:
+     * run it off the UI thread. Returns null when the space has no photo.
+     */
+    @Nullable public static Bitmap fetchPublicPhoto(@NonNull String slug, long version) {
+        Bitmap cached = cachedPublicPhoto(slug, version);
+        if (cached != null) return cached;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(API + "/public/spaces/"
+                    + URLEncoder.encode(slug, "UTF-8") + "/photo").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("Accept", "image/*");
+            if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) return null;
+            byte[] bytes;
+            try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                if (in == null) return null;
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    if (out.size() + n > 3 * 1024 * 1024) return null;
+                    out.write(buf, 0, n);
+                }
+                bytes = out.toByteArray();
+            }
+            if (bytes.length == 0) return null;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = 2;
+            Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            if (bmp == null) return null;
+            synchronized (PUBLIC_PHOTOS) {
+                if (PUBLIC_PHOTOS.size() > 24) PUBLIC_PHOTOS.clear();
+                PUBLIC_PHOTOS.put(slug + "|" + version, bmp);
+            }
+            return bmp;
+        } catch (java.io.IOException e) {
+            DiagLog.w("SPACE", "catalog photo failed: " + e);
+            return null;
+        } catch (RuntimeException e) {
+            DiagLog.w("SPACE", "catalog photo failed: " + e);
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     @NonNull public static Result<JSONObject> previewResult(@NonNull Context ctx, @NonNull String slug, @Nullable String token) {
         try {
             String route = "/public/spaces/" + URLEncoder.encode(slug, "UTF-8");

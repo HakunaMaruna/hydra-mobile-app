@@ -20,6 +20,8 @@
             android:layout_height="wrap_content" android:layout_weight="1"
             android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
             android:paddingEnd="14dp" android:minHeight="44dp" android:singleLine="true"
+            android:drawableStart="@drawable/ic_search"
+            android:drawablePadding="8dp" android:drawableTint="@color/text_secondary"
             android:imeOptions="actionSearch" android:inputType="text"
             android:hint="@string/community_catalog_hint" android:textColor="@color/text_primary"
             android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -43,5 +45,6 @@
 
     <ListView android:id="@+id/catalogList" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="8dp"
-        android:maxHeight="360dp" android:divider="@null" android:dividerHeight="0dp"/>
+        android:maxHeight="380dp" android:divider="@android:color/transparent"
+        android:dividerHeight="8dp" android:clipToPadding="false"/>
 </LinearLayout>
