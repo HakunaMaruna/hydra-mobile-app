@@ -130,7 +130,7 @@ android {
             applicationIdSuffix ".hydra"
             // Release versioning: derived from -Pvc if provided (CI passes tag number),
             // otherwise falls back to pinned value. Bump versionName for every public release.
-            versionCode ((project.findProperty("vc") ?: 35) as Integer)
+            versionCode 34
             versionName "1.0.35-beta"
             buildConfigField "String", "TEST_USER", "\"hydra\""
             resValue "string", "app_name", "Hydra"

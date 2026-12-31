@@ -80,10 +80,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -o pipefail
-          # Extract version code from tag (e.g. v1.0.34-beta -> 34)
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; fi
+          # Auto-bump versionCode/versionName from tag so releases never reuse the same code
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="${{ inputs.tag }}"; fi
           VC=$(echo "$TAG" | sed -E 's/v[0-9]+\.[0-9]+\.([0-9]+).*/\1/')
-          echo "Building with versionCode=$VC (tag=$TAG)"
+          echo "Auto-bumping to versionCode=$VC versionName=${TAG#v}"
+          sed -i "s/versionCode [0-9]*/versionCode $VC/" app/build.gradle
+          sed -i "s/versionName \"1\.0\.[0-9]*-beta\"/versionName \"${TAG#v}\"/" app/build.gradle
           for i in 1 2 3; do
             if ./gradlew :app:assembleHydraRelease :app:bundleHydraRelease --no-daemon -Pvc="$VC" 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
@@ -129,6 +132,7 @@ jobs:
           export RELEASE_VERSION="${TAG#v}"
           export RELEASE_TAG="$TAG"
           export REPO_SLUG="${{ github.repository }}"
+          export VC="$VC"
           python3 - <<'PY'
           import hashlib
           import json
@@ -140,9 +144,7 @@ jobs:
           tag = os.environ["RELEASE_VERSION"]
           full_tag = os.environ["RELEASE_TAG"]
           repo = os.environ["REPO_SLUG"]
-          gradle = Path("app/build.gradle").read_text(encoding="utf-8")
-          block = gradle[gradle.index("hydra {"):]
-          vc = int(re.search(r"versionCode\s+(\d+)", block).group(1))
+          vc = int(os.environ.get("VC", "35"))
           apk = Path(f"hydra-{tag}.apk")
           manifest = {
               "schema": 1,
