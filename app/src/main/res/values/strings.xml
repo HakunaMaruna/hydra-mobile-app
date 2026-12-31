@@ -2066,4 +2066,98 @@ Fingerprint: %2$s</string>
     <string name="password_policy_hint">8–256 символов, минимум одна буква и одна цифра</string>
 
     <string name="auth_invalid_credentials">Неверный логин или пароль</string>
+
+    <!-- Room profile (Telegram-style channel/group info) -->
+    <string name="room_profile_title">Информация</string>
+    <string name="room_profile_edit">Изменить</string>
+    <string name="room_profile_link_label">Ссылка</string>
+    <string name="room_profile_notifications">Уведомления</string>
+    <string name="room_profile_notifications_on">Включены</string>
+    <string name="room_profile_notifications_off">Без звука</string>
+    <string name="room_profile_muted_until">Без звука до %1$s</string>
+    <string name="room_profile_members">Участники</string>
+    <string name="room_profile_subscribers">Подписчики</string>
+    <string name="room_profile_members_hint">Список участников</string>
+    <string name="room_profile_subscribers_hint">Список подписчиков</string>
+    <string name="room_profile_settings">Настройки</string>
+    <string name="room_profile_media_title">Общие материалы</string>
+    <string name="room_type_channel_public">Публичный канал</string>
+    <string name="room_type_channel_private">Приватный канал</string>
+    <string name="room_type_group_public">Публичная группа</string>
+    <string name="room_type_group_private">Частная группа</string>
+    <string name="group_info_menu">Информация о группе</string>
+    <string name="channel_info_menu">Информация о канале</string>
+
+    <!-- Shared media tabs -->
+    <string name="media_tab_media">Медиа</string>
+    <string name="media_tab_files">Файлы</string>
+    <string name="media_tab_links">Ссылки</string>
+    <string name="media_tab_music">Музыка</string>
+    <string name="media_tab_voice">Голосовые</string>
+    <string name="media_tab_gif">GIF</string>
+    <string name="media_empty_media">В этом чате пока нет фото и видео</string>
+    <string name="media_empty_files">В этом чате пока нет файлов</string>
+    <string name="media_empty_links">В этом чате пока нет ссылок</string>
+    <string name="media_empty_music">В этом чате пока нет аудиозаписей</string>
+    <string name="media_empty_voice">В этом чате пока нет голосовых сообщений</string>
+    <string name="media_empty_gif">В этом чате пока нет GIF</string>
+    <string name="media_voice_item">Голосовое сообщение</string>
+    <string name="media_audio_item">Аудиозапись</string>
+    <string name="media_file_item">Файл</string>
+    <string name="media_copy_link">Ссылка скопирована</string>
+
+    <!-- Mute picker -->
+    <string name="mute_dialog_title">Уведомления</string>
+    <string name="mute_turn_on">Включить звук</string>
+    <string name="mute_1h">На 1 час</string>
+    <string name="mute_8h">На 8 часов</string>
+    <string name="mute_1d">На 1 день</string>
+    <string name="mute_1w">На 1 неделю</string>
+    <string name="mute_1m">На 1 месяц</string>
+    <string name="mute_forever">Навсегда</string>
+
+    <!-- Group slow mode -->
+    <string name="group_slow_mode_title">Медленный режим</string>
+    <string name="slow_mode_off">Выключен</string>
+    <string name="slow_mode_10s">10 секунд</string>
+    <string name="slow_mode_30s">30 секунд</string>
+    <string name="slow_mode_1m">1 минута</string>
+    <string name="slow_mode_5m">5 минут</string>
+    <string name="slow_mode_15m">15 минут</string>
+    <string name="slow_mode_1h">1 час</string>
+    <string name="group_slow_mode_wait">Медленный режим: подождите %1$d сек.</string>
+    <string name="group_perm_send_blocked">Отправлять сообщения в этой группе могут только администраторы</string>
+
+    <!-- Group member permissions -->
+    <string name="group_permissions_title">Права участников</string>
+    <string name="group_permissions_row_hint">Что разрешено участникам группы</string>
+    <string name="group_permissions_hint">Владелец и администраторы могут отправлять всё независимо от этих настроек.</string>
+    <string name="group_permissions_readonly">Изменять права может только владелец группы.</string>
+    <string name="group_permissions_messages">Сообщения</string>
+    <string name="group_permissions_members">Участники</string>
+    <string name="perm_send_messages">Отправка сообщений</string>
+    <string name="perm_send_messages_hint">Текст, эмодзи и форматирование</string>
+    <string name="perm_send_media">Фото и видео</string>
+    <string name="perm_send_media_hint">Изображения и видеозаписи</string>
+    <string name="perm_send_voice">Голосовые сообщения</string>
+    <string name="perm_send_voice_hint">Аудиосообщения, записанные в чате</string>
+    <string name="perm_send_files">Документы</string>
+    <string name="perm_send_files_hint">Файлы любого формата</string>
+    <string name="perm_send_stickers">Стикеры и GIF</string>
+    <string name="perm_send_stickers_hint">Стикеры и анимированные картинки</string>
+    <string name="perm_send_polls">Опросы</string>
+    <string name="perm_send_polls_hint">Создание опросов</string>
+    <string name="perm_send_links">Ссылки</string>
+    <string name="perm_send_links_hint">Встраивание ссылок в сообщения</string>
+    <string name="perm_add_members">Добавлять участников</string>
+    <string name="perm_add_members_hint">Приглашать новых людей в группу</string>
+    <string name="perm_pin_messages">Закреплять сообщения</string>
+    <string name="perm_pin_messages_hint">Закреплять и откреплять сообщения</string>
+    <string name="perm_change_info">Менять информацию о группе</string>
+    <string name="perm_change_info_hint">Название, фото и описание</string>
+
+    <!-- Removed users -->
+    <string name="group_removed_users_title">Удалённые пользователи</string>
+    <string name="group_removed_users_row_hint">Забаненные участники</string>
+    <string name="group_removed_users_empty">В этой группе нет удалённых пользователей</string>
 </resources>

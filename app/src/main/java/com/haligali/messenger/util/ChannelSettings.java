@@ -324,4 +324,48 @@ public final class ChannelSettings {
 
     @NonNull public static String avatar(@NonNull Context ctx, @NonNull String peer) { return sp(ctx).getString(k(peer, "avatar"), ""); }
     public static void setAvatar(@NonNull Context ctx, @NonNull String peer, @Nullable String avatarUri) { sp(ctx).edit().putString(k(peer, "avatar"), avatarUri == null ? "" : avatarUri).apply(); }
+
+    // ---- Slow mode (groups) ----
+    /** Seconds a non-admin member must wait between messages; 0 = off. */
+    public static int slowModeSeconds(@NonNull Context ctx, @NonNull String peer) {
+        return sp(ctx).getInt(k(peer, "slow_mode"), 0);
+    }
+
+    public static void setSlowModeSeconds(@NonNull Context ctx, @NonNull String peer, int seconds) {
+        sp(ctx).edit().putInt(k(peer, "slow_mode"), Math.max(0, seconds)).apply();
+    }
+
+    // ---- Per-group member permissions (Telegram-style, default allowed) ----
+    public static final String PERM_SEND_MESSAGES = "send_messages";
+    public static final String PERM_SEND_MEDIA = "send_media";
+    public static final String PERM_SEND_VOICE = "send_voice";
+    public static final String PERM_SEND_FILES = "send_files";
+    public static final String PERM_SEND_STICKERS = "send_stickers";
+    public static final String PERM_SEND_POLLS = "send_polls";
+    public static final String PERM_SEND_LINKS = "send_links";
+    public static final String PERM_ADD_MEMBERS = "add_members";
+    public static final String PERM_PIN_MESSAGES = "pin_messages";
+    public static final String PERM_CHANGE_INFO = "change_info";
+
+    public static boolean permission(@NonNull Context ctx, @NonNull String peer, @NonNull String key) {
+        return sp(ctx).getBoolean(k(peer, "perm_" + key), true);
+    }
+
+    public static void setPermission(@NonNull Context ctx, @NonNull String peer,
+                                     @NonNull String key, boolean allowed) {
+        sp(ctx).edit().putBoolean(k(peer, "perm_" + key), allowed).apply();
+    }
+
+    // ---- Client-side slow-mode clock (per room, process lifetime is enough) ----
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> LAST_SENT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static long lastSentAt(@NonNull String peer) {
+        Long t = LAST_SENT.get(peer);
+        return t == null ? 0L : t;
+    }
+
+    public static void setLastSentAt(@NonNull String peer, long ms) {
+        LAST_SENT.put(peer, ms);
+    }
 }

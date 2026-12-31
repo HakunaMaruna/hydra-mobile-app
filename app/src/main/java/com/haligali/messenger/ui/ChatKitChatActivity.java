@@ -1137,6 +1137,36 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         botStartBar.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
+    /**
+     * Group rules for regular members: granular send permission and slow mode.
+     * Owners, admins and moderators bypass both. Returns true when the send
+     * must be stopped (a toast explains why).
+     */
+    private boolean blockedByGroupRules(String permKey) {
+        if (peer == null) return false;
+        if (ChatStore.typeOf(peer) != com.haligali.messenger.model.ChatType.GROUP) return false;
+        String role = channelRole == null ? "" : channelRole;
+        boolean manager = "OWNER".equals(role) || "ADMIN".equals(role) || "MODERATOR".equals(role);
+        if (manager) return false;
+        if (permKey != null && !com.haligali.messenger.util.ChannelSettings.permission(this, peer, permKey)) {
+            Toast.makeText(this, R.string.group_perm_send_blocked, Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        int slow = com.haligali.messenger.util.ChannelSettings.slowModeSeconds(this, peer);
+        if (slow > 0) {
+            long last = com.haligali.messenger.util.ChannelSettings.lastSentAt(peer);
+            long now = System.currentTimeMillis();
+            long wait = slow * 1000L - (now - last);
+            if (last > 0 && wait > 0) {
+                long secs = Math.max(1, (wait + 999) / 1000);
+                Toast.makeText(this, getString(R.string.group_slow_mode_wait, secs), Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            com.haligali.messenger.util.ChannelSettings.setLastSentAt(peer, now);
+        }
+        return false;
+    }
+
     // ---------------- text ----------------
     private void sendText() {
         String plain = input.getText().toString().trim();
@@ -1165,6 +1195,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }, "send-edit").start();
             return;
         }
+        if (blockedByGroupRules(com.haligali.messenger.util.ChannelSettings.PERM_SEND_MESSAGES)) return;
         input.setText("");
         if (richPanel != null) richPanel.collapse();
         com.haligali.messenger.util.DraftStore.clear(this, peer);
@@ -1750,6 +1781,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         }
 
         private void sendPickedMedia(Uri uri, String kind, String caption, boolean noCompress) {
+            String perm = com.haligali.messenger.util.MediaStore.KIND_VOICE.equals(kind)
+                    ? com.haligali.messenger.util.ChannelSettings.PERM_SEND_VOICE
+                    : com.haligali.messenger.util.MediaStore.KIND_FILE.equals(kind)
+                            ? com.haligali.messenger.util.ChannelSettings.PERM_SEND_FILES
+                            : com.haligali.messenger.util.ChannelSettings.PERM_SEND_MEDIA;
+            if (blockedByGroupRules(perm)) return;
             final String[] reply = captureReplyForSend();
             Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
             sender.sendMedia(uri, kind, caption, noCompress, reply[0], reply[1], mediaSendCallback());
@@ -5112,7 +5149,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             // for a MUC room and "write" only toasted "user not found").
             if (ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP) {
-                openChannelSettings(false);
+                // Telegram flow: header tap opens the room profile; the profile's
+                // gear leads to the management screen for owners/admins.
+                openRoomProfile();
                 return;
             }
             // Боты — в профиль бота, а не в обычный профиль пользователя.
@@ -5344,6 +5383,21 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             i.putExtra(ChannelSettingsActivity.EXTRA_JID, peer);
             i.putExtra(ChannelSettingsActivity.EXTRA_TITLE, titleBase);
             i.putExtra(ChannelSettingsActivity.EXTRA_INVITE, invite);
+            startActivity(i);
+        }
+
+        private void openRoomProfile() {
+            if (peer == null) return;
+            android.content.Intent i = new android.content.Intent(this, RoomProfileActivity.class);
+            i.putExtra(RoomProfileActivity.EXTRA_JID, peer);
+            i.putExtra(RoomProfileActivity.EXTRA_TITLE, titleBase);
+            startActivity(i);
+        }
+
+        private void openRoomMembers() {
+            if (peer == null) return;
+            android.content.Intent i = new android.content.Intent(this, RoomMembersActivity.class);
+            i.putExtra(RoomMembersActivity.EXTRA_ROOM, peer);
             startActivity(i);
         }
 
@@ -6107,6 +6161,14 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
         }
 
+        /** Telegram-style mute picker: 1h / 8h / 1d / 1w / 1m / forever. */
+        private void showMuteOptions() {
+            MuteDialog.show(this, peer, () -> {
+                updateMuteIcon();
+                bindHeaderStatus();
+            });
+        }
+
         /**
          * Lock in the chat header. A chat is encrypted by default; turning the lock
          * off is the unusual step, so it asks first and can be cancelled.
@@ -6360,7 +6422,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     this::showSearchInChat));
             items.add(ChatMenu.Item.of(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on,
                     getString(muted ? R.string.unmute_chat : R.string.mute_chat),
-                    this::toggleMute));
+                    this::showMuteOptions));
             items.add(ChatMenu.Item.of(R.drawable.ic_settings,
                     getString(R.string.menu_wallpaper),
                     this::openWallpaperSettings));
@@ -6438,6 +6500,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
          */
         private void addChannelItems(java.util.List<ChatMenu.Item> items) {
             boolean group = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            items.add(ChatMenu.Item.of(R.drawable.ic_info,
+                    getString(group ? R.string.group_info_menu : R.string.channel_info_menu),
+                    this::openRoomProfile));
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
                     getString(group ? R.string.group_autodelete_label : R.string.channel_autodelete),
                     this::showAutoDeleteDialog));
@@ -6445,7 +6510,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (group) {
                 items.add(ChatMenu.Item.of(R.drawable.ic_group,
                         getString(R.string.group_members_title),
-                        () -> openChannelSettings(false)));
+                        this::openRoomMembers));
             }
             // Only the creator (owner) manages the room and appoints admins.
             boolean owner = "OWNER".equals(channelRole);

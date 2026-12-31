@@ -86,6 +86,11 @@ public class ChannelSettingsActivity extends BaseActivity {
     private boolean bindingPublished;
     private boolean bindingAdminsOnly;
     private boolean bindingPrivate;
+    // Group-only extras: slow mode, granular permissions and removed users.
+    private View slowModeCard;
+    private TextView slowModeValue;
+    private View permissionsCard;
+    private View removedUsersCard;
 
     // Public address (@username) and invite links with expiry / usage limit.
     private TextView channelUsername;
@@ -339,6 +344,27 @@ public class ChannelSettingsActivity extends BaseActivity {
                 }, "room-admins-only").start();
             });
         }
+
+        slowModeCard = findViewById(R.id.slowModeCard);
+        slowModeValue = findViewById(R.id.slowModeValue);
+        permissionsCard = findViewById(R.id.permissionsCard);
+        removedUsersCard = findViewById(R.id.removedUsersCard);
+        if (slowModeCard != null) slowModeCard.setVisibility(View.GONE);
+        if (permissionsCard != null) permissionsCard.setVisibility(View.GONE);
+        if (removedUsersCard != null) removedUsersCard.setVisibility(View.GONE);
+        if (slowModeCard != null) slowModeCard.setOnClickListener(v -> showSlowModeDialog());
+        if (permissionsCard != null) permissionsCard.setOnClickListener(v -> {
+            android.content.Intent pi = new android.content.Intent(this, GroupPermissionsActivity.class);
+            pi.putExtra(GroupPermissionsActivity.EXTRA_JID, roomJid);
+            pi.putExtra(GroupPermissionsActivity.EXTRA_EDIT, roomOwner);
+            startActivity(pi);
+        });
+        if (removedUsersCard != null) removedUsersCard.setOnClickListener(v -> {
+            android.content.Intent ri = new android.content.Intent(this, RemovedUsersActivity.class);
+            ri.putExtra(RemovedUsersActivity.EXTRA_ROOM, roomJid);
+            startActivity(ri);
+        });
+        bindSlowModeValue();
 
         channelUsername = findViewById(R.id.channelUsername);
         channelPublicLink = findViewById(R.id.channelPublicLink);
@@ -928,6 +954,15 @@ public class ChannelSettingsActivity extends BaseActivity {
                 }
                 if (adminsOnlyCard != null && isGroupRoom) {
                     adminsOnlyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                if (slowModeCard != null) {
+                    slowModeCard.setVisibility(isGroupRoom && owner ? View.VISIBLE : View.GONE);
+                }
+                if (permissionsCard != null) {
+                    permissionsCard.setVisibility(isGroupRoom ? View.VISIBLE : View.GONE);
+                }
+                if (removedUsersCard != null) {
+                    removedUsersCard.setVisibility(isGroupRoom && admin ? View.VISIBLE : View.GONE);
                 }
                 if (addAdminButton != null) {
                     addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
@@ -1563,6 +1598,46 @@ public class ChannelSettingsActivity extends BaseActivity {
                 .setItems(labels, (d, which) -> {
                     ChannelSettings.setAutoDeleteSeconds(this, roomJid, vals[which]);
                     bindAutoDelete();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    // Telegram-style slow mode: non-admin members may post once per interval.
+    private static final int[] SLOW_MODE_VALUES = {0, 10, 30, 60, 300, 900, 3600};
+    private static final int[] SLOW_MODE_LABELS = {
+            R.string.slow_mode_off, R.string.slow_mode_10s, R.string.slow_mode_30s,
+            R.string.slow_mode_1m, R.string.slow_mode_5m, R.string.slow_mode_15m,
+            R.string.slow_mode_1h
+    };
+
+    private String slowModeLabel(int seconds) {
+        for (int i = 0; i < SLOW_MODE_VALUES.length; i++) {
+            if (SLOW_MODE_VALUES[i] == seconds) return getString(SLOW_MODE_LABELS[i]);
+        }
+        return getString(R.string.slow_mode_off);
+    }
+
+    private void bindSlowModeValue() {
+        if (slowModeValue == null) return;
+        slowModeValue.setText(slowModeLabel(ChannelSettings.slowModeSeconds(this, roomJid)));
+    }
+
+    private void showSlowModeDialog() {
+        if (!roomOwner) return;
+        int current = ChannelSettings.slowModeSeconds(this, roomJid);
+        final String[] labels = new String[SLOW_MODE_LABELS.length];
+        int checked = 0;
+        for (int i = 0; i < SLOW_MODE_LABELS.length; i++) {
+            labels[i] = getString(SLOW_MODE_LABELS[i]);
+            if (SLOW_MODE_VALUES[i] == current) checked = i;
+        }
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.group_slow_mode_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    ChannelSettings.setSlowModeSeconds(this, roomJid, SLOW_MODE_VALUES[which]);
+                    bindSlowModeValue();
+                    d.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

@@ -14,6 +14,8 @@ import java.util.Map;
 public final class MuteStore {
     private static final String PREF = "chat_mute";
     private static final String KEY_PREFIX = "m_";
+    /** Expiry timestamp of a timed mute; absent = muted forever. */
+    private static final String UNTIL_PREFIX = "mu_";
 
     private MuteStore() {}
 
@@ -25,14 +27,45 @@ public final class MuteStore {
         return KEY_PREFIX + (peer == null ? "" : peer.toLowerCase());
     }
 
+    private static String untilKey(String peer) {
+        return UNTIL_PREFIX + (peer == null ? "" : peer.toLowerCase());
+    }
+
     public static boolean isMuted(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return false;
-        return sp(ctx).getBoolean(key(peer), false);
+        SharedPreferences p = sp(ctx);
+        String k = key(peer);
+        if (!p.getBoolean(k, false)) return false;
+        long until = p.getLong(untilKey(peer), 0L);
+        if (until > 0L && until <= System.currentTimeMillis()) {
+            // Timed mute has expired: drop the flag so it never lingers.
+            p.edit().putBoolean(k, false).remove(untilKey(peer)).apply();
+            return false;
+        }
+        return true;
     }
 
     public static void setMuted(@Nullable Context ctx, @Nullable String peer, boolean muted) {
         if (ctx == null || peer == null) return;
-        sp(ctx).edit().putBoolean(key(peer), muted).apply();
+        // Manual on/off always means "forever" (no pending expiry).
+        sp(ctx).edit().putBoolean(key(peer), muted).remove(untilKey(peer)).apply();
+    }
+
+    /** Mute for a duration (Telegram-style); {@code durationMs <= 0} mutes forever. */
+    public static void muteFor(@Nullable Context ctx, @Nullable String peer, long durationMs) {
+        if (ctx == null || peer == null) return;
+        long until = durationMs > 0L ? System.currentTimeMillis() + durationMs : 0L;
+        SharedPreferences.Editor e = sp(ctx).edit().putBoolean(key(peer), true);
+        if (until > 0L) e.putLong(untilKey(peer), until);
+        else e.remove(untilKey(peer));
+        e.apply();
+    }
+
+    /** @return 0 when not muted, {@link Long#MAX_VALUE} for an endless mute, else the expiry time. */
+    public static long mutedUntil(@Nullable Context ctx, @Nullable String peer) {
+        if (!isMuted(ctx, peer)) return 0L;
+        long until = sp(ctx).getLong(untilKey(peer), 0L);
+        return until > 0L ? until : Long.MAX_VALUE;
     }
 
     /** @return the new muted state. */
@@ -48,7 +81,8 @@ public final class MuteStore {
         Map<String, ?> all = sp(ctx).getAll();
         for (Map.Entry<String, ?> e : all.entrySet()) {
             if (e.getKey().startsWith(KEY_PREFIX) && Boolean.TRUE.equals(e.getValue())) {
-                count++;
+                String peer = e.getKey().substring(KEY_PREFIX.length());
+                if (!peer.isEmpty() && isMuted(ctx, peer)) count++;
             }
         }
         return count;
@@ -63,7 +97,7 @@ public final class MuteStore {
             if (e.getKey().startsWith(KEY_PREFIX) && Boolean.TRUE.equals(e.getValue())) {
                 // Strip the prefix to get the peer
                 String peer = e.getKey().substring(KEY_PREFIX.length());
-                if (!peer.isEmpty()) {
+                if (!peer.isEmpty() && isMuted(ctx, peer)) {
                     result.add(peer);
                 }
             }

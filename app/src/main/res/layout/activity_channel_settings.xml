@@ -208,6 +208,72 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             </LinearLayout>
 
+            <!-- Group owner: slow mode between member messages. -->
+            <LinearLayout android:id="@+id/slowModeCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                android:clickable="true" android:focusable="true" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_clock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/group_slow_mode_title" android:textColor="@color/text_primary"
+                        android:textAppearance="@style/TextAppearance.HG.Body"/>
+                    <TextView android:id="@+id/slowModeValue" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+            </LinearLayout>
+
+            <!-- Group: granular member permissions. -->
+            <LinearLayout android:id="@+id/permissionsCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                android:clickable="true" android:focusable="true" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_shield" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/group_permissions_title" android:textColor="@color/text_primary"
+                        android:textAppearance="@style/TextAppearance.HG.Body"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" android:text="@string/group_permissions_row_hint"
+                        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+            </LinearLayout>
+
+            <!-- Group managers: banned members list with unban. -->
+            <LinearLayout android:id="@+id/removedUsersCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="56dp"
+                android:background="@drawable/bg_card" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                android:clickable="true" android:focusable="true" android:visibility="gone">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_users" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/group_removed_users_title" android:textColor="@color/text_primary"
+                        android:textAppearance="@style/TextAppearance.HG.Body"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" android:text="@string/group_removed_users_row_hint"
+                        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+            </LinearLayout>
+
             <!-- Owner/admin: author signature under posts. -->
             <LinearLayout android:id="@+id/signatureCard" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="8dp"
