@@ -86,6 +86,7 @@ from hg_panel.tickets import (  # noqa: F401
 )
 
 # ---------------- Files (panel file manager) ----------------
+from hg_panel.site_traffic import site_traffic_snapshot  # noqa: F401
 from hg_panel.files import (  # noqa: F401
     list_files, save_upload, delete_file, ensure_uploads_dir,
     MAX_UPLOAD_SIZE, ALLOWED_EXT,
@@ -128,7 +129,8 @@ from hg_panel.public_api import (  # noqa: F401
     public_bot_avatar, public_bots,
     _assign_default_avatar,
     public_roles, public_rooms, public_sticker_install, public_sticker_list,
-    public_sticker_publish, public_users, register_public, room_tags_set,
+    public_sticker_publish, public_user_stickers_list, public_user_sticker_install,
+    public_user_sticker_uninstall, public_users, register_public, room_tags_set,
     verify_captcha,
 )
 
@@ -156,6 +158,8 @@ from hg_panel import submissions  # noqa: F401
 from hg_panel import botfather_api  # noqa: F401
 from hg_panel import bot_moderation  # noqa: F401
 from hg_panel import pins as pins_api  # noqa: F401
+from hg_panel import account_security  # noqa: F401
+from hg_panel import mail_admin  # noqa: F401
 
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
@@ -433,6 +437,8 @@ def _miniapp_error_code(code):
     """
     if str(code or "").startswith("url_http_"):
         return 502
+    if str(code or "").startswith("missing_fields"):
+        return 400
     return {
         "not_found": 404,
         "forbidden": 403,
@@ -451,6 +457,10 @@ def _miniapp_error_code(code):
         "url_redirect": 502,
         "url_too_many_redirects": 502,
         "miniapp_forbidden": 403,
+        # Управление мини-приложениями/фото из панели BotFather
+        "bad_photo_format": 400,
+        "photo_too_large": 413,
+        "photo_save_failed": 502,
         # Модерация ботов BotFather
         "moderation_pending": 403,
         "moderation_rejected": 403,
@@ -653,6 +663,16 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/auth/register" and method == "POST":
             return True
+        # App account security: public password reset / login 2FA step and
+        # per-account security endpoints (Basic auth checked inside handlers).
+        if path in ("/api/auth/login/check", "/api/auth/login/verify",
+                    "/api/auth/password/forgot", "/api/auth/password/reset") and method == "POST":
+            return True
+        if path in ("/api/me/security", "/api/me/security/app-password",
+                    "/api/me/security/email-receive") and method == "GET":
+            return True
+        if path.startswith("/api/me/security/") and method == "POST":
+            return True
         if method == "POST" and (path == "/api/public/stickers"
                                  or re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path)):
             return True
@@ -700,13 +720,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/miniapps/initdata" and method == "POST":
             return True
         if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps",
-                    "/api/v1/botfather/widgets") and method in ("GET", "POST"):
+                    "/api/v1/botfather/widgets", "/api/v1/botfather/miniapps") and method in ("GET", "POST"):
             return True
-        if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path):
+        if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token|/photo)?", path):
+            return True
+        if method == "GET" and re.fullmatch(r"/api/v1/botfather/miniapps/[a-z0-9_]+/photo", path):
             return True
         if method == "POST" and (re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/token", path)
                                  or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/update", path)
-                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/delete", path)):
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/delete", path)
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/photo", path)
+                                 or re.fullmatch(r"/api/v1/botfather/miniapps/[a-z0-9_]+/(update|privacy|photo)", path)):
             return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
@@ -1060,6 +1084,30 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"pins": pins_api.get_pins(_me)})
+            if path == "/api/me/security":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _st = account_security.get_status(_me)
+                if _st is None:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                return self.send_json(_st)
+            if path == "/api/me/security/app-password":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _st = account_security.app_password_status(_me.split("@", 1)[0])
+                if _st is None:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                return self.send_json(_st)
+            if path == "/api/me/security/email-receive":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _st = account_security.get_email_receive(_me.split("@", 1)[0])
+                if _st is None:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                return self.send_json(_st)
             if path == "/api/me/spaces":
                 if not _rate_hit("me_spaces", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1092,6 +1140,12 @@ class Handler(BaseHTTPRequestHandler):
                     days = 30
                 days = max(1, min(days, 90))
                 self.send_json(kpi_summary(days=days))
+
+            elif path == "/api/site/traffic":
+                qs = urllib.parse.parse_qs(parsed.query)
+                rk = ((qs.get("range") or ["24h"])[0] or "24h").strip().lower()
+                if rk not in ("1h","24h","7d","30d"): rk = "24h"
+                self.send_json(cached("site_traffic_"+rk, 15, lambda rk=rk: site_traffic_snapshot(rk)))
             elif path == "/api/users":
                 qs = urllib.parse.parse_qs(parsed.query)
                 def _q(name, default=""):
@@ -1383,6 +1437,13 @@ class Handler(BaseHTTPRequestHandler):
                     if pack is None:
                         return self.send_json({"error": "not_found"}, 404)
                     self.send_json(pack)
+                elif rest.startswith("users/") and rest.endswith("/stickers/installed"):
+                    if not _rate_hit("public_user_stickers", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    user_id = urllib.parse.unquote(rest[len("users/"):-len("/stickers/installed")])
+                    _qs = urllib.parse.parse_qs(parsed.query)
+                    _hash = (_qs.get("hash") or [None])[0]
+                    self.send_json(public_user_stickers_list(user_id, _hash))
                 elif rest.startswith("miniapps/review/"):
                     # Одноразовая ссылка ревьюера: проверяем токен заявки,
                     # ставим короткий cookie для Caddy/JS-гейта и открываем
@@ -1407,6 +1468,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
+                elif rest.startswith("miniapps/") and rest.endswith("/photo"):
+                    # Фото мини-приложения: только для публичных и не приватных
+                    # элементов; приватный не раскрывает даже факт наличия файла.
+                    if not _rate_hit("public_miniapp_photo", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _mid = urllib.parse.unquote(rest[len("miniapps/"):-len("/photo")].strip("/"))
+                    _got = botfather_api.public_miniapp_photo(_mid)
+                    if not _got:
+                        return self.send_json({"error": "not_found"}, 404)
+                    return self.send_image(_got[0], _got[1], "public, max-age=3600")
                 elif rest.startswith("miniapps/") and rest.endswith("/ratings"):
                     # Public ratings summary; cheap but still rate-limited to
                     # prevent scraping/noisy polling.
@@ -1856,8 +1927,10 @@ class Handler(BaseHTTPRequestHandler):
 
             # --- BotFather mini app (P3): owner-scoped GET. Подписанный
             # initData приходит в query (см. _miniapp_uid).
-            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets")
-                    or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path)):
+            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets",
+                         "/api/v1/botfather/miniapps")
+                    or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token|/photo)?", path)
+                    or re.fullmatch(r"/api/v1/botfather/miniapps/[a-z0-9_]+/photo", path)):
                 if not _rate_hit("botfather_get", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _bqs = urllib.parse.parse_qs(parsed.query)
@@ -1866,6 +1939,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if path == "/api/v1/botfather/bots":
                     return self.send_json(botfather_api.list_bots(_uid))
+                if path == "/api/v1/botfather/miniapps":
+                    _res, _err = botfather_api.list_miniapps(_uid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_json(_res)
+                _bphoto = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/photo", path)
+                if _bphoto:
+                    _got, _err = botfather_api.bot_photo(_uid, _bphoto.group(1))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_image(_got[0], _got[1], "private, max-age=300")
+                _mphoto = re.fullmatch(r"/api/v1/botfather/miniapps/([a-z0-9_]+)/photo", path)
+                if _mphoto:
+                    _got, _err = botfather_api.miniapp_photo(_uid, _mphoto.group(1))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_image(_got[0], _got[1], "private, max-age=300")
                 if path == "/api/v1/botfather/apps":
                     _items, _err = submissions.list_mine(_uid)
                     if _err:
@@ -1911,6 +2001,15 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, _miniapp_error_code(_err))
                 return self.send_json({"ok": True, "status": _st})
+
+            if path == "/api/mail/status":
+                if not _rate_hit("mail_admin", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                return self.send_json(mail_admin.status())
+            if path == "/api/mail/mailboxes":
+                if not _rate_hit("mail_admin", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                return self.send_json(mail_admin.list_mailboxes())
 
             _cg = re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)(/comments)?", path)
             if _cg:
@@ -2360,6 +2459,168 @@ class Handler(BaseHTTPRequestHandler):
                              "not_requested": 404}.get(_err, 400)
                     return self.send_json({"error": _err}, _code)
                 return self.send_json({"space": _space})
+            if path in ("/api/auth/login/check", "/api/auth/login/verify"):
+                _ip = self.client_ip()
+                if not _rate_hit("auth_login_2fa", _ip, 60, 300):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _u = body.get("username")
+                _pw = body.get("password")
+                if path == "/api/auth/login/check":
+                    _res, _err = account_security.check_login_password(_u, _pw, _ip)
+                else:
+                    _res, _err = account_security.verify_login_totp(_u, _pw, body.get("code"), _ip)
+                if _err:
+                    _code = {"rate_limited": 429, "totp_unavailable": 503}.get(_err, 401)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json(_res)
+            if path == "/api/auth/password/forgot":
+                _res, _err = account_security.forgot_password(body.get("identifier"), self.client_ip())
+                # Always identical 200 response for known/unknown accounts and
+                # even when throttled, so the endpoint cannot enumerate users.
+                return self.send_json({"ok": True})
+            if path == "/api/auth/password/reset":
+                _res, _err = account_security.reset_password(
+                    body.get("identifier"), body.get("code"), body.get("newPassword"), self.client_ip())
+                if _err:
+                    _code = {"weak_password": 400, "invalid_code": 400,
+                             "rate_limited": 429, "server_error": 500}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                self.audit("user.password_reset", str(body.get("identifier") or "")[:64], result="ok")
+                return self.send_json({"ok": True})
+            if path.startswith("/api/me/security/"):
+                _ip = self.client_ip()
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _user = _me.split("@", 1)[0]
+                if path == "/api/me/security/password/change":
+                    if not _rate_hit("me_security_pw", _ip, 20, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = account_security.change_password(
+                        _user, body.get("currentPassword"), body.get("newPassword"), _ip,
+                        logout_other=bool(body.get("logoutOther")))
+                    if _err:
+                        _code = {"invalid_current_password": 403, "weak_password": 400,
+                                 "same_password": 400, "rate_limited": 429,
+                                 "server_error": 500}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.password_changed", _user)
+                    return self.send_json({"ok": True})
+                if path == "/api/me/security/email/send":
+                    if not _rate_hit("me_security_email", _ip, 10, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = account_security.request_email_code(_user, body.get("email"), _ip)
+                    if _err:
+                        _code = {"bad_email": 400, "reserved_email": 400,
+                                 "email_unavailable": 503,
+                                 "rate_limited": 429}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.email_code_sent", _user)
+                    return self.send_json({"ok": True, "email": _res.get("email")})
+                if path == "/api/me/security/email/verify":
+                    _res, _err = account_security.verify_email_code(_user, body.get("code"), _ip)
+                    if _err:
+                        _code = {"invalid_code": 400, "rate_limited": 429}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.email_verified", _user)
+                    return self.send_json({"ok": True})
+                if path == "/api/me/security/totp/setup":
+                    if not _rate_hit("me_security_totp", _ip, 30, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = account_security.totp_setup(_user, _ip)
+                    if _err:
+                        _code = {"already_enabled": 409, "rate_limited": 429,
+                                 "totp_unavailable": 503}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    return self.send_json(_res)
+                if path == "/api/me/security/totp/enable":
+                    _res, _err = account_security.totp_enable(_user, body.get("code"), _ip)
+                    if _err:
+                        _code = {"invalid_code": 400, "not_setup": 409,
+                                 "already_enabled": 409, "rate_limited": 429,
+                                 "totp_unavailable": 503}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.totp_enabled", _user)
+                    return self.send_json(_res)
+                if path == "/api/me/security/totp/disable":
+                    _res, _err = account_security.totp_disable(
+                        _user, body.get("password"), body.get("code"), _ip)
+                    if _err:
+                        _code = {"invalid_confirmation": 403, "not_enabled": 409,
+                                 "rate_limited": 429, "totp_unavailable": 503}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.totp_disabled", _user)
+                    return self.send_json({"ok": True})
+                if path == "/api/me/security/app-password":
+                    if not _rate_hit("me_security_app_password", _ip, 10, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = account_security.create_app_password(
+                        _user, body.get("label"), _ip)
+                    if _err:
+                        _code = {"rate_limited": 429, "mailbox_not_found": 409,
+                                 "server_error": 500}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.email_app_password_created", _user)
+                    return self.send_json(_res)
+                if path == "/api/me/security/app-password/revoke":
+                    if not _rate_hit("me_security_app_password_revoke", _ip, 20, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = account_security.revoke_app_password(_user, _ip)
+                    if _err:
+                        _code = {"rate_limited": 429, "server_error": 500}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.email_app_password_revoked", _user)
+                    return self.send_json(_res)
+                if path == "/api/me/security/email-receive":
+                    if not _rate_hit("me_security_email_receive", _ip, 30, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _enabled = body.get("enabled")
+                    if not isinstance(_enabled, bool):
+                        return self.send_json({"error": "invalid_request"}, 400)
+                    _res, _err = account_security.set_email_receive(_user, _enabled, _ip)
+                    if _err:
+                        _code = {"rate_limited": 429, "server_error": 500}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.email_receive_changed", _user)
+                    return self.send_json({"ok": True, "enabled": _res["enabled"]})
+                if path == "/api/me/security/backup-codes/regenerate":
+                    if not _rate_hit("me_security_backup_codes", _ip, 20, 3600):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = account_security.regenerate_backup_codes(
+                        _user, body.get("password"), _ip)
+                    if _err:
+                        _code = {"invalid_confirmation": 403, "not_enabled": 409,
+                                 "rate_limited": 429, "totp_unavailable": 503}.get(_err, 400)
+                        return self.send_json({"error": _err}, _code)
+                    self.audit("user.backup_codes_regenerated", _user)
+                    return self.send_json(_res)
+                return self.send_json({"error": "not_found"}, 404)
+            if path in ("/api/mail/mailboxes", "/api/mail/password", "/api/mail/delete"):
+                if not _rate_hit("mail_admin_write", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                try:
+                    if path == "/api/mail/mailboxes":
+                        _res, _err = mail_admin.create_mailbox(
+                            body.get("localpart") or body.get("email"), body.get("password"))
+                        _act = "mail.mailbox_create"
+                    elif path == "/api/mail/password":
+                        _res, _err = mail_admin.set_password(
+                            body.get("email") or body.get("localpart"), body.get("password"))
+                        _act = "mail.mailbox_password"
+                    else:
+                        _res, _err = mail_admin.delete_mailbox(
+                            body.get("email") or body.get("localpart"))
+                        _act = "mail.mailbox_delete"
+                except Exception as _e:
+                    print(json.dumps({"time": int(time.time()*1000), "mail_admin_error": str(_e)[:200],
+                                      "path": path}, ensure_ascii=False), flush=True)
+                    return self.send_json({"error": "mail_server_error"}, 500)
+                if _err:
+                    _code = {"bad_localpart": 400, "bad_email": 400, "weak_password": 400,
+                             "exists": 409, "not_found": 404}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                self.audit(_act, _res.get("email", ""))
+                return self.send_json(_res)
             if path == "/api/auth/register":
                 if not _rate_hit("register", self.client_ip(), 5, 3600):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -2471,6 +2732,21 @@ class Handler(BaseHTTPRequestHandler):
                 if n_installs is None:
                     return self.send_json({"error": "not_found"}, 404)
                 return self.send_json({"installs": n_installs})
+            _user_sticker_install_match = re.fullmatch(
+                r"/api/public/users/([a-z0-9@._-]{3,64})/stickers/([a-z0-9]{6,32})/(install|uninstall)", path)
+            if _user_sticker_install_match:
+                if not _rate_hit("user_sticker_install", self.client_ip(), 120, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _uid = urllib.parse.unquote(_user_sticker_install_match.group(1))
+                _sid = _user_sticker_install_match.group(2)
+                _action = _user_sticker_install_match.group(3)
+                if _action == "install":
+                    _res = public_user_sticker_install(_uid, _sid)
+                else:
+                    _res = public_user_sticker_uninstall(_uid, _sid)
+                if _res is None:
+                    return self.send_json({"error": "not_found"}, 404)
+                return self.send_json(_res)
             _ma_rating_match = re.fullmatch(r"/api/public/miniapps/([a-z0-9_]+)/rating", path)
             if _ma_rating_match:
                 if not _rate_hit("miniapp_rating", self.client_ip(), 60, 60):
@@ -2651,6 +2927,75 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _err}, 500)
                 return self.send_json(_res)
 
+            # --- BotFather management: фото ботов, создание/настройки/приватность
+            # мини-приложений. Всё owner-scoped, фото сохраняется только после
+            # проверки формата/размера/магических байтов.
+            _bf_photo = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/photo", path)
+            _bf_mi_new = (path == "/api/v1/botfather/miniapps")
+            _bf_mi_act = re.fullmatch(r"/api/v1/botfather/miniapps/([a-z0-9_]+)/(update|privacy|photo)", path)
+            if _bf_photo or _bf_mi_new or _bf_mi_act:
+                _uid, _uerr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                if _bf_photo:
+                    if not _rate_hit("botfather_photo", self.client_ip(), 20, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.save_bot_photo(
+                        _uid, _bf_photo.group(1),
+                        data_url=body.get("data_url") or body.get("photo_data"),
+                        remove=bool(body.get("remove")))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.bot_photo", _bf_photo.group(1), user=_uid,
+                               details="removed" if body.get("remove") else "uploaded")
+                    invalidate_caches()
+                    return self.send_json(_res)
+                if _bf_mi_new:
+                    if not _rate_hit("botfather_miniapp_create", self.client_ip(), 20, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.create_miniapp(_uid, body)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.miniapp_create",
+                               str((_res.get("item") or {}).get("id") or ""), user=_uid)
+                    invalidate_caches()
+                    return self.send_json(_res)
+                _miid, _miact = _bf_mi_act.group(1), _bf_mi_act.group(2)
+                if _miact == "privacy":
+                    if not _rate_hit("botfather_miniapp_privacy", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.set_miniapp_public(_uid, _miid, bool(body.get("public")))
+                    if _err:
+                        if str(_err).startswith("missing_fields"):
+                            _missing = [x for x in str(_err).split(":", 1)[1].split(",") if x]
+                            return self.send_json({"error": "missing_fields", "missing": _missing}, 400)
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.miniapp_privacy", _miid, user=_uid,
+                               details="public" if body.get("public") else "private")
+                    invalidate_caches()
+                    return self.send_json(_res)
+                if _miact == "photo":
+                    if not _rate_hit("botfather_photo", self.client_ip(), 20, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.save_miniapp_photo(
+                        _uid, _miid,
+                        data_url=body.get("data_url") or body.get("photo_data"),
+                        remove=bool(body.get("remove")))
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.miniapp_photo", _miid, user=_uid,
+                               details="removed" if body.get("remove") else "uploaded")
+                    invalidate_caches()
+                    return self.send_json(_res)
+                if not _rate_hit("botfather_miniapp_update", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _res, _err = botfather_api.update_miniapp(_uid, _miid, body)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("botfather.miniapp_update", _miid, user=_uid)
+                invalidate_caches()
+                return self.send_json(_res)
+
             _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
             _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
             _bf_del = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/delete", path)
@@ -2709,6 +3054,9 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, _miniapp_error_code(_err))
                 self.audit("botfather.bot_update", _bf_upd.group(1), user=_uid)
+                if "public" in body:
+                    self.audit("botfather.bot_privacy", _bf_upd.group(1), user=_uid,
+                               details="public" if body.get("public") else "private")
                 invalidate_caches()
                 return self.send_json({"ok": True, "bot": _res})
 
@@ -3668,7 +4016,13 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==3 and parts[:2]==["api","users"]:
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
-                ej(["unregister", user, DOMAIN]); _dns_sync_batch("member", [user], delete=True); self.audit("user.delete", user); return self.send_json({"ok": True})
+                ej(["unregister", user, DOMAIN]); _dns_sync_batch("member", [user], delete=True)
+                try:
+                    from hg_panel import mail_admin as _ma
+                    _ma.delete_mailbox(user + "@" + DOMAIN)
+                except Exception:
+                    pass
+                self.audit("user.delete", user); return self.send_json({"ok": True})
             if len(parts) == 3 and parts[:2] == ["api", "bots"]:
                 name = (parts[2] or "").strip().lower()
                 if not BOT_NAME_RE.match(name):

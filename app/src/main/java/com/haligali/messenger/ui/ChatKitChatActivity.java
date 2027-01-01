@@ -2275,7 +2275,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         }
 
         private void showStickerPackPreview(String link) {
-            StickerPreview.showLink(this, link, null);
+            StickerPreview.showLink(this, link, () -> {
+                if (pickerRender != null) pickerRender.run();
+            });
         }
 
         private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -2593,6 +2595,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private View pickerPanel;
         private boolean pickerOpen = false;
         private PickerState pickerState;
+        private volatile long lastStickerSyncMs = 0;
         private PickerGridAdapter pickerGridAdapter;
         private PickerRailAdapter pickerRailAdapter;
         private androidx.recyclerview.widget.RecyclerView pickerGridView;
@@ -3191,6 +3194,23 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
             pickerOpen = true;
             pickerPanel.animate().cancel();
+            // Multi-device sync: pull installed sets from server (throttled 5 min).
+            long now = System.currentTimeMillis();
+            if (now - lastStickerSyncMs > 5 * 60 * 1000L && xmpp != null) {
+                lastStickerSyncMs = now;
+                final String uid = xmpp.ownBareJid();
+                final Context ctx = this;
+                new Thread(() -> {
+                    try {
+                        boolean changed = com.haligali.messenger.util.StickerStore.syncInstalledSets(ctx, uid);
+                        if (changed) {
+                            runOnUiThread(() -> {
+                                if (pickerRender != null) pickerRender.run();
+                            });
+                        }
+                    } catch (Throwable ignored) {}
+                }, "sticker-sync").start();
+            }
             if (pickerRender != null) pickerRender.run();
             pickerPanel.setVisibility(View.VISIBLE);
             pickerPanel.setTranslationY(pickerPanelHeightPx());
@@ -3989,9 +4009,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show();
                         return;
                     }
+                    // Refresh picker immediately so the new pack shows up.
+                    if (pickerOpen && pickerRender != null) pickerRender.run();
                     if (finalPack.id != null) {
                         com.haligali.messenger.util.StickerStore.updatePackMeta(this,
                                 finalPack.name, finalPack.id, finalPack.description, finalPack.installs);
+                        if (xmpp != null) {
+                            final String uid = xmpp.ownBareJid();
+                            final String pid = finalPack.id;
+                            new Thread(() -> com.haligali.messenger.util.StickerStore.reportUserInstall(this, uid, pid),
+                                    "user-install").start();
+                        }
                     }
                     Toast.makeText(this, createMode ? R.string.sticker_pack_created : R.string.pack_added,
                             Toast.LENGTH_SHORT).show();

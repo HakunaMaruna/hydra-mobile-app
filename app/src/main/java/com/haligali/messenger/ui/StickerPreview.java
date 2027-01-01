@@ -117,6 +117,14 @@ public final class StickerPreview {
                         StickerStore.updatePackMeta(activity.getApplicationContext(),
                                 name, id, pack.description, installs);
                     }
+                    // Multi-device: register install for this user on server.
+                    try {
+                        com.haligali.messenger.XmppManager xm = com.haligali.messenger.XmppManager.get(activity);
+                        if (xm != null) {
+                            StickerStore.reportUserInstall(activity.getApplicationContext(),
+                                    xm.ownBareJid(), id);
+                        }
+                    } catch (Throwable ignored) {}
                     activity.runOnUiThread(() -> {
                         countView.setText(stats(activity, pack));
                         install.setText(R.string.sticker_pack_installed_short);

@@ -587,6 +587,81 @@ public final class StickerStore {
         return p.name;
     }
 
+    // ---- Multi-device sync: server as source of truth for installed sets ----
+
+    private static final String PREF_INSTALLED_HASH = "installed_hash";
+    private static final String USER_STICKERS_BASE = "https://panel.hydrachat.online/api/public/users";
+
+    /** Read the last synced hash for this device. */
+    @Nullable public static String getInstalledHash(@NonNull Context ctx) {
+        try { return prefs(ctx).getString(PREF_INSTALLED_HASH, null); } catch (Throwable ignored) { return null; }
+    }
+
+    /** Persist the synced hash. */
+    public static void setInstalledHash(@NonNull Context ctx, @Nullable String hash) {
+        try { prefs(ctx).edit().putString(PREF_INSTALLED_HASH, hash == null ? "" : hash).apply(); } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Sync installed sticker sets from the server for the given user.
+     * Returns true if the local set changed. Call from a background thread.
+     */
+    public static boolean syncInstalledSets(@NonNull Context ctx, @Nullable String userId) {
+        if (userId == null || userId.trim().isEmpty()) return false;
+        String hash = getInstalledHash(ctx);
+        if (hash != null && hash.trim().isEmpty()) hash = null;
+        try {
+            String url = USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim())
+                    + "/stickers/installed";
+            if (hash != null) url += "?hash=" + android.net.Uri.encode(hash);
+            String text = Http.get(url);
+            JSONObject o = new JSONObject(text);
+            if (o.optBoolean("not_modified", false)) {
+                String h = o.optString("hash", null);
+                if (h != null && !h.trim().isEmpty()) setInstalledHash(ctx, h);
+                return false;
+            }
+            String newHash = o.optString("hash", null);
+            JSONArray sets = o.optJSONArray("sets");
+            if (sets == null) return false;
+            boolean changed = false;
+            java.util.Set<String> serverIds = new java.util.HashSet<>();
+            for (int i = 0; i < sets.length(); i++) {
+                JSONObject s = sets.optJSONObject(i);
+                if (s == null) continue;
+                String id = s.optString("id", null);
+                if (id == null || id.trim().isEmpty()) continue;
+                id = id.trim();
+                serverIds.add(id);
+                Pack p = fetchPack(id);
+                if (p != null && addPack(ctx, p)) changed = true;
+            }
+            if (newHash != null && !newHash.trim().isEmpty()) setInstalledHash(ctx, newHash);
+            return changed;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "syncInstalledSets failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * Report an install to the server for a specific user (idempotent per user).
+     * Returns true on success.
+     */
+    public static boolean reportUserInstall(@NonNull Context ctx, @Nullable String userId, @Nullable String packId) {
+        if (userId == null || userId.trim().isEmpty() || packId == null || packId.trim().isEmpty()) return false;
+        try {
+            JSONObject body = new JSONObject();
+            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim())
+                    + "/stickers/" + android.net.Uri.encode(packId.trim()) + "/install", body);
+            JSONObject r = new JSONObject(text);
+            return r.optBoolean("installed", false) || r.has("count");
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "reportUserInstall failed: " + t);
+            return false;
+        }
+    }
+
     /** Progress sink for the ZIP importer (called from a worker thread). */
     public interface Progress {
         void onProgress(int percent, String stage);

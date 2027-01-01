@@ -15,6 +15,10 @@ import threading
 import time
 import urllib.parse
 from hg_panel.core import rooms_cached, BOT_NAME_RE, DOMAIN, MUC_SERVICE, bots_load, cached, ej, ej_secret, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
+try:
+    from hg_panel import mail_admin as _mail_admin  # noqa: F401
+except Exception:  # pragma: no cover
+    _mail_admin = None
 
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
@@ -104,8 +108,6 @@ def _public_bot_entry(name, r):
         "featured": bool(r.get("featured")),
         "description": r.get("description") or "",
         "about": r.get("about_text") or r.get("about") or "",
-        "photo": str(r.get("photo") or ""),
-        "category": str(r.get("category") or ""),
         "commands": r.get("commands") or [],
         "created": r.get("created") or "",
         # Fail-closed: a bot is public only after an explicit publish
@@ -123,19 +125,19 @@ def _bot_moderation_approved(rec):
     return st in ("approved", "")
 
 
-# BotFather переехал в мини-приложение botfather_app: старый XMPP-бот
-# botfather_bot в каталоге больше не показывается.
-RETIRED_BOTS = frozenset({"botfather_bot"})
-
-
 def public_bots():
     bots = bots_load()
     entries = [_public_bot_entry(name, bots[name]) for name in bots
-               if name not in RETIRED_BOTS
-               and (((bots[name] or {}).get("public") is True
-                     and _bot_moderation_approved(bots[name]))
-                    or _is_system_bot(name, bots[name]))]
-    entries.sort(key=lambda e: (e["name"] != "support", e["name"]))
+               if ((bots[name] or {}).get("public") is True
+                   and _bot_moderation_approved(bots[name]))
+               or _is_system_bot(name, bots[name])]
+    if "botfather_bot" not in bots:
+        # System BotFather lives outside bots.json but is part of the catalog.
+        entries.append(_public_bot_entry("botfather_bot", {
+            "owner": "system", "featured": True, "public": True, "tags": [],
+            "description": "Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.",
+        }))
+    entries.sort(key=lambda e: (e["name"] != "botfather_bot", e["name"]))
     return {"bots": entries}
 
 # ---------------- Per-account bots + favorites (mobile app) ----------------
@@ -586,6 +588,115 @@ def public_sticker_install(sid):
         _sticker_save(pack)
         return pack["installs"]
 
+# --- Per-user installed sticker sets (multi-device sync) ---
+USER_STICKERS_DIR = os.environ.get("ADMIN_USER_STICKERS_DIR",
+                                   "/var/lib/hg-server-admin/user_stickers")
+_USER_ID_RE = re.compile(r"^[a-z0-9@._-]{3,64}$")
+
+
+def _user_installed_path(user_id):
+    if not _USER_ID_RE.match(user_id or ""):
+        return None
+    safe = (user_id or "").replace("@", "_at_").replace("/", "_")
+    return os.path.join(USER_STICKERS_DIR, safe + ".json")
+
+
+def _user_installed_load(user_id):
+    path = _user_installed_path(user_id)
+    if not path:
+        return {"installed": [], "counted": []}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            inst = [str(x) for x in (data.get("installed") or [])
+                    if _STICKER_ID_RE.match(str(x))]
+            cnt = [str(x) for x in (data.get("counted") or [])
+                   if _STICKER_ID_RE.match(str(x))]
+            return {"installed": inst, "counted": cnt}
+    except Exception:
+        pass
+    return {"installed": [], "counted": []}
+
+
+def _user_installed_save(user_id, data):
+    path = _user_installed_path(user_id)
+    if not path:
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    payload = {
+        "user": user_id,
+        "installed": data.get("installed", []),
+        "counted": data.get("counted", []),
+        "updated": int(time.time()),
+    }
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False)
+    os.replace(tmp, path)
+    return True
+
+
+def _compute_installed_hash(installed_ids):
+    h_input = "|".join(sorted(installed_ids))
+    for sid in installed_ids:
+        pack = _sticker_load(sid)
+        if pack:
+            h_input += "|" + str(pack.get("id")) + ":" + str(pack.get("installs") or 0)
+    return hashlib.sha256(h_input.encode("utf-8")).hexdigest()[:24]
+
+
+def public_user_stickers_list(user_id, hash_val=None):
+    data = _user_installed_load(user_id)
+    installed = data.get("installed", [])
+    sets = []
+    for sid in installed:
+        pack = _sticker_load(sid)
+        if pack:
+            sets.append({
+                "id": pack.get("id"),
+                "name": pack.get("name"),
+                "description": pack.get("description") or "",
+                "installs": int(pack.get("installs") or 0),
+                "type": pack.get("type") or "regular",
+            })
+    new_hash = _compute_installed_hash(installed)
+    if hash_val and hash_val == new_hash:
+        return {"not_modified": True, "hash": new_hash}
+    return {"hash": new_hash, "sets": sets}
+
+
+def public_user_sticker_install(user_id, sid):
+    if not _STICKER_ID_RE.match(sid or ""):
+        return None
+    pack = _sticker_load(sid)
+    if not pack:
+        return None
+    data = _user_installed_load(user_id)
+    installed = data.get("installed", [])
+    counted = data.get("counted", [])
+    newly_added = sid not in installed
+    if newly_added:
+        installed = installed + [sid]
+    # increment global counter only once per user
+    increment_global = sid not in counted
+    if increment_global:
+        with _sticker_lock:
+            p = _sticker_load(sid)
+            if p:
+                p["installs"] = int(p.get("installs") or 0) + 1
+                _sticker_save(p)
+        counted = counted + [sid]
+    _user_installed_save(user_id, {"installed": installed, "counted": counted})
+    return {"installed": True, "count": len(installed), "newly_added": newly_added}
+
+
+def public_user_sticker_uninstall(user_id, sid):
+    data = _user_installed_load(user_id)
+    installed = [x for x in data.get("installed", []) if x != sid]
+    _user_installed_save(user_id, {"installed": installed, "counted": data.get("counted", [])})
+    return {"uninstalled": True, "count": len(installed)}
+
 # --- image captcha (PIL; deterministic slots so humans can read it easily) ---
 _captcha_store = {}
 _captcha_lock = threading.Lock()
@@ -695,6 +806,16 @@ def register_public(body):
     if user not in _known_locals():
         return "register_failed", user
     _assign_default_avatar(user)
+    # Auto-provision the Hydra mailbox (<user>@hydrachat.online) with the same
+    # password as the Hydra account. Best-effort: account is already created.
+    if _mail_admin is not None:
+        try:
+            _mail_admin.create_mailbox(user, password)
+        except Exception as _e:
+            try:
+                print(json.dumps({"time": int(time.time()*1000), "mail_provision_error": str(_e)[:200], "user": user}, ensure_ascii=False), flush=True)
+            except Exception:
+                pass
     return None, user
 
 
