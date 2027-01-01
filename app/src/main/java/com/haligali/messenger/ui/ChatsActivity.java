@@ -1856,6 +1856,14 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 }
             }
 
+            // Discord-style shapes: groups and channels are communities, so they
+            // get a rounded square; people (direct chats) stay round.
+            boolean squircle = c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                    || c.type == com.haligali.messenger.model.ChatType.GROUP;
+            int avatarShape = squircle ? R.drawable.bg_avatar_squircle : R.drawable.avatar_bg;
+            if (avatar != null) avatar.setBackgroundResource(avatarShape);
+            if (avatarPhoto != null) avatarPhoto.setBackgroundResource(avatarShape);
+
             if (c.type == com.haligali.messenger.model.ChatType.FAVORITES) {
                 avatarPhoto.setImageResource(R.drawable.ic_star);
                 avatarPhoto.setVisibility(View.VISIBLE);

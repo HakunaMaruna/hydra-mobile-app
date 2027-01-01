@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Discord-style community avatar: a rounded square ("squircle") for groups
+     and channels, while people (direct chats) keep the round avatar_bg. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/hg_primary"/>
+    <corners android:radius="14dp"/>
+</shape>

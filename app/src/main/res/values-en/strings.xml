@@ -1082,6 +1082,9 @@ cache</string>
     <string name="channel_members_all">All members</string>
     <string name="channel_members_subtitle">Admins, members and banned users</string>
     <string name="room_section_admins">Admins</string>
+    <string name="room_section_online">Online</string>
+    <string name="room_section_offline">Offline</string>
+    <string name="chat_online_now">%1$d online</string>
     <string name="room_section_participants">Members</string>
     <string name="room_section_subscribers">Subscribers</string>
     <string name="room_section_banned">Banned</string>

@@ -85,6 +85,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private String pendingCallPeer;
     /** Cached audience size (subscribers for a channel, members for a group). */
     private volatile int roomAudienceCount = -1;
+    /** Known members with a live presence status (online or away) in this room. */
+    private volatile int roomOnlineCount = 0;
     private volatile String roomAudiencePeer = null;
     private volatile boolean roomAudienceFetching = false;
     /** Shown when the other side turned encryption off. */
@@ -4983,11 +4985,20 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             "room audience unavailable room=" + p + ": " + t);
                 }
                 final int result = count;
+                // Discord-style "N online": count known audience members whose presence is live.
+                int onlineNow = 0;
+                for (String j : audience) {
+                    String st = com.haligali.messenger.data.ChatStore.getStatus(j);
+                    if (com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st)
+                            || com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st)) onlineNow++;
+                }
+                final int onlineResult = onlineNow;
                 ui.post(() -> {
                     roomAudienceFetching = false;
                     if (p.equals(peer)) {
                         roomAudiencePeer = p;
                         roomAudienceCount = result;
+                        roomOnlineCount = onlineResult;
                         bindHeaderStatus();
                     }
                 });
@@ -5053,9 +5064,14 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     int shown = Math.max(roomAudienceCount,
                             com.haligali.messenger.data.RoomStatusStore.memberCount(peer));
                     if (peer.equals(roomAudiencePeer) && shown > 0) {
-                        sub.setText(getResources().getQuantityString(
+                        CharSequence head = getResources().getQuantityString(
                                 isCh ? R.plurals.channel_subscribers_count : R.plurals.channel_members_count,
-                                shown, shown));
+                                shown, shown);
+                        if (roomOnlineCount > 0 && roomOnlineCount <= shown) {
+                            sub.setText(head + " · " + getString(R.string.chat_online_now, roomOnlineCount));
+                        } else {
+                            sub.setText(head);
+                        }
                     }
                     // Long-press the subtitle to copy the clean external channel link.
                     sub.setOnLongClickListener(v -> {

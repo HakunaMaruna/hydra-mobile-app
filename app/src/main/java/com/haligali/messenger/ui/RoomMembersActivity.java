@@ -7,6 +7,8 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -239,12 +241,30 @@ public class RoomMembersActivity extends BaseActivity {
         addSection(getString(R.string.room_section_admins), admins);
         // Channel subscribers are private: only managers see the full list.
         if (!(isChannelRoom && !isMgr)) {
-            addSection(getString(isChannelRoom ? R.string.room_section_subscribers
-                    : R.string.room_section_participants), participants);
+            if (isChannelRoom) {
+                addSection(getString(R.string.room_section_subscribers), participants);
+            } else {
+                // Discord-style member list: people who are online come first,
+                // the rest sit under a separate "Offline" header.
+                List<String> online = new ArrayList<>();
+                List<String> offline = new ArrayList<>();
+                for (String j : participants) {
+                    if (isPresenceOnline(j)) online.add(j); else offline.add(j);
+                }
+                addSection(getString(R.string.room_section_online), online);
+                addSection(getString(R.string.room_section_offline), offline);
+            }
             addSection(getString(R.string.room_section_banned), bannedList);
         }
         if (adapter != null) adapter.notifyDataSetChanged();
         if (emptyView != null) emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /** True when presence says the user is online or away (green / amber dot). */
+    private boolean isPresenceOnline(String jid) {
+        String st = com.haligali.messenger.data.ChatStore.getStatus(jid);
+        return com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st)
+                || com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
     }
 
     /** Branded confirm dialog (card surface, close X, ghost Cancel + action). */
@@ -382,7 +402,7 @@ public class RoomMembersActivity extends BaseActivity {
                 tv.setTextSize(13);
                 com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.BOLD);
                 tv.setLetterSpacing(0.06f);
-                return new Holder(tv, null, null, null);
+                return new Holder(tv, null, null, null, null);
             }
             LinearLayout row = new LinearLayout(RoomMembersActivity.this);
             row.setLayoutParams(new RecyclerView.LayoutParams(
@@ -393,14 +413,25 @@ public class RoomMembersActivity extends BaseActivity {
             inner.setOrientation(LinearLayout.HORIZONTAL);
             inner.setGravity(android.view.Gravity.CENTER_VERTICAL);
             inner.setPadding(dp(16), dp(10), dp(16), dp(10));
+            // Avatar plus a Discord-style presence dot in its bottom-right corner.
+            FrameLayout avatarBox = new FrameLayout(RoomMembersActivity.this);
+            avatarBox.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
             TextView avatar = new TextView(RoomMembersActivity.this);
-            avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+            avatar.setLayoutParams(new FrameLayout.LayoutParams(dp(40), dp(40)));
             avatar.setBackgroundResource(R.drawable.avatar_bg);
             avatar.setGravity(android.view.Gravity.CENTER);
             avatar.setTextColor(getColor(R.color.white));
             avatar.setTextSize(16);
             com.haligali.messenger.util.FontPrefs.applyStyle(avatar, android.graphics.Typeface.BOLD);
-            inner.addView(avatar);
+            avatarBox.addView(avatar);
+            ImageView dot = new ImageView(RoomMembersActivity.this);
+            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(12), dp(12),
+                    android.view.Gravity.BOTTOM | android.view.Gravity.END);
+            dot.setLayoutParams(dotLp);
+            dot.setImageResource(R.drawable.status_online);
+            dot.setVisibility(View.GONE);
+            avatarBox.addView(dot);
+            inner.addView(avatarBox);
             LinearLayout texts = new LinearLayout(RoomMembersActivity.this);
             texts.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams textsLp = new LinearLayout.LayoutParams(
@@ -428,7 +459,7 @@ public class RoomMembersActivity extends BaseActivity {
             divider.setLayoutParams(divLp);
             divider.setBackgroundColor(getColor(R.color.hg_surface_3));
             row.addView(divider);
-            return new Holder(row, name, mark, avatar);
+            return new Holder(row, name, mark, avatar, dot);
         }
 
         @Override public void onBindViewHolder(Holder h, int pos) {
@@ -468,6 +499,18 @@ public class RoomMembersActivity extends BaseActivity {
             h.mark.setText("@" + local + mark);
             h.mark.setTextColor(getColor(
                     mark.isEmpty() ? R.color.text_secondary : R.color.hg_accent));
+            if (h.dot != null) {
+                String presence = com.haligali.messenger.data.ChatStore.getStatus(jid);
+                if (com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(presence)) {
+                    h.dot.setImageResource(R.drawable.status_online);
+                    h.dot.setVisibility(View.VISIBLE);
+                } else if (com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(presence)) {
+                    h.dot.setImageResource(R.drawable.status_away);
+                    h.dot.setVisibility(View.VISIBLE);
+                } else {
+                    h.dot.setVisibility(View.GONE);
+                }
+            }
             if (isMgr) {
                 h.row.setOnClickListener(v -> {
                     showMemberActions(jid);
@@ -493,8 +536,9 @@ public class RoomMembersActivity extends BaseActivity {
 
         class Holder extends RecyclerView.ViewHolder {
             final View row; final TextView name; final TextView mark; final TextView avatar;
-            Holder(View r, TextView n, TextView m, TextView a) {
-                super(r); row = r; name = n; mark = m; avatar = a;
+            final View dot;
+            Holder(View r, TextView n, TextView m, TextView a, View d) {
+                super(r); row = r; name = n; mark = m; avatar = a; dot = d;
             }
         }
     }
