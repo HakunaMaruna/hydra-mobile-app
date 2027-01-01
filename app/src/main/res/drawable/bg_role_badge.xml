@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Role pill in the member list (owner / admin / moderator / banned).
+     Solid white here: the real colour is applied at runtime with a
+     background tint, so one shape serves every role. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFFFF"/>
+    <corners android:radius="6dp"/>
+</shape>

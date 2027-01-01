@@ -41,6 +41,10 @@
     <color name="hg_danger">#FF4757</color>
     <color name="hg_danger_text">#C92F3D</color>
     <color name="hg_danger_container">#FFE8EA</color>
+    <!-- Role pill in the member list: owner uses warm gold, the rest reuse
+         existing primary / blue / danger tokens. -->
+    <color name="role_owner_bg">#FCF0D4</color>
+    <color name="role_owner_text">#946200</color>
     <color name="hg_tag_chat_text">#1668C7</color>
     <color name="hg_tag_chat_bg">#1A2F8FEF</color>
     <color name="hg_tag_chat_stroke">#662F8FEF</color>

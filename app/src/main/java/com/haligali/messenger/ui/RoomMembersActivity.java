@@ -65,6 +65,7 @@ public class RoomMembersActivity extends BaseActivity {
     private MembersAdapter adapter;
     private TextView emptyView;
     private String query = "";
+    private boolean onlineOnly = false;
     private XmppManager.RoomOccupantListener occupantListener;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -95,7 +96,19 @@ public class RoomMembersActivity extends BaseActivity {
             @Override public void afterTextChanged(Editable s) {}
         });
 
-        findViewById(R.id.inviteFriends).setOnClickListener(v -> {
+        View tabAll = findViewById(R.id.memberTabAll);
+        View tabOnline = findViewById(R.id.memberTabOnline);
+        if (tabAll != null) tabAll.setOnClickListener(v -> {
+            onlineOnly = false;
+            applyFilter();
+        });
+        if (tabOnline != null) tabOnline.setOnClickListener(v -> {
+            onlineOnly = true;
+            applyFilter();
+        });
+
+        View inviteButton = findViewById(R.id.inviteFriends);
+        if (inviteButton != null) inviteButton.setOnClickListener(v -> {
             Intent i = new Intent(this, ChannelSettingsActivity.class);
             i.putExtra(ChannelSettingsActivity.EXTRA_JID, roomJid);
             i.putExtra(ChannelSettingsActivity.EXTRA_INVITE, true);
@@ -238,26 +251,83 @@ public class RoomMembersActivity extends BaseActivity {
 
     private void applyFilter() {
         rows.clear();
-        addSection(getString(R.string.room_section_admins), admins);
+        int totalCount = 0;
+        int onlineCount = 0;
+        List<String> visibleAdmins = new ArrayList<>();
+        for (String j : admins) {
+            if (!matches(j)) continue;
+            boolean on = isPresenceOnline(j);
+            totalCount++;
+            if (on) onlineCount++;
+            if (!onlineOnly || on) visibleAdmins.add(j);
+        }
+        addSectionPrepared(getString(R.string.room_section_admins), visibleAdmins);
         // Channel subscribers are private: only managers see the full list.
         if (!(isChannelRoom && !isMgr)) {
             if (isChannelRoom) {
-                addSection(getString(R.string.room_section_subscribers), participants);
+                List<String> subs = new ArrayList<>();
+                for (String j : participants) {
+                    if (!matches(j)) continue;
+                    subs.add(j);
+                    totalCount++;
+                }
+                addSectionPrepared(getString(R.string.room_section_subscribers), subs);
             } else {
                 // Discord-style member list: people who are online come first,
                 // the rest sit under a separate "Offline" header.
                 List<String> online = new ArrayList<>();
                 List<String> offline = new ArrayList<>();
                 for (String j : participants) {
-                    if (isPresenceOnline(j)) online.add(j); else offline.add(j);
+                    if (!matches(j)) continue;
+                    totalCount++;
+                    if (isPresenceOnline(j)) {
+                        online.add(j);
+                        onlineCount++;
+                    } else {
+                        offline.add(j);
+                    }
                 }
-                addSection(getString(R.string.room_section_online), online);
-                addSection(getString(R.string.room_section_offline), offline);
+                addSectionPrepared(getString(R.string.room_section_online), online);
+                if (!onlineOnly) addSectionPrepared(getString(R.string.room_section_offline), offline);
             }
             addSection(getString(R.string.room_section_banned), bannedList);
         }
+        updateTabs(totalCount, onlineCount);
         if (adapter != null) adapter.notifyDataSetChanged();
-        if (emptyView != null) emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+        if (emptyView != null) {
+            emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+            emptyView.setText(onlineOnly && !isChannelRoom
+                    ? R.string.room_members_none_online : R.string.room_members_empty);
+        }
+    }
+
+    /** Adds an already filtered section (headers carry the member count). */
+    private void addSectionPrepared(String title, List<String> jids) {
+        if (jids.isEmpty()) return;
+        rows.add(new Header(title));
+        rows.addAll(jids);
+    }
+
+    /** «Все / В сети» capsule tabs under the search field (groups only). */
+    private void updateTabs(int totalCount, int onlineCount) {
+        View tabs = findViewById(R.id.memberTabs);
+        if (tabs == null) return;
+        boolean show = !isChannelRoom && totalCount > 0;
+        tabs.setVisibility(show ? View.VISIBLE : View.GONE);
+        TextView tabAll = findViewById(R.id.memberTabAll);
+        TextView tabOnline = findViewById(R.id.memberTabOnline);
+        if (tabAll != null) {
+            tabAll.setText(getString(R.string.room_tab_all) + " · " + totalCount);
+            tabAll.setSelected(!onlineOnly);
+            tabAll.setTextColor(getColor(!onlineOnly
+                    ? R.color.hg_primary_text : R.color.text_secondary));
+        }
+        if (tabOnline != null) {
+            tabOnline.setText(getString(R.string.room_tab_online) + " · " + onlineCount);
+            tabOnline.setSelected(onlineOnly);
+            tabOnline.setTextColor(getColor(onlineOnly
+                    ? R.color.hg_primary_text : R.color.text_secondary));
+        }
     }
 
     /** True when presence says the user is online or away (green / amber dot). */
@@ -404,7 +474,7 @@ public class RoomMembersActivity extends BaseActivity {
                 tv.setTextSize(13);
                 com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.BOLD);
                 tv.setLetterSpacing(0.06f);
-                return new Holder(tv, null, null, null, null);
+                return new Holder(tv, null, null, null, null, null);
             }
             LinearLayout row = new LinearLayout(RoomMembersActivity.this);
             row.setLayoutParams(new RecyclerView.LayoutParams(
@@ -445,7 +515,24 @@ public class RoomMembersActivity extends BaseActivity {
             name.setTextSize(15);
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            texts.addView(name);
+            name.setMaxWidth(dp(230));
+            LinearLayout nameRow = new LinearLayout(RoomMembersActivity.this);
+            nameRow.setOrientation(LinearLayout.HORIZONTAL);
+            nameRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            nameRow.addView(name);
+            TextView badge = new TextView(RoomMembersActivity.this);
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            badgeLp.setMarginStart(dp(8));
+            badge.setLayoutParams(badgeLp);
+            badge.setBackgroundResource(R.drawable.bg_role_badge);
+            badge.setPadding(dp(6), dp(1), dp(6), dp(1));
+            badge.setTextSize(11);
+            badge.setSingleLine(true);
+            badge.setVisibility(View.GONE);
+            com.haligali.messenger.util.FontPrefs.applyStyle(badge, android.graphics.Typeface.BOLD);
+            nameRow.addView(badge);
+            texts.addView(nameRow);
             TextView mark = new TextView(RoomMembersActivity.this);
             mark.setTextColor(getColor(R.color.text_secondary));
             mark.setTextSize(13);
@@ -461,7 +548,7 @@ public class RoomMembersActivity extends BaseActivity {
             divider.setLayoutParams(divLp);
             divider.setBackgroundColor(getColor(R.color.hg_surface_3));
             row.addView(divider);
-            return new Holder(row, name, mark, avatar, dot);
+            return new Holder(row, name, mark, avatar, dot, badge);
         }
 
         @Override public void onBindViewHolder(Holder h, int pos) {
@@ -484,23 +571,43 @@ public class RoomMembersActivity extends BaseActivity {
                 h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
             }
             String mark = "";
+            int badgeLabel = 0;
+            int badgeBg = 0;
+            int badgeFg = 0;
             if (banned.contains(lower)) {
-                mark = "  ·  " + getString(R.string.room_member_banned_label);
+                badgeLabel = R.string.room_member_banned_label;
+                badgeBg = R.color.hg_danger_container;
+                badgeFg = R.color.hg_danger_text;
             } else if (owners.contains(lower)) {
-                mark = "  ·  " + getString(R.string.room_owner_label);
+                badgeLabel = R.string.room_owner_label;
+                badgeBg = R.color.role_owner_bg;
+                badgeFg = R.color.role_owner_text;
             } else if (adminsContains(lower)) {
-                mark = "  ·  " + getString(R.string.room_admin_label);
+                badgeLabel = R.string.room_admin_label;
+                badgeBg = R.color.hg_primary_container;
+                badgeFg = R.color.hg_primary_text;
+            } else if (Permissions.MODERATOR.equals(memberRoles.get(lower))) {
+                badgeLabel = R.string.tag_moderator;
+                badgeBg = R.color.hg_tag_chat_bg;
+                badgeFg = R.color.hg_tag_chat_text;
             }
-            if (Permissions.MODERATOR.equals(memberRoles.get(lower))) {
-                mark += "  ·  " + getString(R.string.tag_moderator);
-            }
-            if (mark.isEmpty() && pending.contains(lower)) {
+            if (badgeLabel == 0 && pending.contains(lower)) {
                 mark = "  ·  " + getString(R.string.channel_invited);
+            }
+            if (h.badge != null) {
+                if (badgeLabel == 0) {
+                    h.badge.setVisibility(View.GONE);
+                } else {
+                    h.badge.setText(badgeLabel);
+                    h.badge.setTextColor(getColor(badgeFg));
+                    h.badge.setBackgroundTintList(
+                            android.content.res.ColorStateList.valueOf(getColor(badgeBg)));
+                    h.badge.setVisibility(View.VISIBLE);
+                }
             }
             String local = lower.contains("@") ? lower.substring(0, lower.indexOf('@')) : lower;
             h.mark.setText("@" + local + mark);
-            h.mark.setTextColor(getColor(
-                    mark.isEmpty() ? R.color.text_secondary : R.color.hg_accent));
+            h.mark.setTextColor(getColor(R.color.text_secondary));
             if (h.dot != null) {
                 String presence = com.haligali.messenger.data.ChatStore.getStatus(lower);
                 if (com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(presence)) {
@@ -538,9 +645,9 @@ public class RoomMembersActivity extends BaseActivity {
 
         class Holder extends RecyclerView.ViewHolder {
             final View row; final TextView name; final TextView mark; final TextView avatar;
-            final ImageView dot;
-            Holder(View r, TextView n, TextView m, TextView a, ImageView d) {
-                super(r); row = r; name = n; mark = m; avatar = a; dot = d;
+            final ImageView dot; final TextView badge;
+            Holder(View r, TextView n, TextView m, TextView a, ImageView d, TextView b) {
+                super(r); row = r; name = n; mark = m; avatar = a; dot = d; badge = b;
             }
         }
     }

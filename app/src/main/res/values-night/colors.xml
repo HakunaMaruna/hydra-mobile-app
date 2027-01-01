@@ -39,6 +39,8 @@
     <color name="hg_danger">#FF6B78</color>
     <color name="hg_danger_text">#FF8A94</color>
     <color name="hg_danger_container">#3D1B20</color>
+    <color name="role_owner_bg">#332A16</color>
+    <color name="role_owner_text">#F2C14E</color>
     <color name="hg_tag_chat_text">#5CB8FF</color>
     <color name="hg_tag_chat_bg">#1F3FA9FF</color>
     <color name="hg_tag_chat_stroke">#663FA9FF</color>

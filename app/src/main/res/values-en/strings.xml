@@ -1083,6 +1083,9 @@ cache</string>
     <string name="channel_members_subtitle">Admins, members and banned users</string>
     <string name="room_section_admins">Admins</string>
     <string name="room_section_online">Online</string>
+    <string name="room_tab_all">All</string>
+    <string name="room_tab_online">Online</string>
+    <string name="room_members_none_online">Nobody is online right now</string>
     <string name="room_section_offline">Offline</string>
     <string name="chat_online_now">%1$d online</string>
     <string name="room_section_participants">Members</string>
