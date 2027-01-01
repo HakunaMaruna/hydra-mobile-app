@@ -21,6 +21,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import java.io.ByteArrayInputStream
+import java.util.zip.GZIPInputStream
 import com.airbnb.lottie.compose.LottieAnimation
 import com.haligali.messenger.util.StickerStore
 import kotlinx.coroutines.launch
@@ -221,6 +225,33 @@ private fun GifGrid(section: String, onGifSelected: (String) -> Unit) {
 }
 
 @Composable
+private fun TgsSticker(url: String, modifier: Modifier = Modifier) {
+    var json by remember(url) { mutableStateOf<String?>(null) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        try {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                java.net.URL(url).readBytes()
+            }
+            val decompressed = if (url.endsWith(".tgs")) {
+                GZIPInputStream(ByteArrayInputStream(bytes)).readBytes()
+            } else bytes
+            json = String(decompressed, Charsets.UTF_8)
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+    if (failed) {
+        Text("🎬", fontSize = 24.sp, modifier = modifier)
+    } else if (json != null) {
+        val composition by rememberLottieComposition(LottieCompositionSpec.JsonString(json!!))
+        LottieAnimation(composition = composition, modifier = modifier)
+    } else {
+        CircularProgressIndicator(modifier = modifier.size(24.dp), color = Graphite.TextMuted, strokeWidth = 2.dp)
+    }
+}
+
+@Composable
 private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (StickerItem) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
@@ -237,9 +268,9 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
             ) {
                 if (sticker.type == "emoji") {
                     Text(sticker.value ?: "", fontSize = 32.sp)
-                } else if (sticker.type == "video" && sticker.url != null && sticker.url.isNotEmpty()) {
-                    // TGS animated sticker via Lottie
-                    Text("🎬", fontSize = 24.sp, modifier = Modifier.fillMaxSize().padding(4.dp))
+                } else if (sticker.url != null && sticker.url.isNotEmpty() && (sticker.url.endsWith(".tgs") || sticker.type == "video")) {
+                    // TGS animated sticker via Lottie (gunzip + JSON)
+                    TgsSticker(url = sticker.url, modifier = Modifier.fillMaxSize().padding(4.dp))
                 } else if (sticker.url != null && sticker.url.isNotEmpty()) {
                     AsyncImage(
                         model = sticker.url,
