@@ -5,8 +5,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Optional heavy deps: telethon (telegram real mode) + matrix client uses stdlib urllib.
-# matrix-nio is optional; MVP client uses stdlib. Install telethon for real Telegram.
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
+
+# Optional heavy deps: telethon (telegram real mode). Matrix client uses stdlib.
 RUN pip install --no-cache-dir telethon==1.36.0 cryptography >/dev/null 2>&1 || pip install --no-cache-dir cryptography telethon
 
 COPY . /app

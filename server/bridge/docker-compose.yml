@@ -8,6 +8,7 @@ services:
       - /etc/hydra-bridge/bridge.env
     volumes:
       - /var/lib/hydra-bridge:/var/lib/hydra-bridge
+      - /root/.ssh:/root/.ssh:ro
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/health')"]
       interval: 30s

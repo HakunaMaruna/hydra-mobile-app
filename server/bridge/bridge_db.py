@@ -438,23 +438,36 @@ def upsert_room_mapping(account_id: int, external_chat_id: str, room_jid: str,
     init_db()
     now = _now()
     with _LOCK, contextlib.closing(_connect()) as conn:
-        conn.execute(
-            """
-            INSERT INTO bridge_room_map(account_id, external_chat_id, external_chat_type, room_jid, space_slug,
-                                        title, avatar_url, sync_enabled, import_enabled, last_sync_ts, created_at, updated_at)
-            VALUES(?,?,?,?,?,?,?,?,?,0,?,?)
-            ON CONFLICT(account_id, external_chat_id) DO UPDATE SET
-                external_chat_type=excluded.external_chat_type,
-                room_jid=excluded.room_jid,
-                space_slug=excluded.space_slug,
-                title=excluded.title,
-                avatar_url=CASE WHEN excluded.avatar_url <> '' THEN excluded.avatar_url ELSE bridge_room_map.avatar_url END,
-                import_enabled=excluded.import_enabled,
-                updated_at=excluded.updated_at
-            """,
-            (account_id, str(external_chat_id), external_chat_type, room_jid, space_slug,
-             title, avatar_url, 1, int(import_enabled), now, now),
-        )
+        try:
+            conn.execute(
+                """
+                INSERT INTO bridge_room_map(account_id, external_chat_id, external_chat_type, room_jid, space_slug,
+                                            title, avatar_url, sync_enabled, import_enabled, last_sync_ts, created_at, updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,0,?,?)
+                ON CONFLICT(account_id, external_chat_id) DO UPDATE SET
+                    external_chat_type=excluded.external_chat_type,
+                    room_jid=excluded.room_jid,
+                    space_slug=excluded.space_slug,
+                    title=excluded.title,
+                    avatar_url=CASE WHEN excluded.avatar_url <> '' THEN excluded.avatar_url ELSE bridge_room_map.avatar_url END,
+                    import_enabled=excluded.import_enabled,
+                    updated_at=excluded.updated_at
+                """,
+                (account_id, str(external_chat_id), external_chat_type, room_jid, space_slug,
+                 title, avatar_url, 1, int(import_enabled), now, now),
+            )
+        except Exception:
+            existing = conn.execute(
+                "SELECT id FROM bridge_room_map WHERE room_jid=?", (room_jid,)
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE bridge_room_map SET title=?, import_enabled=?, updated_at=? WHERE id=?",
+                    (title, int(import_enabled), now, int(existing["id"])),
+                )
+                conn.commit()
+                return int(existing["id"])
+            raise
         row = conn.execute(
             "SELECT id FROM bridge_room_map WHERE account_id=? AND external_chat_id=?",
             (account_id, str(external_chat_id)),
