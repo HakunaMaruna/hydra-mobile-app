@@ -3198,7 +3198,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
                         composePickerPanel,
                         (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
-                        (sticker) -> { return kotlin.Unit.INSTANCE; },
+                        (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
                         (gif) -> { return kotlin.Unit.INSTANCE; },
                         (q) -> { return kotlin.Unit.INSTANCE; }
                     );
@@ -3841,6 +3841,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private void pickVideoForSticker() {
             try { pickVideo.launch("video/*"); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STICKER", "pickVideo failed: " + t); }
         }
+        public void sendStickerByPack(String packName, int index) {
+            try {
+                com.haligali.messenger.util.StickerStore.Pack pk = com.haligali.messenger.util.StickerStore.findPackByName(this, packName);
+                if (pk == null || pk.items == null || index < 0 || index >= pk.items.size()) return;
+                sendSticker(pk.items.get(index));
+                hideEmojiPicker();
+            } catch (Throwable t) { android.util.Log.w("ChatKit", "sendStickerByPack failed", t); }
+        }
+
 
         private void insertEmoji(String emoji) {
             try {

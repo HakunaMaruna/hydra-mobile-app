@@ -221,7 +221,7 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
             Box(
                 modifier = Modifier
                     .aspectRatio(1f)
-                    .clickable { onStickerSelected(StickerItem(sticker.name ?: "", sticker.name ?: "", sticker.url, pack.name, sticker.type == "video")) }
+                    .clickable { onStickerSelected(StickerItem(sticker.name ?: "", sticker.name ?: "", sticker.url, pack.name, pack.items.indexOf(sticker), sticker.type == "video")) }
                     .padding(4.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -256,6 +256,7 @@ data class StickerItem(
     val name: String,
     val url: String?,
     val packId: String?,
+    val index: Int = 0,
     val isAnimated: Boolean = false
 )
 
