@@ -4021,10 +4021,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         if (uid != null && !uid.trim().isEmpty()) {
                             final String pid = finalPack.id;
                             new Thread(() -> {
-                                boolean ok = com.haligali.messenger.util.StickerStore.reportUserInstall(
+                                boolean reportOk = com.haligali.messenger.util.StickerStore.reportUserInstall(
                                         ChatKitChatActivity.this, uid, pid);
                                 com.haligali.messenger.util.DiagLog.i("STICKER",
-                                        "reportUserInstall uid=" + uid + " pid=" + pid + " result=" + ok);
+                                        "reportUserInstall uid=" + uid + " pid=" + pid + " result=" + reportOk);
                             }, "user-install").start();
                         }
                     }
