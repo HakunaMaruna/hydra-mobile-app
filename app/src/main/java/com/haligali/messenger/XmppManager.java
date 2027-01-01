@@ -976,7 +976,11 @@ public class XmppManager {
      *  Strip it so catalogs and settings show the real room name. */
     @NonNull public static String cleanRoomDisplayName(@Nullable String name) {
         if (name == null) return "";
-        return name.replaceAll("\\s*\\((?:private,\\s*)?\\d+\\)\\s*$", "").trim();
+        String cleaned = name.replaceAll("\\s*\\((?:private,\\s*)?\\d+\\)\\s*$", "").trim();
+        // Escaped localparts (pradamaruna\\40ya.ru) must not reach the header
+        // or the profile screen as raw hex escapes.
+        if (cleaned.indexOf('\\') >= 0) cleaned = unescapeEmailLocalpart(cleaned);
+        return cleaned;
     }
 
     @NonNull public java.util.List<Channel> listChannelCatalog() {
