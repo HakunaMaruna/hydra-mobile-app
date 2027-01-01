@@ -89,6 +89,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private volatile int roomOnlineCount = 0;
     private volatile String roomAudiencePeer = null;
     private volatile boolean roomAudienceFetching = false;
+    /** Sender role (owner/admin/moderator) per lowercase JID, for colored names. */
+    private volatile java.util.Map<String, String> roomAuthorRoles = java.util.Collections.emptyMap();
     /** Shown when the other side turned encryption off. */
     private View encBanner;
     /** Shown in a direct chat when the peer's OMEMO key changed. */
@@ -531,6 +533,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         // Group rooms show the sender name above incoming messages.
         adapter.setGroupMode(ChatStore.typeOf(peer)
                 == com.haligali.messenger.model.ChatType.GROUP);
+        adapter.setAuthorRoles(roomAuthorRoles);
         // Bridge (Telegram) rooms and channels are feed-like: use wide post
         // cards instead of the narrow 300dp-capped chat bubbles.
         adapter.setWallMode(ChatStore.isBridgePeer(peer) || ChatStore.isChannel(peer));
@@ -5021,13 +5024,38 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             || com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st)) onlineNow++;
                 }
                 final int onlineResult = onlineNow;
+                // Colored sender names by role (Discord-style) in group chats:
+                // resolve each known member once per room open. Bounded so a
+                // huge audience never blocks the chat thread.
+                final java.util.Map<String, String> roles = new java.util.HashMap<>();
+                try {
+                    if (ChatStore.typeOf(p) == com.haligali.messenger.model.ChatType.GROUP) {
+                        XmppManager xm2 = XmppManager.get(app);
+                        for (String j : audience) {
+                            if (roles.size() >= 300) break;
+                            String r = xm2.roomMemberRole(p, j);
+                            if ("OWNER".equals(r)) roles.put(j, "owner");
+                            else if ("ADMIN".equals(r)) roles.put(j, "admin");
+                            else if ("MODERATOR".equals(r)) roles.put(j, "moderator");
+                        }
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CHAT",
+                            "room roles unavailable room=" + p + ": " + t);
+                }
                 ui.post(() -> {
                     roomAudienceFetching = false;
                     if (p.equals(peer)) {
+                        boolean freshRoles = !p.equals(roomAudiencePeer);
                         roomAudiencePeer = p;
+                        roomAuthorRoles = roles;
                         roomAudienceCount = result;
                         roomOnlineCount = onlineResult;
                         bindHeaderStatus();
+                        if (adapter != null && (freshRoles || !roles.isEmpty())) {
+                            adapter.setAuthorRoles(roles);
+                            if (freshRoles) adapter.notifyDataSetChanged();
+                        }
                     }
                 });
             }, "room-audience").start();

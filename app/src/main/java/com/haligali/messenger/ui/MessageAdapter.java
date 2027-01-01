@@ -81,6 +81,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // wrote it. Channels keep their signature row instead.
     private boolean groupMode;
     public void setGroupMode(boolean on) { this.groupMode = on; }
+    // Author name colors by room role (Discord-style): owner gold, admin
+    // green, moderator blue; plain members keep the regular text color.
+    private final java.util.Map<String, String> authorRoles = new java.util.HashMap<>();
+    public void setAuthorRoles(@androidx.annotation.Nullable java.util.Map<String, String> roles) {
+        authorRoles.clear();
+        if (roles == null) return;
+        for (java.util.Map.Entry<String, String> e : roles.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) {
+                authorRoles.put(e.getKey().toLowerCase(java.util.Locale.ROOT), e.getValue());
+            }
+        }
+    }
 
     /** Handles taps on a web link-preview card (delegated to LinkPreviewViewHolder). */
     private static final LinkPreviewViewHolder.Listener LINK_PREVIEW_LISTENER =
@@ -6012,8 +6024,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 : (at.isEmpty() ? com.haligali.messenger.XmppManager.displayName(authorJid) : at);
         if (h.authorName != null) {
             h.authorName.setText(name);
-            h.authorName.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.white : R.color.hg_primary_text));
+            int nameColor = m.outgoing ? R.color.white : R.color.text_primary;
+            if (!m.outgoing && !bridgeAuthor) {
+                String role = authorRoles.get(authorJid.toLowerCase(java.util.Locale.ROOT));
+                if ("owner".equals(role)) nameColor = R.color.role_owner_text;
+                else if ("admin".equals(role)) nameColor = R.color.hg_primary_text;
+                else if ("moderator".equals(role)) nameColor = R.color.hg_tag_chat_text;
+            }
+            h.authorName.setTextColor(ContextCompat.getColor(ctx, nameColor));
             if (h.authorName.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp =
                         (ViewGroup.MarginLayoutParams) h.authorName.getLayoutParams();
