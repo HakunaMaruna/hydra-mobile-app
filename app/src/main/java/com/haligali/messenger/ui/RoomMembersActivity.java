@@ -262,7 +262,9 @@ public class RoomMembersActivity extends BaseActivity {
 
     /** True when presence says the user is online or away (green / amber dot). */
     private boolean isPresenceOnline(String jid) {
-        String st = com.haligali.messenger.data.ChatStore.getStatus(jid);
+        // Presence keys are stored in lowercase; room JIDs may keep another case.
+        String st = com.haligali.messenger.data.ChatStore.getStatus(
+                jid == null ? "" : jid.toLowerCase(Locale.ROOT));
         return com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st)
                 || com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
     }
@@ -500,7 +502,7 @@ public class RoomMembersActivity extends BaseActivity {
             h.mark.setTextColor(getColor(
                     mark.isEmpty() ? R.color.text_secondary : R.color.hg_accent));
             if (h.dot != null) {
-                String presence = com.haligali.messenger.data.ChatStore.getStatus(jid);
+                String presence = com.haligali.messenger.data.ChatStore.getStatus(lower);
                 if (com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(presence)) {
                     h.dot.setImageResource(R.drawable.status_online);
                     h.dot.setVisibility(View.VISIBLE);
