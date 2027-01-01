@@ -222,7 +222,7 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
             ) {
                 if (sticker.type == "emoji") {
                     Text(sticker.value ?: "", fontSize = 32.sp)
-                } else if (sticker.isAnimated && sticker.url != null && sticker.url.isNotEmpty()) {
+                } else if (sticker.type == "video" && sticker.url != null && sticker.url.isNotEmpty()) {
                     // TGS animated sticker via Lottie
                     Text("🎬", fontSize = 24.sp, modifier = Modifier.fillMaxSize().padding(4.dp))
                 } else if (sticker.url != null && sticker.url.isNotEmpty()) {
