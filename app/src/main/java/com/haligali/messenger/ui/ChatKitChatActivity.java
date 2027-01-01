@@ -3224,7 +3224,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                     if (composePickerPanel != null) composePickerPanel.invalidate();
                                 });
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable t) { android.util.Log.w("ChatKit", "sync failed", t); }
                     }, "sticker-sync").start();
                 }
                 composePickerPanel.setVisibility(View.VISIBLE);
@@ -3234,7 +3234,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     android.view.inputmethod.InputMethodManager imm =
                             (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                     if (imm != null && input != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) { android.util.Log.w("ChatKit", "ime hide failed", t); }
                 return;
             }
             setupEmojiPicker();
