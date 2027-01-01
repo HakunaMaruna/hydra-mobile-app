@@ -85,6 +85,25 @@ fun StickerPanelCompose(
             )
         )
 
+        // Emoji suggestions row
+        if (suggestions.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                suggestions.forEach { emoji ->
+                    Text(
+                        text = emoji,
+                        fontSize = 24.sp,
+                        modifier = Modifier
+                            .background(Graphite.Surface, RoundedCornerShape(8.dp))
+                            .clickable { onEmojiSelected(emoji) }
+                            .padding(8.dp)
+                    )
+                }
+            }
+        }
+
         TabRow(
             selectedTabIndex = pagerState.currentPage,
             containerColor = Graphite.Bg,
