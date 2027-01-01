@@ -27,7 +27,7 @@ public final class PickerRecent {
     private static final String KEY_STICKERS = "sticker_keys";
     private static final String KEY_FAVORITES = "favorite_stickers";
     private static final int MAX_STORED = 48;
-    private static final int MAX_FAVORITES = 96;
+    private static final int MAX_FAVORITES = 10;
     private static final String SEP = "\u0001";
 
     private PickerRecent() {}
