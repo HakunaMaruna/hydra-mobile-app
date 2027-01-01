@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -53,6 +56,7 @@ fun StickerPanelCompose(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
+    var previewSticker by remember { mutableStateOf<StickerItem?>(null) }
     // Reduced motion: check system animation scale
     val reducedMotion = remember {
         try {
@@ -126,7 +130,40 @@ fun StickerPanelCompose(
             when (page) {
                 0 -> EmojiTab(onEmojiSelected = onEmojiSelected)
                 1 -> GifTab(onGifSelected = onGifSelected)
-                2 -> StickersTab(context, onStickerSelected = onStickerSelected)
+                2 -> StickersTab(context, reducedMotion = reducedMotion, onStickerSelected = onStickerSelected, onPreview = { previewSticker = it })
+            }
+        }
+
+        if (previewSticker != null) {
+            ModalBottomSheet(onDismissRequest = { previewSticker = null }) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (previewSticker!!.url != null && previewSticker!!.url!!.isNotEmpty()) {
+                        AsyncImage(
+                            model = previewSticker!!.url,
+                            contentDescription = previewSticker!!.name,
+                            modifier = Modifier.size(160.dp)
+                        )
+                    } else {
+                        Text(previewSticker!!.name, fontSize = 48.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(previewSticker!!.name, color = Graphite.TextPrimary, fontSize = 16.sp)
+                    Text(previewSticker!!.packId ?: "", color = Graphite.TextSecondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            onStickerSelected(previewSticker!!)
+                            previewSticker = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Graphite.Accent)
+                    ) {
+                        Text("Send", color = Color.White)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
             }
         }
     }
@@ -153,7 +190,7 @@ private fun GifTab(reducedMotion: Boolean = false, onGifSelected: (String) -> Un
 }
 
 @Composable
-private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit) {
+private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}) {
     val packsVersion = StickerStore.packsVersion
     val packs = remember(packsVersion) { StickerStore.packs(context) }
     val sections = remember(packs) {
@@ -170,7 +207,7 @@ private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStic
             else -> {
                 val pack = packs.find { it.name == section }
                 if (pack != null) {
-                    StickerGridFromPack(pack = pack, onStickerSelected = onStickerSelected)
+                    StickerGridFromPack(pack = pack, onStickerSelected = onStickerSelected, onPreview = onPreview)
                 } else {
                     Box(Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) {
                         Text("No stickers", color = Graphite.TextMuted)
@@ -273,17 +310,21 @@ private fun TgsSticker(url: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (StickerItem) -> Unit) {
+private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
         modifier = Modifier.fillMaxSize().background(Graphite.Bg),
         contentPadding = PaddingValues(4.dp)
     ) {
         items(pack.items) { sticker ->
+            val item = StickerItem(sticker.name ?: "", sticker.name ?: "", sticker.url, pack.name, pack.items.indexOf(sticker), sticker.type == "video")
             Box(
                 modifier = Modifier
                     .aspectRatio(1f)
-                    .clickable { onStickerSelected(StickerItem(sticker.name ?: "", sticker.name ?: "", sticker.url, pack.name, pack.items.indexOf(sticker), sticker.type == "video")) }
+                    .combinedClickable(
+                        onClick = { onStickerSelected(item) },
+                        onLongClick = { onPreview(item) }
+                    )
                     .padding(4.dp),
                 contentAlignment = Alignment.Center
             ) {
