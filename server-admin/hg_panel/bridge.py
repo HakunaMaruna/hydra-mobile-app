@@ -216,9 +216,10 @@ def _login_response(resp: dict[str, Any], status: int, phone: str = "") -> tuple
 
 # --- Public bridge API --------------------------------------------------------
 
-def get_accounts(owner_jid: str) -> tuple[dict[str, Any], int]:
+def get_accounts(owner_jid: str, provider: str = "telegram") -> tuple[dict[str, Any], int]:
     """Return normalized bridge state for the mini-app."""
-    resp, status = bridge_request("GET", "/status", owner_jid=owner_jid)
+    provider = (provider or "telegram").strip().lower()
+    resp, status = bridge_request("GET", "/status", owner_jid=owner_jid, query={"provider": provider})
     if status >= 400 or not resp.get("ok", True):
         return resp, status
     accounts_raw = resp.get("accounts") if isinstance(resp.get("accounts"), list) else []
@@ -232,13 +233,13 @@ def get_accounts(owner_jid: str) -> tuple[dict[str, Any], int]:
     synced_ids: list[str] = []
     if ui_status == "connected" and isinstance(active_raw, dict):
         dialogs_resp, dialogs_status = bridge_request(
-            "GET", "/dialogs", owner_jid=owner_jid, query={"limit": "200"}
+            "GET", "/dialogs", owner_jid=owner_jid, query={"provider": provider, "limit": "200"}
         )
         if dialogs_status < 400 and isinstance(dialogs_resp, dict):
             chats, synced_ids = _normalize_chats(dialogs_resp)
     return {
         "ok": True,
-        "provider": "telegram",
+        "provider": provider,
         "status": ui_status,
         "account": _ui_account(active_raw if isinstance(active_raw, dict) else None),
         "accounts": accounts,
@@ -416,3 +417,89 @@ def telegram_avatar(owner_jid: str, chat_id: str) -> tuple[bytes | None, str, in
         return None, "", 503
     except Exception:
         return None, "", 500
+
+
+def matrix_start(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    body = body if isinstance(body, dict) else {}
+    homeserver = str(body.get("homeserver") or body.get("homeserver_url") or "").strip()
+    username = str(body.get("username") or body.get("user") or "").strip()
+    password = str(body.get("password") or "").strip()
+    if not homeserver or not username:
+        return {"ok": False, "error": "homeserver_and_username_required"}, 400
+    payload: dict[str, Any] = {"provider": "matrix", "homeserver": homeserver, "username": username}
+    if password:
+        payload["password"] = password
+    resp, status = bridge_request("POST", "/link/start", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
+    return _login_response(resp, status)
+
+
+def matrix_password(owner_jid: str, password: str, homeserver: str = "", username: str = "") -> tuple[dict[str, Any], int]:
+    password = str(password or "").strip()
+    if not password:
+        return {"ok": False, "error": "password_required"}, 400
+    payload: dict[str, Any] = {"provider": "matrix", "password": password}
+    if homeserver:
+        payload["homeserver"] = homeserver
+    if username:
+        payload["username"] = username
+    resp, status = bridge_request("POST", "/link/password", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
+    return _login_response(resp, status)
+
+
+def matrix_dialogs(owner_jid: str, limit: Any = None, refresh: Any = False) -> tuple[dict[str, Any], int]:
+    q: dict[str, Any] = {"provider": "matrix"}
+    if limit is not None and str(limit) != "":
+        q["limit"] = str(limit)
+    if str(refresh or "").strip().lower() in ("1", "true", "yes"):
+        q["refresh"] = "1"
+    resp, status = bridge_request("GET", "/dialogs", owner_jid=owner_jid, query=q,
+                                  timeout=BRIDGE_TG_TIMEOUT)
+    if status >= 400 or not resp.get("ok", True):
+        return resp, status
+    chats, synced_ids = _normalize_chats(resp)
+    return {
+        "ok": True,
+        "provider": "matrix",
+        "status": "connected",
+        "account": _ui_account(resp.get("account")),
+        "chats": chats,
+        "synced_chat_ids": synced_ids,
+    }, status
+
+
+def matrix_select(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    body = body if isinstance(body, dict) else {}
+    payload: dict[str, Any] = {"provider": "matrix"}
+    if "chat_ids" in body and isinstance(body.get("chat_ids"), list):
+        payload["chat_ids"] = [str(x).strip() for x in body.get("chat_ids") if str(x).strip()]
+    if "enabled" in body:
+        payload["enabled"] = bool(body.get("enabled"))
+    if "all" in body:
+        payload["all"] = bool(body.get("all"))
+    resp, status = bridge_request("POST", "/dialogs/select", owner_jid=owner_jid, payload=payload)
+    return resp, status
+
+
+def matrix_sync(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    body = body if isinstance(body, dict) else {}
+    payload: dict[str, Any] = {"provider": "matrix"}
+    if isinstance(body.get("chat_ids"), list):
+        payload["chat_ids"] = [str(x).strip() for x in body.get("chat_ids") if str(x).strip()]
+    if body.get("limit") is not None and str(body.get("limit")) != "":
+        payload["limit"] = body.get("limit")
+    resp, status = bridge_request("POST", "/sync", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
+    return resp, status
+
+
+def matrix_disconnect(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    body = body if isinstance(body, dict) else {}
+    payload: dict[str, Any] = {"provider": "matrix"}
+    resp, status = bridge_request("POST", "/disconnect", owner_jid=owner_jid, payload=payload)
+    if status < 400 and isinstance(resp, dict) and resp.get("ok", True):
+        out = dict(resp)
+        out["status"] = "disconnected"
+        return out, status
+    return resp, status

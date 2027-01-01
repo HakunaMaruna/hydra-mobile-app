@@ -1,0 +1,20 @@
+services:
+  hydra-bridge:
+    build: .
+    container_name: hydra-bridge
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - /etc/hydra-bridge/bridge.env
+    volumes:
+      - /var/lib/hydra-bridge:/var/lib/hydra-bridge
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

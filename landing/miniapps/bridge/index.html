@@ -2,16 +2,12 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-<meta property="og:title" content="Мосты — Hydra">
-<meta property="og:description" content="Мосты — мини-приложение Hydra для подключения Telegram-аккаунта и управления синхронизацией чатов. Что умеет: статус подключения, подключение Telegram по номеру телефона, ввод кода и пароля 2FA, выбор чатов с чекбоксами, синхронизация и отключение. Комнаты моста работают без сквозного E2EE: сообщения передаются через сервер моста. Сессия хранится на сервере Hydra.">
-<meta name="description" content="Мосты — мини-приложение Hydra для подключения Telegram-аккаунта и управления синхронизацией чатов. Что умеет: статус подключения, подключение Telegram по номеру телефона, ввод кода и пароля 2FA, выбор чатов с чекбоксами, синхронизация и отключение. Комнаты моста работают без сквозного E2EE: сообщения передаются через сервер моста. Сессия хранится на сервере Hydra.">
-<meta property="og:image" content="https://hydrachat.online/miniapps/bridge/preview.png">
-<script src="/miniapps/hydra-gate.js"></script>
-
+  <meta property="og:title" content="Мосты — Hydra">
+  <meta property="og:description" content="Мосты — мини-приложение Hydra для подключения Telegram и Matrix и управления синхронизацией чатов.">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="color-scheme" content="dark">
   <title>Мосты — Hydra</title>
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
   <div class="page">
@@ -24,7 +20,7 @@
           <div class="brand-text">
             <p class="eyebrow">Мини-приложение Hydra</p>
             <h1 class="title">Мосты</h1>
-            <p class="subtitle">Подключайте Telegram и управляйте чатами прямо в Hydra</p>
+            <p class="subtitle">Подключайте Telegram и Matrix, управляйте чатами в Hydra</p>
           </div>
         </div>
         <div class="status-badge" id="statusBadge" data-tone="neutral">
@@ -33,159 +29,216 @@
         </div>
       </div>
       <div class="hero-note">
-        <span class="hero-note-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-5"/></svg>
-        </span>
-        <p>Подключение выполняется через сервер Hydra. Мини-приложение не хранит пароль, код или сессию Telegram.</p>
+        <p>Подключение выполняется через сервер Hydra. Мини-приложение не хранит пароль, код или сессию.</p>
       </div>
     </header>
 
-    <nav class="bridge-tabs" id="bridgeTabs" role="tablist" aria-label="Разделы моста">
-      <button type="button" class="bridge-tab is-active" data-tab="chats" role="tab" aria-selected="true">
-        Чаты Telegram <span class="tab-count" id="tabChatsCount"></span>
-      </button>
-      <button type="button" class="bridge-tab" data-tab="account" role="tab" aria-selected="false">Подключение</button>
+    <nav class="provider-tabs" id="providerTabs" role="tablist" aria-label="Провайдер">
+      <button type="button" class="provider-tab is-active" data-provider="telegram" role="tab" aria-selected="true">Telegram</button>
+      <button type="button" class="provider-tab" data-provider="matrix" role="tab" aria-selected="false">Matrix</button>
     </nav>
 
-    <main class="layout" id="bridgePanels">
-      <section class="card" id="accountPanel" data-tab-panel="account" aria-labelledby="connectTitle">
-        <div class="card-head">
-          <div>
-            <p class="card-kicker">Telegram</p>
-            <h2 class="card-title" id="connectTitle">Подключение аккаунта</h2>
-            <p class="card-sub">Войдите по номеру телефона. Код и 2FA передаются только на сервер моста.</p>
-          </div>
-          <div class="provider-mark" aria-hidden="true" title="Telegram">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M21.8 4.6c.3-1.2-.9-2.2-2-1.8L2.7 9.5c-1.4.5-1.3 2.5.1 2.9l4.4 1.4 1.7 5.2c.4 1.3 2.1 1.6 3 .6l2.4-2.6 4.5 3.3c1.1.8 2.6.2 2.9-1.1l2.1-14.6zM9.3 13.2l8.7-5.4-7.1 6.7-.3 3.1-1.3-4.4z"/></svg>
-          </div>
-        </div>
-
-        <div class="status-panel" id="statusPanel">
-          <div class="status-row">
-            <span class="status-row-label">Статус</span>
-            <span class="status-row-value" id="statusText">Не подключено</span>
-          </div>
-          <p class="status-desc" id="statusDesc">Нажмите «Подключить Telegram», чтобы начать. В демо-режиме можно проверить интерфейс без сервера.</p>
-          <div class="status-meta" id="statusMeta">
-            <span class="meta-pill" id="metaMode">Режим: проверка…</span>
-            <span class="meta-pill" id="metaAccount">Аккаунт: не подключён</span>
-          </div>
-        </div>
-
-        <div class="form-grid" id="loginForm">
-          <label class="field" for="phoneInput">
-            <span class="field-label">Номер телефона</span>
-            <input id="phoneInput" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 123-45-67">
-            <span class="field-hint">В международном формате, например +7…</span>
-          </label>
-
-          <div class="field-row">
-            <label class="field field-grow" for="codeInput">
-              <span class="field-label">Код из Telegram</span>
-              <input id="codeInput" class="input" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="12345">
-            </label>
-            <button type="button" class="btn btn-secondary btn-inline" id="sendCodeBtn">Получить код</button>
-          </div>
-
-          <label class="field" for="passwordInput">
-            <span class="field-label">Пароль 2FA (если включён)</span>
-            <div class="input-wrap">
-              <input id="passwordInput" class="input" type="password" autocomplete="current-password" placeholder="Введите пароль двухфакторной защиты">
-              <button type="button" class="input-action" id="togglePasswordBtn" aria-label="Показать пароль" aria-pressed="false">Показать</button>
+    <div id="providerPanels">
+      <!-- Telegram panel -->
+      <section class="provider-panel" data-provider="telegram">
+        <nav class="bridge-tabs" role="tablist" aria-label="Разделы Telegram">
+          <button type="button" class="bridge-tab is-active" data-tab="account" role="tab" aria-selected="true">Подключение</button>
+          <button type="button" class="bridge-tab" data-tab="chats" role="tab" aria-selected="false">Чаты <span class="tab-count" id="tgTabCount"></span></button>
+        </nav>
+        <main class="layout">
+          <section class="card" data-tab-panel="account" aria-labelledby="tgConnectTitle">
+            <div class="card-head">
+              <div>
+                <p class="card-kicker">Telegram</p>
+                <h2 class="card-title" id="tgConnectTitle">Подключение аккаунта</h2>
+                <p class="card-sub">Войдите по номеру телефона. Код и 2FA передаются только на сервер моста.</p>
+              </div>
+              <div class="provider-mark" aria-hidden="true" title="Telegram">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M21.8 4.6c.3-1.2-.9-2.2-2-1.8L2.7 9.5c-1.4.5-1.3 2.5.1 2.9l4.4 1.4 1.7 5.2c.4 1.3 2.1 1.6 3 .6l2.4-2.6 4.5 3.3c1.1.8 2.6.2 2.9-1.1l2.1-14.6zM9.3 13.2l8.7-5.4-7.1 6.7-.3 3.1-1.3-4.4z"/></svg>
+              </div>
             </div>
-            <span class="field-hint">Нужен только если в Telegram включена двухфакторная защита.</span>
-          </label>
-        </div>
+            <div class="status-panel">
+              <div class="status-row"><span class="status-row-label">Статус</span><span class="status-row-value" id="tgStatusText">Не подключено</span></div>
+              <p class="status-desc" id="tgStatusDesc">Нажмите «Подключить Telegram», чтобы начать.</p>
+              <div class="status-meta">
+                <span class="meta-pill" id="tgMetaMode">Режим: проверка…</span>
+                <span class="meta-pill" id="tgMetaAccount">Аккаунт: не подключён</span>
+              </div>
+            </div>
+            <div class="form-grid" id="tgLoginForm">
+              <label class="field" for="tgPhone">
+                <span class="field-label">Номер телефона</span>
+                <input id="tgPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 123-45-67">
+              </label>
+              <div class="field-row">
+                <label class="field field-grow" for="tgCode">
+                  <span class="field-label">Код из Telegram</span>
+                  <input id="tgCode" class="input" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="12345">
+                </label>
+                <button type="button" class="btn btn-secondary btn-inline" id="tgSendCodeBtn">Получить код</button>
+              </div>
+              <label class="field" for="tgPassword">
+                <span class="field-label">Пароль 2FA (если включён)</span>
+                <div class="input-wrap">
+                  <input id="tgPassword" class="input" type="password" autocomplete="current-password" placeholder="Пароль двухфакторной защиты">
+                  <button type="button" class="input-action" id="tgTogglePasswordBtn" aria-label="Показать пароль" aria-pressed="false">Показать</button>
+                </div>
+              </label>
+            </div>
+            <p class="feedback" id="tgFeedback" role="status" aria-live="polite"></p>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" id="tgConnectBtn">Подключить Telegram</button>
+              <button type="button" class="btn btn-secondary" id="tgConfirmCodeBtn">Подтвердить код</button>
+              <button type="button" class="btn btn-danger" id="tgDisconnectBtn">Отключить</button>
+            </div>
+            <div class="warning-box" role="note">
+              <span class="warning-icon" aria-hidden="true">!</span>
+              <div>
+                <p class="warning-title">Важно о безопасности</p>
+                <p class="warning-text">Комнаты моста работают <strong>без сквозного E2EE</strong>. Сообщения передаются через сервер моста Hydra.</p>
+              </div>
+            </div>
+          </section>
 
-        <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
-
-        <div class="actions">
-          <button type="button" class="btn btn-primary" id="connectBtn">
-            <span class="btn-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M21.8 4.6c.3-1.2-.9-2.2-2-1.8L2.7 9.5c-1.4.5-1.3 2.5.1 2.9l4.4 1.4 1.7 5.2c.4 1.3 2.1 1.6 3 .6l2.4-2.6 4.5 3.3c1.1.8 2.6.2 2.9-1.1l2.1-14.6zM9.3 13.2l8.7-5.4-7.1 6.7-.3 3.1-1.3-4.4z"/></svg>
-            </span>
-            Подключить Telegram
-          </button>
-          <button type="button" class="btn btn-secondary" id="confirmCodeBtn">Подтвердить код</button>
-          <button type="button" class="btn btn-danger" id="disconnectBtn">Отключить</button>
-        </div>
-
-        <div class="warning-box" role="note">
-          <span class="warning-icon" aria-hidden="true">!</span>
-          <div>
-            <p class="warning-title">Важно о безопасности</p>
-            <p class="warning-text">Комнаты моста работают <strong>без сквозного E2EE</strong>. Сообщения из Telegram передаются через сервер моста Hydra. Подключайте аккаунт только если вам это подходит.</p>
-          </div>
-        </div>
+          <section class="card" data-tab-panel="chats" aria-labelledby="tgChatsTitle" hidden>
+            <div class="card-head card-head-row">
+              <div>
+                <p class="card-kicker">Синхронизация</p>
+                <h2 class="card-title" id="tgChatsTitle">Чаты Telegram</h2>
+                <p class="card-sub">Выберите чаты, которые появятся в Hydra.</p>
+              </div>
+              <div class="counter-pill" id="tgSelectedCounter">0 из 0</div>
+            </div>
+            <div class="toolbar">
+              <label class="search-wrap" for="tgChatSearch">
+                <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16.2 16.2L21 21"/></svg></span>
+                <input id="tgChatSearch" class="input input-search" type="search" placeholder="Поиск по чатам" autocomplete="off">
+              </label>
+              <div class="toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-small" id="tgSelectAllBtn">Выбрать все</button>
+                <button type="button" class="btn btn-ghost btn-small" id="tgClearAllBtn">Снять выбор</button>
+              </div>
+            </div>
+            <div class="chat-filters" id="tgChatFilters" role="group" aria-label="Фильтр чатов по типу">
+              <button type="button" class="filter-chip is-active" data-kind="all">Все <span class="filter-count">0</span></button>
+              <button type="button" class="filter-chip" data-kind="private">Личные <span class="filter-count">0</span></button>
+              <button type="button" class="filter-chip" data-kind="group">Группы <span class="filter-count">0</span></button>
+              <button type="button" class="filter-chip" data-kind="channel">Каналы <span class="filter-count">0</span></button>
+            </div>
+            <div class="chat-list" id="tgChatList" aria-label="Список чатов Telegram"></div>
+            <div class="sync-bar">
+              <div class="sync-info">
+                <p class="sync-title" id="tgSyncStatus">Синхронизация ещё не запускалась</p>
+                <p class="sync-sub" id="tgSyncSub">После подключения выберите чаты и нажмите «Синхронизировать».</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="tgSyncBtn">Синхронизировать</button>
+            </div>
+          </section>
+        </main>
       </section>
 
-      <section class="card" id="chatsPanel" data-tab-panel="chats" aria-labelledby="chatsTitle">
-        <div class="card-head card-head-row">
-          <div>
-            <p class="card-kicker">Синхронизация</p>
-            <h2 class="card-title" id="chatsTitle">Чаты Telegram</h2>
-            <p class="card-sub">Выберите чаты, которые появятся в Hydra. Настройки можно изменить позже.</p>
-          </div>
-          <div class="counter-pill" id="selectedCounter">0 из 0</div>
-        </div>
+      <!-- Matrix panel -->
+      <section class="provider-panel" data-provider="matrix" hidden>
+        <nav class="bridge-tabs" role="tablist" aria-label="Разделы Matrix">
+          <button type="button" class="bridge-tab is-active" data-tab="account" role="tab" aria-selected="true">Подключение</button>
+          <button type="button" class="bridge-tab" data-tab="chats" role="tab" aria-selected="false">Комнаты <span class="tab-count" id="mxTabCount"></span></button>
+        </nav>
+        <main class="layout">
+          <section class="card" data-tab-panel="account" aria-labelledby="mxConnectTitle">
+            <div class="card-head">
+              <div>
+                <p class="card-kicker">Matrix</p>
+                <h2 class="card-title" id="mxConnectTitle">Подключение аккаунта</h2>
+                <p class="card-sub">Укажите homeserver и войдите по логину/паролю. Токен хранится на сервере Hydra.</p>
+              </div>
+              <div class="provider-mark" aria-hidden="true" title="Matrix">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M2 3h3v18H2V3zm5 0h3v18H7V3zm5 0h3v18h-3V3zm5 0h3v18h-3V3z"/></svg>
+              </div>
+            </div>
+            <div class="status-panel">
+              <div class="status-row"><span class="status-row-label">Статус</span><span class="status-row-value" id="mxStatusText">Не подключено</span></div>
+              <p class="status-desc" id="mxStatusDesc">Укажите homeserver и войдите. В демо-режиме можно проверить интерфейс без сервера.</p>
+              <div class="status-meta">
+                <span class="meta-pill" id="mxMetaMode">Режим: проверка…</span>
+                <span class="meta-pill" id="mxMetaAccount">Аккаунт: не подключён</span>
+              </div>
+            </div>
+            <div class="form-grid" id="mxLoginForm">
+              <label class="field" for="mxHomeserver">
+                <span class="field-label">Homeserver URL</span>
+                <input id="mxHomeserver" class="input" type="url" inputmode="url" autocomplete="url" placeholder="https://matrix.org">
+                <span class="field-hint">Например https://matrix.org или ваш Synapse.</span>
+              </label>
+              <label class="field" for="mxUsername">
+                <span class="field-label">Имя пользователя</span>
+                <input id="mxUsername" class="input" type="text" autocomplete="username" placeholder="@user:matrix.org или user">
+              </label>
+              <label class="field" for="mxPassword">
+                <span class="field-label">Пароль</span>
+                <div class="input-wrap">
+                  <input id="mxPassword" class="input" type="password" autocomplete="current-password" placeholder="Пароль Matrix">
+                  <button type="button" class="input-action" id="mxTogglePasswordBtn" aria-label="Показать пароль" aria-pressed="false">Показать</button>
+                </div>
+              </label>
+            </div>
+            <p class="feedback" id="mxFeeback" role="status" aria-live="polite"></p>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" id="mxConnectBtn">Подключить Matrix</button>
+              <button type="button" class="btn btn-danger" id="mxDisconnectBtn">Отключить</button>
+            </div>
+            <div class="warning-box" role="note">
+              <span class="warning-icon" aria-hidden="true">!</span>
+              <div>
+                <p class="warning-title">Важно о безопасности</p>
+                <p class="warning-text">Комнаты моста работают <strong>без сквозного E2EE</strong>. Зашифрованные Matrix-комнаты в MVP не синхронизируются. Matrix Spaces не импортируются.</p>
+              </div>
+            </div>
+          </section>
 
-        <div class="toolbar">
-          <label class="search-wrap" for="chatSearch">
-            <span class="search-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16.2 16.2L21 21"/></svg>
-            </span>
-            <input id="chatSearch" class="input input-search" type="search" placeholder="Поиск по чатам" autocomplete="off">
-          </label>
-          <div class="toolbar-actions">
-            <button type="button" class="btn btn-ghost btn-small" id="selectAllBtn">Выбрать все</button>
-            <button type="button" class="btn btn-ghost btn-small" id="clearAllBtn">Снять выбор</button>
-          </div>
-        </div>
-
-        <div class="chat-filters" id="chatFilters" role="group" aria-label="Фильтр чатов по типу">
-          <button type="button" class="filter-chip is-active" data-kind="all">Все <span class="filter-count">0</span></button>
-          <button type="button" class="filter-chip" data-kind="private">Личные <span class="filter-count">0</span></button>
-          <button type="button" class="filter-chip" data-kind="group">Группы <span class="filter-count">0</span></button>
-          <button type="button" class="filter-chip" data-kind="channel">Каналы <span class="filter-count">0</span></button>
-        </div>
-
-        <div class="chat-manage" style="display:grid;gap:8px;margin:10px 0;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:12px">
-          <div style="font-weight:600;font-size:14px">Управление чатами Telegram</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="input" id="joinTargetInput" type="text" placeholder="@username или t.me/..." style="flex:1;min-width:180px" />
-            <button class="btn btn-ghost btn-small" id="joinChatBtn" type="button">Вступить</button>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="input" id="newChatTitleInput" type="text" placeholder="Название чата/канала" style="flex:1;min-width:160px" />
-            <select class="input" id="newChatKind" style="width:auto">
-              <option value="group">Группа</option>
-              <option value="channel">Канал</option>
-            </select>
-            <button class="btn btn-ghost btn-small" id="createChatBtn" type="button">Создать</button>
-          </div>
-          <p class="feedback" id="manageFeedback" style="margin:0"></p>
-        </div>
-
-        <div class="chat-list" id="chatList" aria-label="Список чатов Telegram">
-          <!-- Рендерится из app.js -->
-        </div>
-
-        <div class="sync-bar">
-          <div class="sync-info">
-            <p class="sync-title" id="syncStatus">Синхронизация ещё не запускалась</p>
-            <p class="sync-sub" id="syncSub">После подключения выберите чаты и нажмите «Синхронизировать».</p>
-          </div>
-          <button type="button" class="btn btn-primary" id="syncBtn">Синхронизировать</button>
-        </div>
+          <section class="card" data-tab-panel="chats" aria-labelledby="mxChatsTitle" hidden>
+            <div class="card-head card-head-row">
+              <div>
+                <p class="card-kicker">Синхронизация</p>
+                <h2 class="card-title" id="mxChatsTitle">Комнаты Matrix</h2>
+                <p class="card-sub">Выберите комнаты, которые появятся в Hydra. Matrix Spaces исключены.</p>
+              </div>
+              <div class="counter-pill" id="mxSelectedCounter">0 из 0</div>
+            </div>
+            <div class="toolbar">
+              <label class="search-wrap" for="mxChatSearch">
+                <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16.2 16.2L21 21"/></svg></span>
+                <input id="mxChatSearch" class="input input-search" type="search" placeholder="Поиск по комнатам" autocomplete="off">
+              </label>
+              <div class="toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-small" id="mxSelectAllBtn">Выбрать все</button>
+                <button type="button" class="btn btn-ghost btn-small" id="mxClearAllBtn">Снять выбор</button>
+              </div>
+            </div>
+            <div class="chat-filters" id="mxChatFilters" role="group" aria-label="Фильтр комнат по типу">
+              <button type="button" class="filter-chip is-active" data-kind="all">Все <span class="filter-count">0</span></button>
+              <button type="button" class="filter-chip" data-kind="private">Личные <span class="filter-count">0</span></button>
+              <button type="button" class="filter-chip" data-kind="group">Группы <span class="filter-count">0</span></button>
+              <button type="button" class="filter-chip" data-kind="channel">Каналы <span class="filter-count">0</span></button>
+            </div>
+            <div class="chat-list" id="mxChatList" aria-label="Список комнат Matrix"></div>
+            <div class="sync-bar">
+              <div class="sync-info">
+                <p class="sync-title" id="mxSyncStatus">Синхронизация ещё не запускалась</p>
+                <p class="sync-sub" id="mxSyncSub">После подключения выберите комнаты и нажмите «Синхронизировать».</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="mxSyncBtn">Синхронизировать</button>
+            </div>
+          </section>
+        </main>
       </section>
-    </main>
+    </div>
 
     <footer class="footer">
-      <p><span class="footer-brand">Hydra</span> · Мосты · Telegram</p>
+      <p><span class="footer-brand">Hydra</span> · Мосты · Telegram & Matrix</p>
       <p class="footer-muted">Демо-режим работает без backend: данные сохраняются только в этом браузере.</p>
     </footer>
   </div>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

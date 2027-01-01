@@ -58,6 +58,16 @@ from bridge_db import (
     init_db,
 )
 from tg_client import TgAuthError, TgClientError, TgPasswordNeeded, TelegramBridgeClient, phone_hash
+try:
+    from matrix_client import (  # type: ignore
+        MatrixBridgeClient,
+        MatrixBridgeError,
+        MatrixAuthError,
+    )
+except Exception:  # pragma: no cover
+    MatrixBridgeClient = None  # type: ignore
+    MatrixBridgeError = Exception  # type: ignore
+    MatrixAuthError = Exception  # type: ignore
 
 BIND = os.environ.get("HG_BRIDGE_BIND", "127.0.0.1")
 PORT = int(os.environ.get("HG_BRIDGE_PORT", "8790"))
@@ -130,7 +140,7 @@ def _owner_provider(data: dict[str, Any], qs: dict[str, list[str]] | None = None
 def _require_owner_provider(owner: str, provider: str) -> tuple[bool, dict | None]:
     if not owner:
         return False, {"ok": False, "error": "owner_jid_required"}
-    if provider != "telegram":
+    if provider not in ("telegram", "matrix"):
         return False, {"ok": False, "error": "unsupported_provider", "provider": provider}
     return True, None
 
@@ -161,38 +171,57 @@ def _safe_account(acc: dict[str, Any] | None) -> dict[str, Any] | None:
     return {k: acc.get(k) for k in keep if k in acc}
 
 
-def _load_client_for_account(acc: dict[str, Any]) -> TelegramBridgeClient:
+def _load_client_for_account(acc: dict[str, Any]):
+    provider = str(acc.get("provider") or "telegram").strip().lower()
     sess = get_session(int(acc["id"]))
+    if provider == "matrix":
+        if not sess:
+            if (os.environ.get("BRIDGE_MX_MOCK") or os.environ.get("BRIDGE_TG_MOCK") or "").strip().lower() in ("1", "true", "yes", "on"):
+                return MatrixBridgeClient({})
+            raise MatrixBridgeError("matrix_session_missing")
+        try:
+            sess_dict = json.loads(decrypt_text(sess["enc_blob"], sess["nonce"]))
+        except Exception:
+            sess_dict = {}
+        return MatrixBridgeClient(sess_dict)
+    # telegram
     if not sess:
-        # mock mode can work without a real session; real mode needs session
         if (os.environ.get("BRIDGE_TG_MOCK") or "").strip().lower() in ("1", "true", "yes", "on"):
             return TelegramBridgeClient(session_string="")
         raise TgClientError("telegram_session_missing")
     return TelegramBridgeClient(session_string=decrypt_text(sess["enc_blob"], sess["nonce"]))
 
 
+def _provider_prefix(provider: str) -> str:
+    provider = (provider or "telegram").strip().lower()
+    return {"telegram": "tg", "matrix": "mx", "whatsapp": "wa"}.get(provider, provider[:2] or "br")
+
+
 def _space_slug_for_account(acc: dict[str, Any]) -> str:
     """Stable private-space slug for a bridge account (valid for spaces.py)."""
+    provider = str(acc.get("provider") or "telegram").strip().lower()
+    pfx = _provider_prefix(provider)
     existing = str(acc.get("space_slug") or "").strip().lower()
-    if existing.startswith("tg_") and existing.endswith("_space"):
+    if existing.startswith(pfx + "_") and existing.endswith("_space"):
         return existing
-    return f"tg_{int(acc.get('id') or 0)}_space"
+    return f"{pfx}_{int(acc.get('id') or 0)}_space"
 
 
 def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]],
-                          space_slug: str = "") -> list[dict[str, Any]]:
+                          space_slug: str = "", provider: str | None = None) -> list[dict[str, Any]]:
+    provider = (provider or str(acc.get("provider") or "telegram")).strip().lower()
     mappings = []
     for d in dialogs:
         chat_id = str(d.get("id") or d.get("external_chat_id") or "").strip()
         if not chat_id:
             continue
         chat_type = str(d.get("type") or d.get("external_chat_type") or "chat")
-        room_jid = deterministic_room_jid("telegram", chat_type, chat_id, DOMAIN_MUC)
+        room_jid = deterministic_room_jid(provider, chat_type, chat_id, DOMAIN_MUC)
         upsert_room_mapping(
             account_id=int(acc["id"]),
             external_chat_id=chat_id,
-            room_jid=room_jid,
             external_chat_type=chat_type,
+            room_jid=room_jid,
             space_slug=space_slug or _space_slug_for_account(acc),
             title=str(d.get("title") or ""),
             import_enabled=1 if d.get("import_enabled") else 0,
@@ -236,11 +265,12 @@ def _sync_space_photo(owner_jid: str, slug: str, account: dict) -> str | None:
 
 
 def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[dict]) -> dict:
-    """Create/update the private Telegram space, its MUC rooms and peers.
+    """Create/update the private bridge space, its MUC rooms and peers.
 
     Best-effort: errors are returned in `errors`, never raised.
     """
     result = {"space": None, "rooms_created": 0, "errors": []}
+    provider = str(account.get("provider") or "telegram").strip().lower()
     slug = _space_slug_for_account(account)
     enabled_mappings = [m for m in mappings[:200] if m.get("import_enabled", True) and m.get("room_jid")]
 
@@ -258,16 +288,22 @@ def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[di
     except Exception as e:
         result["errors"].append(f"rooms:{e}")
 
-    # 2) Create/update the owner's private "Telegram" space with rooms as peers.
+    # 2) Create/update the owner's private bridge space with rooms as peers.
     try:
         if "/opt/haligali-server-admin" not in sys.path:
             sys.path.insert(0, "/opt/haligali-server-admin")
         from hg_panel.spaces import upsert_space
         room_peers = [str(m["room_jid"]) for m in enabled_mappings]
+        if provider == "matrix":
+            space_name = "Matrix"
+            space_desc = "Импортированные чаты Matrix (мост). Комнаты без E2EE."
+        else:
+            space_name = "Telegram"
+            space_desc = "Импортированные чаты Telegram (мост). Комнаты без E2EE."
         sp, err, _invite = upsert_space(owner_jid, {
             "slug": slug,
-            "name": "Telegram",
-            "description": "Импортированные чаты Telegram (мост). Комнаты без E2EE.",
+            "name": space_name,
+            "description": space_desc,
             "visibility": "private",
             "joinMode": "approval",
             "listed": False,
@@ -278,9 +314,10 @@ def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[di
         else:
             result["space"] = sp
             set_account_space(int(account["id"]), slug)
-            photo_err = _sync_space_photo(owner_jid, slug, account)
-            if photo_err:
-                result["errors"].append(photo_err)
+            if provider == "telegram":
+                photo_err = _sync_space_photo(owner_jid, slug, account)
+                if photo_err:
+                    result["errors"].append(photo_err)
     except Exception as e:
         result["errors"].append(f"space:{e}")
     return result
@@ -416,6 +453,43 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             if parsed.path == "/link/start":
+                if provider == "matrix":
+                    homeserver = str(data.get("homeserver") or data.get("homeserver_url") or "").strip().rstrip("/")
+                    username = str(data.get("username") or data.get("user") or "").strip()
+                    password = str(data.get("password") or "").strip()
+                    if not homeserver or not username:
+                        return _json(self, 400, {"ok": False, "error": "homeserver_and_username_required"})
+                    acc = get_or_create_account(owner, provider)
+                    update_account(int(acc["id"]), external_name=username, login_hash="", last_error="", status="pending")
+                    if password:
+                        client = MatrixBridgeClient({})
+                        try:
+                            res = _run(client.login_password(homeserver, username, password))
+                        except Exception as e:
+                            set_account_status(int(acc["id"]), "error", str(e))
+                            return _json(self, 400, {"ok": False, "error": str(e), "provider": provider})
+                        sess = client.session_dict()
+                        if sess:
+                            enc_s, nonce_s = encrypt_text(json.dumps(sess, ensure_ascii=False))
+                            upsert_session(int(acc["id"]), enc_s, nonce_s)
+                        user = res.get("user") or {}
+                        update_account(int(acc["id"]),
+                                       status="active",
+                                       external_user_id=str(user.get("user_id") or user.get("id") or ""),
+                                       external_name=str(user.get("name") or username),
+                                       last_error="")
+                        clear_login_state(owner, provider)
+                        return _json(self, 200, {"ok": True, "provider": provider, "step": "authorized",
+                                                 "account": _safe_account(get_account_for_owner(owner, provider)),
+                                                 "mock": bool(res.get("mock"))})
+                    # No password -> store temp state awaiting password
+                    temp = {"homeserver": homeserver, "username": username}
+                    enc, nonce = _enc_temp(temp)
+                    upsert_login_state(owner, provider, "awaiting_password", enc, nonce, ttl_sec=600)
+                    set_account_status(int(acc["id"]), "pending", "")
+                    return _json(self, 200, {"ok": True, "provider": provider, "step": "awaiting_password",
+                                             "account": _safe_account(acc),
+                                             "message": "Введите пароль Matrix"})
                 phone = str(data.get("phone") or "").strip()
                 if not phone:
                     return _json(self, 400, {"ok": False, "error": "phone_required"})
@@ -442,6 +516,8 @@ class Handler(BaseHTTPRequestHandler):
                 })
 
             if parsed.path == "/link/code":
+                if provider == "matrix":
+                    return _json(self, 400, {"ok": False, "error": "not_supported_for_matrix"})
                 code = str(data.get("code") or "").strip()
                 password = str(data.get("password") or "")
                 code_hash = str(data.get("code_hash") or "").strip()
@@ -504,6 +580,40 @@ class Handler(BaseHTTPRequestHandler):
                                          "mock": bool(res.get("mock"))})
 
             if parsed.path == "/link/password":
+                if provider == "matrix":
+                    password = str(data.get("password") or "").strip()
+                    if not password:
+                        return _json(self, 400, {"ok": False, "error": "password_required"})
+                    login = get_login_state(owner, provider)
+                    if not login or login.get("step") not in ("awaiting_password",):
+                        return _json(self, 400, {"ok": False, "error": "login_not_started"})
+                    temp = _dec_temp(login.get("temp_json_enc") or "", login.get("temp_nonce") or "")
+                    homeserver = str(temp.get("homeserver") or "").strip().rstrip("/")
+                    username = str(temp.get("username") or "").strip()
+                    if not homeserver or not username:
+                        return _json(self, 400, {"ok": False, "error": "login_not_started"})
+                    acc = get_or_create_account(owner, provider)
+                    client = MatrixBridgeClient({})
+                    try:
+                        res = _run(client.login_password(homeserver, username, password))
+                    except Exception as e:
+                        set_account_status(int(acc["id"]), "error", str(e))
+                        return _json(self, 400, {"ok": False, "error": str(e), "provider": provider})
+                    sess = client.session_dict()
+                    if sess:
+                        enc_s, nonce_s = encrypt_text(json.dumps(sess, ensure_ascii=False))
+                        upsert_session(int(acc["id"]), enc_s, nonce_s)
+                    user = res.get("user") or {}
+                    update_account(int(acc["id"]),
+                                   status="active",
+                                   external_user_id=str(user.get("user_id") or user.get("id") or ""),
+                                   external_name=str(user.get("name") or username),
+                                   login_hash="",
+                                   last_error="")
+                    clear_login_state(owner, provider)
+                    return _json(self, 200, {"ok": True, "step": "authorized", "provider": provider,
+                                             "account": _safe_account(get_account_for_owner(owner, provider)),
+                                             "mock": bool(res.get("mock"))})
                 code_hash = str(data.get("code_hash") or "").strip()
                 password = str(data.get("password") or "")
                 if not password:
@@ -604,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
                         item["import_enabled"] = 1
                         selected_dialogs.append(item)
                 space_slug = _space_slug_for_account(acc)
-                mappings = _map_dialogs_to_rooms(acc, selected_dialogs, space_slug)
+                mappings = _map_dialogs_to_rooms(acc, selected_dialogs, space_slug, provider=provider)
                 side = _try_ensure_space_and_rooms(owner, acc, mappings)
                 synced_chat_ids = [str(m.get("external_chat_id")) for m in mappings]
                 return _json(self, 200, {
@@ -622,6 +732,8 @@ class Handler(BaseHTTPRequestHandler):
                 })
 
             if parsed.path in ("/dialogs/join", "/dialogs/create"):
+                if provider == "matrix":
+                    return _json(self, 400, {"ok": False, "error": "not_supported_for_matrix"})
                 if not acc:
                     return _json(self, 404, {"ok": False, "error": "no_account"})
                 aid = int(acc["id"])
@@ -685,7 +797,7 @@ class Handler(BaseHTTPRequestHandler):
                 set_dialog_import_enabled(aid, target_id, 1)
                 set_room_import_enabled(aid, target_id, 1)
                 space_slug = _space_slug_for_account(acc)
-                _map_dialogs_to_rooms(acc, [target_dialog], space_slug)
+                _map_dialogs_to_rooms(acc, [target_dialog], space_slug, provider=provider)
                 side = _try_ensure_space_and_rooms(
                     owner, acc, list_room_mappings(aid))
                 return _json(self, 200, {
@@ -699,6 +811,8 @@ class Handler(BaseHTTPRequestHandler):
                 })
 
             if parsed.path == "/dialogs/leave":
+                if provider == "matrix":
+                    return _json(self, 400, {"ok": False, "error": "not_supported_for_matrix"})
                 if not acc:
                     return _json(self, 404, {"ok": False, "error": "no_account"})
                 aid = int(acc["id"])

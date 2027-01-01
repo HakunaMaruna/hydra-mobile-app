@@ -31,6 +31,8 @@ import java.util.zip.GZIPInputStream
 import com.airbnb.lottie.compose.LottieAnimation
 import com.haligali.messenger.util.StickerStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 object Graphite {
     val Bg = Color(0xFF1C1C1E)
@@ -49,6 +51,7 @@ fun StickerPanelCompose(
     context: Context = LocalContext.current,
     onEmojiSelected: (String) -> Unit = {},
     onStickerSelected: (StickerItem) -> Unit = {},
+    onAddPack: (String) -> Unit = {},
     onGifSelected: (String) -> Unit = {},
     onSearch: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -130,7 +133,7 @@ fun StickerPanelCompose(
             when (page) {
                 0 -> EmojiTab(onEmojiSelected = onEmojiSelected)
                 1 -> GifTab(onGifSelected = onGifSelected)
-                2 -> StickersTab(context, reducedMotion = reducedMotion, onStickerSelected = onStickerSelected, onPreview = { previewSticker = it })
+                2 -> StickersTab(context, reducedMotion = reducedMotion, onStickerSelected = onStickerSelected, onPreview = { previewSticker = it }, onAddPack = onAddPack)
             }
         }
 
@@ -190,7 +193,7 @@ private fun GifTab(reducedMotion: Boolean = false, onGifSelected: (String) -> Un
 }
 
 @Composable
-private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}) {
+private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}, onAddPack: (String) -> Unit = {}) {
     val packsVersion = StickerStore.packsVersion
     val packs = remember(packsVersion) { StickerStore.packs(context) }
     val sections = remember(packs) {
@@ -203,7 +206,7 @@ private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStic
         when (section) {
             "Recent" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
             "Favorites" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
-            "Trending" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
+            "Trending" -> TrendingPacks(onAddPack = onAddPack)
             else -> {
                 val pack = packs.find { it.name == section }
                 if (pack != null) {
@@ -343,6 +346,59 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
                 } else {
                     Text(sticker.name ?: "📦", fontSize = 12.sp, color = Graphite.TextSecondary)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendingPacks(onAddPack: (String) -> Unit = {}) {
+    var catalog by remember { mutableStateOf<List<Array<String>>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        try {
+            catalog = withContext(Dispatchers.IO) { com.haligali.messenger.util.StickerStore.fetchPackCatalog() }
+        } catch (e: Exception) { }
+        loading = false
+    }
+    if (loading) {
+        Box(Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Graphite.TextMuted)
+        }
+        return
+    }
+    if (catalog.isEmpty()) {
+        Box(Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) {
+            Text("No trending packs", color = Graphite.TextMuted)
+        }
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize().background(Graphite.Bg),
+        contentPadding = PaddingValues(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(catalog) { row ->
+            val id = row.getOrElse(0) { "" }
+            val name = row.getOrElse(1) { "Pack" }
+            val desc = row.getOrElse(2) { "" }
+            val installs = row.getOrElse(3) { "0" }
+            Column(
+                modifier = Modifier
+                    .background(Graphite.Surface, RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                Text(name, color = Graphite.TextPrimary, fontSize = 14.sp, maxLines = 1)
+                if (desc.isNotEmpty()) Text(desc, color = Graphite.TextSecondary, fontSize = 11.sp, maxLines = 2)
+                Text("$installs installs", color = Graphite.TextMuted, fontSize = 10.sp)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { onAddPack(id) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Graphite.Accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Add", color = Color.White, fontSize = 12.sp) }
             }
         }
     }

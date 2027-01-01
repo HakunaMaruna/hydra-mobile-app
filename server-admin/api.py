@@ -1040,7 +1040,20 @@ class Handler(BaseHTTPRequestHandler):
                 _me, _uerr = self._bridge_uid()
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401)
-                payload, status = bridge_api.get_accounts(_me)
+                qs = urllib.parse.parse_qs(parsed.query)
+                _prov = str((qs.get("provider") or ["telegram"])[0] or "telegram").strip().lower()
+                payload, status = bridge_api.get_accounts(_me, provider=_prov)
+                return self.send_json(payload, status)
+            if path.startswith("/api/me/bridge/matrix/dialogs"):
+                if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me, _uerr = self._bridge_uid()
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401)
+                qs = urllib.parse.parse_qs(parsed.query)
+                lim = (qs.get("limit") or [None])[0]
+                refresh = (qs.get("refresh") or [""])[0]
+                payload, status = bridge_api.matrix_dialogs(_me, lim, refresh=refresh)
                 return self.send_json(payload, status)
             if path == "/api/me/bridge/telegram/avatar":
                 if not _rate_hit("me_bridge_avatar", self.client_ip(), 600, 60):
@@ -2274,6 +2287,33 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/me/spaces/") and not _rate_hit(
                     "me_spaces_action", self.client_ip(), 60, 60):
                 return self.send_json({"error": "rate_limited"}, 429)
+
+            if path.startswith("/api/me/bridge/matrix/"):
+                if not _rate_hit("me_bridge_post", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me, _uerr = self._bridge_uid(body)
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401)
+                action = path.rstrip('/').split('/')[-1]
+                _b = body if isinstance(body, dict) else {}
+                if action == 'start':
+                    payload, status = bridge_api.matrix_start(_me, _b)
+                elif action == 'password':
+                    payload, status = bridge_api.matrix_password(
+                        _me,
+                        str(_b.get('password') or ''),
+                        homeserver=str(_b.get('homeserver') or _b.get('homeserver_url') or ''),
+                        username=str(_b.get('username') or _b.get('user') or ''),
+                    )
+                elif action == 'select':
+                    payload, status = bridge_api.matrix_select(_me, _b)
+                elif action == 'sync':
+                    payload, status = bridge_api.matrix_sync(_me, _b)
+                elif action == 'disconnect':
+                    payload, status = bridge_api.matrix_disconnect(_me, _b)
+                else:
+                    payload, status = {"ok": False, "error": "not_found"}, 404
+                return self.send_json(payload, status)
 
             if path.startswith("/api/me/bridge/telegram/"):
                 if not _rate_hit("me_bridge_post", self.client_ip(), 30, 60):

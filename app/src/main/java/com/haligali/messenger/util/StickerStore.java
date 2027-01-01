@@ -445,6 +445,30 @@ public final class StickerStore {
         return null;
     }
 
+    /** Fetch the public sticker pack catalog (id, name, description, installs). */
+    @NonNull public static List<String[]> fetchPackCatalog() {
+        List<String[]> out = new ArrayList<>();
+        try {
+            String text = Http.get(API_BASE + "?limit=100");
+            JSONObject o = new JSONObject(text);
+            JSONArray arr = o.optJSONArray("stickers");
+            if (arr == null) return out;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject pp = arr.optJSONObject(i);
+                if (pp == null) continue;
+                out.add(new String[] {
+                    pp.optString("id", ""),
+                    pp.optString("name", ""),
+                    pp.optString("description", ""),
+                    String.valueOf(pp.optInt("installs", 0))
+                });
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "fetch catalog failed: " + t);
+        }
+        return out;
+    }
+
     /** Fetch a pack manifest from a URL. */
     @Nullable public static Pack fromUrl(@NonNull String url) {
         try {
@@ -588,6 +612,27 @@ public final class StickerStore {
                 if (installs >= 0) updatePackMeta(ctx, name, id, desc, installs);
             }, "pack-install-count").start();
         }
+        return p.name;
+    }
+
+    /** Install a server pack by id: fetch manifest, add locally, report install
+     *  (global counter + per-user installed set). Returns pack name or null. */
+    @Nullable public static String installPackById(@Nullable Context ctx, @Nullable String id, @Nullable String userId) {
+        if (ctx == null || id == null || id.trim().isEmpty()) return null;
+        Pack p = fetchPack(id.trim());
+        if (p == null) return null;
+        boolean ok = addPack(ctx, p);
+        if (!ok) return null;
+        final String pid = p.id == null ? id.trim() : p.id.trim();
+        final String name = p.name;
+        final String desc = p.description;
+        if (userId != null && !userId.trim().isEmpty()) {
+            reportUserInstall(ctx, userId.trim(), pid);
+        }
+        new Thread(() -> {
+            int installs = reportInstall(pid);
+            if (installs >= 0) updatePackMeta(ctx, name, pid, desc, installs);
+        }, "pack-install-count").start();
         return p.name;
     }
 

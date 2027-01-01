@@ -8,14 +8,16 @@ object ComposePickerBridge {
         onEmojiSelected: (String) -> Unit,
         onStickerSelected: (StickerItem) -> Unit,
         onGifSelected: (String) -> Unit,
-        onSearch: (String) -> Unit
+        onSearch: (String) -> Unit,
+        onAddPack: (String) -> Unit = {}
     ) {
         composeView.setContent {
             StickerPanelCompose(
                 onEmojiSelected = onEmojiSelected,
                 onStickerSelected = onStickerSelected,
                 onGifSelected = onGifSelected,
-                onSearch = onSearch
+                onSearch = onSearch,
+                onAddPack = onAddPack
             )
         }
     }

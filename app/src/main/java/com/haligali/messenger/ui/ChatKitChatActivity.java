@@ -3200,7 +3200,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
                         (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
                         (gif) -> { return kotlin.Unit.INSTANCE; },
-                        (q) -> { return kotlin.Unit.INSTANCE; }
+                        (q) -> { return kotlin.Unit.INSTANCE; },
+                        (packId) -> {
+                            final android.content.Context c = ChatKitChatActivity.this;
+                            final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
+                            new Thread(() -> {
+                                try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, uid); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
+                            }, "add-pack").start();
+                            return kotlin.Unit.INSTANCE;
+                        }
                     );
                 }
             }
@@ -3227,7 +3235,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                             (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
                                             (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
                                             (gif) -> { return kotlin.Unit.INSTANCE; },
-                                            (q) -> { return kotlin.Unit.INSTANCE; }
+                                            (q) -> { return kotlin.Unit.INSTANCE; },
+                                            (packId) -> {
+                                                final android.content.Context c = ChatKitChatActivity.this;
+                                                final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
+                                                new Thread(() -> {
+                                                    try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, uid); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
+                                                }, "add-pack").start();
+                                                return kotlin.Unit.INSTANCE;
+                                            }
                                         );
                                     }
                                 });
