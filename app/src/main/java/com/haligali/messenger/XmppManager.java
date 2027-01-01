@@ -3806,6 +3806,9 @@ public class XmppManager {
         String b = bare(jid);
         int at = b.indexOf('@');
         String local = at >= 0 ? b.substring(0, at) : b;
+        // External email peers use XEP-0106 escaping (user\40domain@email.localhost).
+        // Show the real mailbox address instead of the escaped localpart.
+        if (isEmailPeer(b)) return unescapeEmailLocalpart(local);
         String custom = com.haligali.messenger.util.ProfileNameStore.cached(b);
         if (custom != null && !custom.trim().isEmpty()) return cleanDisplayName(custom.trim());
         return cleanDisplayName(local);
@@ -3847,6 +3850,7 @@ public class XmppManager {
         String dom = s.substring(at + 1).trim();
         if (local.isEmpty()) return bare(s);
         if (dom.startsWith("conference.")) return local + "@conference." + domain;
+        if (dom.startsWith("email.")) return local + "@email." + domain;
         return local + "@" + domain;
     }
 
@@ -3863,6 +3867,7 @@ public class XmppManager {
         String dom = s.substring(at + 1).trim();
         if (local.isEmpty()) return s;
         if (dom.startsWith("conference.")) return local + "@conference." + defaultDomain;
+        if (dom.startsWith("email.")) return local + "@email." + defaultDomain;
         return local + "@" + defaultDomain;
     }
 
@@ -3875,6 +3880,34 @@ public class XmppManager {
     public static boolean isConferenceJid(@Nullable String jid) {
         if (jid == null) return false;
         return jid.toLowerCase(java.util.Locale.ROOT).contains("conference");
+    }
+
+    /** True for virtual peers of the external-email gateway (email.<domain>). */
+    public static boolean isEmailPeer(@Nullable String jid) {
+        if (jid == null) return false;
+        String b = bare(jid).trim().toLowerCase(java.util.Locale.ROOT);
+        int at = b.indexOf('@');
+        if (at <= 0 || at >= b.length() - 1) return false;
+        return b.substring(at + 1).startsWith("email.");
+    }
+
+    /** Decode XEP-0106 hex escapes such as \\40 (@) in an email gateway node. */
+    @NonNull private static String unescapeEmailLocalpart(@NonNull String node) {
+        if (node.indexOf('\\') < 0) return node;
+        StringBuilder out = new StringBuilder(node.length());
+        for (int i = 0; i < node.length(); i++) {
+            char ch = node.charAt(i);
+            if (ch == '\\' && i + 2 < node.length()) {
+                try {
+                    int code = Integer.parseInt(node.substring(i + 1, i + 3), 16);
+                    out.append((char) code);
+                    i += 2;
+                    continue;
+                } catch (NumberFormatException ignored) {}
+            }
+            out.append(ch);
+        }
+        return out.toString();
     }
 
     /** True for carbon copies of our own live stanzas. */
@@ -5611,6 +5644,9 @@ public class XmppManager {
         // that did the message appear, which looked like "sent after leaving
         // the chat" on a slow network or an offline peer.
         String peer = normalizeJid(toBareJid);
+        // Email gateway peers are plain SMTP mailboxes, not Hydra accounts:
+        // no friend request, no OMEMO/HGENC1 key exchange, plaintext body.
+        boolean emailPeer = isEmailPeer(peer);
         String stanzaId = java.util.UUID.randomUUID().toString();
         Msg out = new Msg(peer, true, text, false);
         out.id = stanzaId;
@@ -5630,7 +5666,7 @@ public class XmppManager {
                 // a timestamp after the clear and pass the filter on their own; a
                 // forgotten marker let the next MAM replay resurrect history the
                 // user explicitly cleared on this device.
-                if (!com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
+                if (!emailPeer && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
                     requestFriend(bare);
                 }
             }
@@ -5668,7 +5704,7 @@ public class XmppManager {
             }
             // The lock in the chat header controls this flag: when it is off the
             // message goes out as plain text and no key exchange is started.
-            boolean encryptOn = com.haligali.messenger.util.ChannelSettings
+            boolean encryptOn = !emailPeer && com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
             // Custom Hydra servers (BotFather, TokenBot, SupportBot, BotAPI) only speak our

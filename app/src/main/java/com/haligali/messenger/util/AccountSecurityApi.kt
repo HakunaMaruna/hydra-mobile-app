@@ -71,6 +71,17 @@ object AccountSecurityApi {
         request("GET", "$panelBase/api/me/security", username, password, null)
 
     @JvmStatic
+    fun getEmailReceive(panelBase: String, username: String, password: String): Result =
+        request("GET", "$panelBase/api/me/security/email-receive", username, password, null)
+
+    @JvmStatic
+    fun setEmailReceive(panelBase: String, username: String, password: String, enabled: Boolean): Result {
+        val b = JSONObject()
+        b.put("enabled", enabled)
+        return request("POST", "$panelBase/api/me/security/email-receive", username, password, b)
+    }
+
+    @JvmStatic
     fun changePassword(panelBase: String, username: String, password: String,
                        currentPassword: String, newPassword: String): Result {
         val b = JSONObject()

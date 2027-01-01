@@ -1031,7 +1031,8 @@ public final class MessageProcessor {
         // means "off" when the sender could have encrypted it (we already hold
         // their key) - otherwise it is just the first message before key
         // exchange, and flipping the state off here killed encryption by default.
-        if (!outgoing && ctx != null && !com.haligali.messenger.data.ChatStore.isChannel(peer)) {
+        if (!outgoing && ctx != null && !com.haligali.messenger.data.ChatStore.isChannel(peer)
+                && !XmppManager.isEmailPeer(peer)) {
             boolean wasCipher = body.startsWith(com.haligali.messenger.util.Crypto.ENC_PREFIX);
             if (encrypted && !com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer)) {
                 com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, true);

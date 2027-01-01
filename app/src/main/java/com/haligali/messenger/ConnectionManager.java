@@ -237,7 +237,7 @@ public final class ConnectionManager {
                 AccountManager am = AccountManager.getInstance(connection);
                 try {
                     am.sensitiveOperationOverInsecureConnection(true); // demo
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("CONN", "ignored: " + t); }
                 if (!am.supportsAccountCreation()) {
                     throw new Exception("XEP-0077");
                 }
@@ -408,11 +408,11 @@ public final class ConnectionManager {
                 xmpp.refreshContactAvatars();
                 try {
                     com.haligali.messenger.util.DiagLog.i("ROSTER", "roster loaded (local friends)");
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("CONN", "ignored: " + t); }
                 try {
                     com.haligali.messenger.util.DiagLog.i("BOOKMARKS",
                             "bookmarks loaded (local channels)");
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("CONN", "ignored: " + t); }
                 try {
                     xmpp.syncMam(c);
                 } catch (Throwable t) {

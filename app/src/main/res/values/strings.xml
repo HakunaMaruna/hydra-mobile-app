@@ -663,7 +663,11 @@
     <string name="privacy_blocked_title">Заблокированные пользователи</string>
     <string name="privacy_blocked_empty">Нет заблокированных пользователей</string>
     <string name="privacy_blocked_hint">Их сообщения не будут доходить до вас</string>
-    <string name="privacy_note_server">Фото и статус в сети применяются на сервере, отметки о прочтении и индикатор печати действуют на этом устройстве.</string>
+    <string name="privacy_email_title">Письма на почту Hydra</string>
+    <string name="privacy_email_hint">Получать письма от внешней почты в чат на ваш HyID. При выключении сервер отклонит такие письма.</string>
+    <string name="privacy_email_error">Не удалось сохранить настройку</string>
+    <string name="chat_email_status">Внешняя почта</string>
+    <string name="privacy_note_server">Фото, видимость в сети, приём внешней почты и блокировка применяются на сервере; отметки о прочтении и индикатор печати действуют на этом устройстве.</string>
     <string name="audience_everybody">Все</string>
     <string name="audience_nobody">Никто</string>
     <string name="block_user">Заблокировать</string>

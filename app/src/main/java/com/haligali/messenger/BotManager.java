@@ -92,7 +92,7 @@ public final class BotManager {
             preview = RichText.toPlain(msg.text == null ? "" : msg.text)
                     .replace("\n", " ").trim();
             if (preview.length() > 200) preview = preview.substring(0, 200);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("BOT", "ignored: " + t); }
         sendReportJson(msg.peer, room, msg.id == null ? "" : msg.id, preview, reason, comment);
     }
 

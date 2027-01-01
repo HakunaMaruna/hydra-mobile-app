@@ -107,6 +107,10 @@ public class ChatActivity extends BaseActivity implements XmppManager.XmppListen
     }
 
     private void updateSecStatus(TextView tv) {
+        if (XmppManager.isEmailPeer(peer)) {
+            tv.setText(R.string.chat_email_status);
+            return;
+        }
         boolean hasKey = xmpp.hasKeyFor(peer);
         tv.setText(hasKey ? getString(R.string.encrypted_lock) : getString(R.string.not_encrypted));
     }

@@ -30,6 +30,8 @@ import com.haligali.messenger.util.Usernames;
  */
 public class ProfileSettingsActivity extends BaseActivity {
 
+    private static final String PANEL_BASE = "https://panel.hydrachat.online";
+
     private ImageView photoPreview;
     private TextView photoState;
     private TextView photoRemove;
@@ -42,6 +44,8 @@ public class ProfileSettingsActivity extends BaseActivity {
     private TextView aboutValue;
     private TextView phoneValue;
     private SwitchCompat phoneDiscoverySwitch;
+    private SwitchCompat emailReceiveSwitch;
+    private boolean emailReceiveBound;
 
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -134,6 +138,15 @@ public class ProfileSettingsActivity extends BaseActivity {
         typing.setChecked(PrivacyPrefs.isTypingOn(this));
         typing.setOnCheckedChangeListener((b, checked) -> PrivacyPrefs.setTypingOn(this, checked));
 
+        // Server-enforced: controls whether external mail is accepted for the
+        // HyID mailbox at all (Postfix rejects disabled recipients).
+        emailReceiveSwitch = findViewById(R.id.emailReceiveSwitch);
+        styleSwitch(emailReceiveSwitch);
+        emailReceiveSwitch.setChecked(true);
+        emailReceiveSwitch.setOnCheckedChangeListener((b, checked) -> {
+            if (emailReceiveBound) setEmailReceiveChecked(checked);
+        });
+
         findViewById(R.id.logoutRow).setOnClickListener(v -> confirmLogout());
 
         refreshAll();
@@ -142,6 +155,56 @@ public class ProfileSettingsActivity extends BaseActivity {
     @Override protected void onResume() {
         super.onResume();
         refreshBlockedInfo();
+        refreshEmailReceive();
+    }
+
+    /** Load the server-side external-mail switch (default: allowed). */
+    private void refreshEmailReceive() {
+        final SwitchCompat sw = emailReceiveSwitch;
+        if (sw == null) return;
+        sw.setEnabled(false);
+        new Thread(() -> {
+            XmppManager xm = XmppManager.get(getApplicationContext());
+            String saved = xm.savedUsername();
+            int at = saved.indexOf('@');
+            String local = (at >= 0 ? saved.substring(0, at) : saved).trim();
+            String pass = xm.savedPassword();
+            com.haligali.messenger.util.AccountSecurityApi.Result r =
+                    com.haligali.messenger.util.AccountSecurityApi.getEmailReceive(PANEL_BASE, local, pass);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                boolean enabled = r.ok && r.json != null ? r.json.optBoolean("enabled", true) : true;
+                emailReceiveBound = false;
+                sw.setChecked(enabled);
+                emailReceiveBound = true;
+                sw.setEnabled(true);
+            });
+        }, "email-receive-get").start();
+    }
+
+    private void setEmailReceiveChecked(boolean enabled) {
+        final SwitchCompat sw = emailReceiveSwitch;
+        if (sw == null) return;
+        sw.setEnabled(false);
+        new Thread(() -> {
+            XmppManager xm = XmppManager.get(getApplicationContext());
+            String saved = xm.savedUsername();
+            int at = saved.indexOf('@');
+            String local = (at >= 0 ? saved.substring(0, at) : saved).trim();
+            String pass = xm.savedPassword();
+            com.haligali.messenger.util.AccountSecurityApi.Result r =
+                    com.haligali.messenger.util.AccountSecurityApi.setEmailReceive(PANEL_BASE, local, pass, enabled);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                boolean effective = r.ok && r.json != null
+                        ? r.json.optBoolean("enabled", enabled) : !enabled;
+                emailReceiveBound = false;
+                sw.setChecked(effective);
+                emailReceiveBound = true;
+                sw.setEnabled(true);
+                if (!r.ok) Toast.makeText(this, R.string.privacy_email_error, Toast.LENGTH_SHORT).show();
+            });
+        }, "email-receive-set").start();
     }
 
     private void styleSwitch(SwitchCompat sw) {
