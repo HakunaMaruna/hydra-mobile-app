@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.haligali.messenger.util.StickerStore
 import kotlinx.coroutines.launch
 
@@ -219,7 +220,13 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
                 contentAlignment = Alignment.Center
             ) {
                 if (sticker.type == "emoji") {
-                    Text(sticker.name ?: "", fontSize = 32.sp)
+                    Text(sticker.value ?: "", fontSize = 32.sp)
+                } else if (sticker.url != null && sticker.url.isNotEmpty()) {
+                    AsyncImage(
+                        model = sticker.url,
+                        contentDescription = sticker.name,
+                        modifier = Modifier.fillMaxSize().padding(4.dp)
+                    )
                 } else {
                     Text(sticker.name ?: "📦", fontSize = 12.sp, color = Graphite.TextSecondary)
                 }
