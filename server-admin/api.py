@@ -86,7 +86,11 @@ from hg_panel.tickets import (  # noqa: F401
 )
 
 # ---------------- Files (panel file manager) ----------------
-from hg_panel.site_traffic import site_traffic_snapshot  # noqa: F401
+try:
+    from hg_panel.site_traffic import site_traffic_snapshot  # noqa: F401
+except Exception:
+    def site_traffic_snapshot(rk):  # type: ignore
+        return {"ok": False, "error": "not_available"}
 from hg_panel.files import (  # noqa: F401
     list_files, save_upload, delete_file, ensure_uploads_dir,
     MAX_UPLOAD_SIZE, ALLOWED_EXT,
