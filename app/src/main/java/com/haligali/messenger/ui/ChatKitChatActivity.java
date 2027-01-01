@@ -3199,7 +3199,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (now - lastStickerSyncMs > 5 * 60 * 1000L && xmpp != null) {
                 lastStickerSyncMs = now;
                 final String uid = xmpp.ownBareJid();
-                final Context ctx = this;
+                final android.content.Context ctx = this;
                 new Thread(() -> {
                     try {
                         boolean changed = com.haligali.messenger.util.StickerStore.syncInstalledSets(ctx, uid);
