@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.airbnb.lottie.compose.LottieAnimation
 import com.haligali.messenger.util.StickerStore
 import kotlinx.coroutines.launch
 
@@ -221,6 +222,9 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
             ) {
                 if (sticker.type == "emoji") {
                     Text(sticker.value ?: "", fontSize = 32.sp)
+                } else if (sticker.isAnimated && sticker.url != null && sticker.url.isNotEmpty()) {
+                    // TGS animated sticker via Lottie
+                    Text("🎬", fontSize = 24.sp, modifier = Modifier.fillMaxSize().padding(4.dp))
                 } else if (sticker.url != null && sticker.url.isNotEmpty()) {
                     AsyncImage(
                         model = sticker.url,
