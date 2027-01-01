@@ -49,6 +49,16 @@ fun StickerPanelCompose(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
+    // Reduced motion: check system animation scale
+    val reducedMotion = remember {
+        try {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (e: Exception) { false }
+    }
     // Emoji suggestions: show when user types in search
     val suggestions = remember(searchQuery) {
         if (searchQuery.length < 2) emptyList()
@@ -80,7 +90,7 @@ fun StickerPanelCompose(
             listOf("Emoji", "GIF", "Stickers").forEachIndexed { index, title ->
                 Tab(
                     selected = pagerState.currentPage == index,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                    onClick = { scope.launch { if (reducedMotion) pagerState.scrollToPage(index) else pagerState.animateScrollToPage(index) } },
                     text = { Text(title, fontSize = 14.sp, color = if (pagerState.currentPage == index) Graphite.Accent else Graphite.TextSecondary) }
                 )
             }
@@ -167,7 +177,7 @@ private fun SwipeableSections(
             sections.forEachIndexed { index, title ->
                 Tab(
                     selected = pagerState.currentPage == index,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                    onClick = { scope.launch { if (reducedMotion) pagerState.scrollToPage(index) else pagerState.animateScrollToPage(index) } },
                     text = { Text(title, fontSize = 12.sp, color = if (pagerState.currentPage == index) Graphite.Accent else Graphite.TextSecondary) }
                 )
             }
