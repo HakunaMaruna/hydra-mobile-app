@@ -3195,7 +3195,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (composePickerPanel == null) {
                 composePickerPanel = findViewById(R.id.composePickerPanel);
                 if (composePickerPanel != null) {
-                    com.haligali.messenger.ui.stickers.ComposePickerBridge.setup(
+                    com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
                         composePickerPanel,
                         (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
                         (sticker) -> { return kotlin.Unit.INSTANCE; },
