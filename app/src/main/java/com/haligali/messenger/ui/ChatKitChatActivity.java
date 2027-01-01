@@ -3203,9 +3203,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         (q) -> { return kotlin.Unit.INSTANCE; },
                         (packId) -> {
                             final android.content.Context c = ChatKitChatActivity.this;
-                            final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
+                            final String userId = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
                             new Thread(() -> {
-                                try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, uid); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
+                                try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, userId); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
                             }, "add-pack").start();
                             return kotlin.Unit.INSTANCE;
                         }
@@ -3238,9 +3238,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                             (q) -> { return kotlin.Unit.INSTANCE; },
                                             (packId) -> {
                                                 final android.content.Context c = ChatKitChatActivity.this;
-                                                final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
+                                                final String userId2 = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
                                                 new Thread(() -> {
-                                                    try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, uid); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
+                                                    try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, userId2); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
                                                 }, "add-pack").start();
                                                 return kotlin.Unit.INSTANCE;
                                             }
