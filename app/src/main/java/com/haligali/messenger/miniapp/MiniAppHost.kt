@@ -25,15 +25,13 @@ object MiniAppHost {
      * компактная плашка в ленте-карусели. В фоне держим до [MAX_MINIMIZED]
      * приложений: шестое вытесняет самое старое, чтобы не съесть память.
      */
-    private class MinimizedSession(
-        val app: MiniApp,
-        var originActivity: Activity?,
-        val container: View,
-        val containerParams: ViewGroup.LayoutParams?,
-        val callback: OnBackPressedCallback,
-        var host: Activity,
-        var callbackHost: Activity = originActivity!!,
-    )
+    /**
+     * Свёрнутое мини-приложение хранится только как метаданные (без живого WebView),
+     * чтобы состояние свёрнутости переживало смену экранов/Activity и не привязывалось
+     * к жизненному циклу экрана, где приложение было свёрнуто. WebView создаётся заново
+     * при разворачивании, что исключает утечки контекста уничтоженных Activity.
+     */
+    private class MinimizedSession(val app: MiniApp)
 
     private const val MAX_MINIMIZED = 5
     private const val TAG_MAIN_BAR = "hg_main_button_bar"
@@ -82,10 +80,12 @@ object MiniAppHost {
         detachDock()
         // Если это приложение уже свёрнуто — разворачиваем его же сессию,
         // сохраняя состояние WebView, вместо создания дубля в ленте.
+        // Если приложение уже свёрнуто — снимаем его с ленты и создаём свежий оверлей
+        // (без привязки к старому WebView/Activity), чтобы разворачивание работало
+        // на любом экране, где пользователь сейчас находится.
         val existing = minimizedSessions.firstOrNull { it.app.id == app.id }
         if (existing != null) {
-            restoreMinimized(existing, activity)
-            return
+            minimizedSessions.remove(existing)
         }
 
         var callbackHost: Activity = activity
@@ -532,7 +532,7 @@ object MiniAppHost {
         activeApp = app
     }
 
-    /** Прячет окно мини-приложения, сохраняя WebView и добавляя плашку в ленту. */
+    /** Прячет окно мини-приложения, уничтожая WebView и оставляя плашку в ленте. */
     private fun minimize(
         activity: Activity,
         app: MiniApp,
@@ -540,110 +540,30 @@ object MiniAppHost {
         callback: OnBackPressedCallback,
     ) {
         val host = hostOf(container) ?: activity
-        val session = MinimizedSession(
-            app = app,
-            originActivity = host,
-            container = container,
-            containerParams = container.layoutParams,
-            callback = callback,
-            host = host,
-            callbackHost = host,
-        )
-        minimizedSessions.add(session)
-        // Остров снова виден, пока мини-апп свёрнут.
-        setHostIslandHidden(host, false)
-        // Свёрнутая сессия не должна держать chrome/Activity через ссылки:
-        // при восстановлении chrome будет создан заново по bar/button контейнера.
-        (app as? WebMiniApp)?.attachChrome(null)
-        // Держим не больше MAX_MINIMIZED сессий: самое старое приложение
-        // закрываем вместе с WebView, чтобы освободить память.
-        while (minimizedSessions.size > MAX_MINIMIZED) {
-            val old = minimizedSessions.removeAt(0)
-            (old.app as? WebMiniApp)?.attachChrome(null)
-            old.callback.remove()
-            (old.container.parent as? ViewGroup)?.removeView(old.container)
-            destroyWebView(old.container)
-        }
         callback.remove()
         if (activeContainer === container) {
             activeContainer = null
             activeCallback = null
             activeApp = null
         }
-        detachDock()
-        container.animate().cancel()
-        container.animate()
-            .alpha(0f)
-            .scaleX(0.94f)
-            .scaleY(0.94f)
-            .translationY(dp(host, 24).toFloat())
-            .setDuration(160)
-            .setInterpolator(AccelerateInterpolator())
-            .withEndAction {
-                (container.parent as? ViewGroup)?.removeView(container)
-                container.alpha = 1f
-                container.scaleX = 1f
-                container.scaleY = 1f
-                container.translationY = 0f
-                val target = session.host
-                if (minimizedSessions.contains(session) && target === host
-                    && !host.isFinishing && !host.isDestroyed) {
-                    attachDock(host, animate = true)
-                }
-            }
-            .start()
-    }
-
-    /** Возвращает свёрнутое приложение на экран без перезагрузки WebView. */
-    private fun restoreMinimized(session: MinimizedSession, hostActivity: Activity? = null) {
-        if (!minimizedSessions.remove(session)) return
-        val fallback = session.originActivity
-        var activity = hostActivity ?: dockHost ?: session.host
-        if (activity.isFinishing || activity.isDestroyed) {
-            activity = if (fallback != null && !fallback.isFinishing && !fallback.isDestroyed) fallback else session.host
-        }
-        detachDock()
-        closeActiveOnly()
-        session.callback.remove()
-        val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
-        // Убираем возможные старые оверлеи, но не трогаем саму сессию.
-        for (i in content.childCount - 1 downTo 0) {
-            val v = content.getChildAt(i)
-            if (v.tag == TAG) content.removeView(v)
-        }
-        val container = session.container
+        (app as? WebMiniApp)?.attachChrome(null)
+        // Остров снова виден, пока мини-апп свёрнут.
+        setHostIslandHidden(host, false)
+        // Уничтожаем живой WebView/контейнер, чтобы не держать контекст Activity
+        // в статике и не было утечек при смене экранов.
         (container.parent as? ViewGroup)?.removeView(container)
-        container.alpha = 0f
-        container.scaleX = 0.96f
-        container.scaleY = 0.96f
-        container.translationY = dp(activity, 16).toFloat()
-        val lp = session.containerParams ?: FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        )
-        content.addView(container, lp)
-        (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(session.callback)
-        session.host = activity
-        session.callbackHost = activity
-        activeContainer = container
-        activeCallback = session.callback
-        activeApp = session.app
-        setHostIslandHidden(activity, true)
-        val restoredBar = container.findViewWithTag<FrameLayout>(TAG_MAIN_BAR)
-        val restoredButton = container.findViewWithTag<android.widget.Button>(TAG_MAIN_BUTTON)
-        if (restoredBar != null && restoredButton != null) {
-            attachMainButtonChrome(session.app as? WebMiniApp, restoredBar, restoredButton)
+        destroyWebView(container)
+        // Добавляем в ленту (если ещё нет) и соблюдаем лимит MAX_MINIMIZED.
+        if (minimizedSessions.none { it.app.id == app.id }) {
+            minimizedSessions.add(MinimizedSession(app))
         }
-        container.tag = TAG to session.callback
-        container.animate().cancel()
-        container.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .translationY(0f)
-            .setDuration(220)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-        updateJumpBottom(activity)
+        while (minimizedSessions.size > MAX_MINIMIZED) {
+            minimizedSessions.removeAt(0)
+        }
+        detachDock()
+        if (minimizedSessions.isNotEmpty() && !host.isFinishing && !host.isDestroyed) {
+            attachDock(host, animate = true)
+        }
     }
 
     /** Строит (или перестраивает) компактный «стек» круглых плашек свёрнутых приложений. */
@@ -675,7 +595,9 @@ object MiniAppHost {
             bubble.contentDescription = session.app.title
             bubble.setOnClickListener {
                 com.haligali.messenger.util.UiHaptics.tap(bubble)
-                restoreMinimized(session)
+                // Разворачиваем: снимаем с ленты и создаём свежий оверлей на текущем экране.
+                minimizedSessions.remove(session)
+                session.app.open(activity)
             }
             // Долгое нажатие — быстрый способ закрыть плашку, не разворачивая приложение.
             bubble.setOnLongClickListener {
@@ -730,10 +652,6 @@ object MiniAppHost {
         content.addView(dock, dockLp)
         dockView = dock
         dockHost = activity
-        for (session in minimizedSessions) {
-            session.host = activity
-            session.callbackHost = activity
-        }
         if (animate) {
             dock.alpha = 0f
             dock.scaleX = 0.9f
@@ -778,10 +696,7 @@ object MiniAppHost {
 
     private fun dismissSession(session: MinimizedSession, activity: Activity) {
         if (!minimizedSessions.remove(session)) return
-        session.callback.remove()
         (session.app as? WebMiniApp)?.attachChrome(null)
-        (session.container.parent as? ViewGroup)?.removeView(session.container)
-        destroyWebView(session.container)
         if (minimizedSessions.isEmpty()) {
             detachDock()
         } else {
@@ -794,10 +709,7 @@ object MiniAppHost {
         val sessions = minimizedSessions.toList()
         minimizedSessions.clear()
         for (session in sessions) {
-            session.callback.remove()
             (session.app as? WebMiniApp)?.attachChrome(null)
-            (session.container.parent as? ViewGroup)?.removeView(session.container)
-            destroyWebView(session.container)
         }
         detachDock()
     }
@@ -904,28 +816,9 @@ object MiniAppHost {
             closeActiveOnly()
             setHostIslandHidden(host, false)
         }
+        // Свёрнутые сессии теперь не привязаны к Activity — не удаляем их при
+        // уничтожении экрана, чтобы они оставались доступны на всех экранах.
         if (dockHost === activity) detachDock()
-        val it = minimizedSessions.iterator()
-        while (it.hasNext()) {
-            val session = it.next()
-            // Исходный экран закрыт: свёрнутый WebView больше некому показать,
-            // а контейнер/контекст уничтоженной Activity нельзя держать в статике.
-            if (session.originActivity === activity || session.originActivity == null) {
-                it.remove()
-                (session.app as? WebMiniApp)?.attachChrome(null)
-                session.callback.remove()
-                (session.container.parent as? ViewGroup)?.removeView(session.container)
-                destroyWebView(session.container)
-                continue
-            }
-            if (session.host === activity) session.host = session.originActivity ?: session.host
-            if (session.container.parent === content) {
-                (session.container.parent as? ViewGroup)?.removeView(session.container)
-                session.callback.remove()
-                (session.app as? WebMiniApp)?.attachChrome(null)
-            }
-        }
-        if (minimizedSessions.isEmpty()) detachDock()
     }
 
     fun close(activity: Activity) {
