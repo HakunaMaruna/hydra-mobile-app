@@ -611,7 +611,7 @@ public final class StickerStore {
         String hash = getInstalledHash(ctx);
         if (hash != null && hash.trim().isEmpty()) hash = null;
         try {
-            String url = USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim())
+            String url = USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@")
                     + "/stickers/installed";
             if (hash != null) url += "?hash=" + android.net.Uri.encode(hash);
             String text = Http.get(url);
@@ -652,7 +652,7 @@ public final class StickerStore {
         if (userId == null || userId.trim().isEmpty() || packId == null || packId.trim().isEmpty()) return false;
         try {
             JSONObject body = new JSONObject();
-            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim())
+            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@")
                     + "/stickers/" + android.net.Uri.encode(packId.trim()) + "/install", body);
             JSONObject r = new JSONObject(text);
             return r.optBoolean("installed", false) || r.has("count");
