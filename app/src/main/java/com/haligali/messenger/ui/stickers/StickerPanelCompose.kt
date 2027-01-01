@@ -1,5 +1,6 @@
 package com.haligali.messenger.ui.stickers
 
+import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,14 +15,28 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haligali.messenger.util.StickerStore
 import kotlinx.coroutines.launch
+
+object Graphite {
+    val Bg = Color(0xFF1C1C1E)
+    val Surface = Color(0xFF2C2C2E)
+    val SurfaceHigh = Color(0xFF3A3A3C)
+    val Border = Color(0xFF48484A)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFEBEBF5).copy(alpha = 0.6f)
+    val TextMuted = Color(0xFFEBEBF5).copy(alpha = 0.3f)
+    val Accent = Color(0xFF0A84FF)
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StickerPanelCompose(
+    context: Context = LocalContext.current,
     onEmojiSelected: (String) -> Unit = {},
     onStickerSelected: (StickerItem) -> Unit = {},
     onGifSelected: (String) -> Unit = {},
@@ -32,32 +47,33 @@ fun StickerPanelCompose(
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().background(Graphite.Bg)) {
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it; onSearch(it) },
-            placeholder = { Text("Search emoji, stickers, GIFs", color = Color.Gray) },
-            modifier = Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+            placeholder = { Text("Search emoji, stickers, GIFs", color = Graphite.TextMuted) },
+            modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp, vertical = 4.dp),
             singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFF3A3A3C),
-                unfocusedBorderColor = Color(0xFF3A3A3C),
-                focusedContainerColor = Color(0xFF2C2C2E),
-                unfocusedContainerColor = Color(0xFF2C2C2E)
+                focusedBorderColor = Graphite.SurfaceHigh,
+                unfocusedBorderColor = Graphite.SurfaceHigh,
+                focusedContainerColor = Graphite.Surface,
+                unfocusedContainerColor = Graphite.Surface
             )
         )
 
         TabRow(
             selectedTabIndex = pagerState.currentPage,
-            containerColor = Color(0xFF1C1C1E),
-            contentColor = Color.White
+            containerColor = Graphite.Bg,
+            contentColor = Graphite.TextPrimary,
+            divider = {}
         ) {
             listOf("Emoji", "GIF", "Stickers").forEachIndexed { index, title ->
                 Tab(
                     selected = pagerState.currentPage == index,
                     onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                    text = { Text(title, fontSize = 14.sp) }
+                    text = { Text(title, fontSize = 14.sp, color = if (pagerState.currentPage == index) Graphite.Accent else Graphite.TextSecondary) }
                 )
             }
         }
@@ -69,7 +85,7 @@ fun StickerPanelCompose(
             when (page) {
                 0 -> EmojiTab(onEmojiSelected = onEmojiSelected)
                 1 -> GifTab(onGifSelected = onGifSelected)
-                2 -> StickersTab(onStickerSelected = onStickerSelected)
+                2 -> StickersTab(context, onStickerSelected = onStickerSelected)
             }
         }
     }
@@ -96,10 +112,30 @@ private fun GifTab(onGifSelected: (String) -> Unit) {
 }
 
 @Composable
-private fun StickersTab(onStickerSelected: (StickerItem) -> Unit) {
-    val sections = listOf("Recent", "Favorites", "Installed", "Trending")
+private fun StickersTab(context: Context, onStickerSelected: (StickerItem) -> Unit) {
+    val packs = remember { StickerStore.packs(context) }
+    val sections = remember(packs) {
+        val s = mutableListOf("Recent", "Favorites")
+        packs.forEach { s.add(it.name) }
+        s.add("Trending")
+        s
+    }
     SwipeableSections(sections = sections) { section ->
-        StickerGrid(section = section, onStickerSelected = onStickerSelected)
+        when (section) {
+            "Recent" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
+            "Favorites" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
+            "Trending" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
+            else -> {
+                val pack = packs.find { it.name == section }
+                if (pack != null) {
+                    StickerGridFromPack(pack = pack, onStickerSelected = onStickerSelected)
+                } else {
+                    Box(Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) {
+                        Text("No stickers", color = Graphite.TextMuted)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -115,15 +151,16 @@ private fun SwipeableSections(
     Column {
         ScrollableTabRow(
             selectedTabIndex = pagerState.currentPage,
-            containerColor = Color(0xFF1C1C1E),
-            contentColor = Color.White,
-            edgePadding = 8.dp
+            containerColor = Graphite.Bg,
+            contentColor = Graphite.TextPrimary,
+            edgePadding = 8.dp,
+            divider = {}
         ) {
             sections.forEachIndexed { index, title ->
                 Tab(
                     selected = pagerState.currentPage == index,
                     onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                    text = { Text(title, fontSize = 12.sp) }
+                    text = { Text(title, fontSize = 12.sp, color = if (pagerState.currentPage == index) Graphite.Accent else Graphite.TextSecondary) }
                 )
             }
         }
@@ -141,7 +178,7 @@ private fun SwipeableSections(
 private fun EmojiGrid(emojiList: List<String>, onEmojiSelected: (String) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(8),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(Graphite.Bg),
         contentPadding = PaddingValues(4.dp)
     ) {
         items(emojiList) { emoji ->
@@ -160,15 +197,40 @@ private fun EmojiGrid(emojiList: List<String>, onEmojiSelected: (String) -> Unit
 
 @Composable
 private fun GifGrid(section: String, onGifSelected: (String) -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("GIF $section", color = Color.Gray)
+    Box(modifier = Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) {
+        Text("GIF $section", color = Graphite.TextMuted)
     }
 }
 
 @Composable
-private fun StickerGrid(section: String, onStickerSelected: (StickerItem) -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("Stickers $section", color = Color.Gray)
+private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (StickerItem) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        modifier = Modifier.fillMaxSize().background(Graphite.Bg),
+        contentPadding = PaddingValues(4.dp)
+    ) {
+        items(pack.items) { sticker ->
+            Box(
+                modifier = Modifier
+                    .aspectRatio(1f)
+                    .clickable { onStickerSelected(StickerItem(sticker.name ?: "", sticker.name ?: "", sticker.url, pack.name, sticker.type == "video")) }
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (sticker.type == "emoji") {
+                    Text(sticker.name ?: "", fontSize = 32.sp)
+                } else {
+                    Text(sticker.name ?: "📦", fontSize = 12.sp, color = Graphite.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickerGridFromPacks(packs: List<StickerStore.Pack>, onStickerSelected: (StickerItem) -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) {
+        Text("Coming soon", color = Graphite.TextMuted)
     }
 }
 
