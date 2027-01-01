@@ -49,6 +49,11 @@ fun StickerPanelCompose(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
+    // Emoji suggestions: show when user types in search
+    val suggestions = remember(searchQuery) {
+        if (searchQuery.length < 2) emptyList()
+        else emojiByKeyword(searchQuery).take(5)
+    }
 
     Column(modifier = modifier.fillMaxWidth().background(Graphite.Bg)) {
         OutlinedTextField(
@@ -256,6 +261,26 @@ data class StickerItem(
 
 private val recentEmojis = listOf("😀", "😂", "❤️", "👍", "🔥", "😍", "🎉", "🤔", "😎", "😭")
 private val favoriteEmojis = listOf("❤️", "🔥", "👍", "😍")
+private fun emojiByKeyword(query: String): List<String> {
+    val q = query.lowercase()
+    val map = mapOf(
+        "smile" to listOf("😀", "😃", "😄", "😁", "😆"),
+        "heart" to listOf("❤️", "🧡", "💛", "💚", "💙"),
+        "fire" to listOf("🔥", "✨", "💫", "⭐", "🌟"),
+        "laugh" to listOf("😂", "🤣", "😆", "😅", "😄"),
+        "cry" to listOf("😭", "😢", "😥", "😰", "😱"),
+        "thumbs" to listOf("👍", "👎", "👏", "🙌", "🤝"),
+        "party" to listOf("🎉", "🎊", "🥳", "🎈", "🎁"),
+        "food" to listOf("🍎", "🍕", "🍔", "🍟", "🌭"),
+        "animal" to listOf("🐶", "🐱", "🐭", "🐹", "🐰"),
+        "travel" to listOf("✈️", "🚗", "🚀", "🚂", "🚢")
+    )
+    for ((key, emojis) in map) {
+        if (key.contains(q) || q.contains(key)) return emojis
+    }
+    return emptyList()
+}
+
 private fun emojiByCategory(category: String): List<String> = when (category) {
     "Smileys" -> listOf("😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃")
     "People" -> listOf("👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞")
