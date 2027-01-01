@@ -3893,8 +3893,8 @@ public class XmppManager {
         return b.substring(at + 1).startsWith("email.");
     }
 
-    /** Decode XEP-0106 hex escapes such as \\40 (@) in an email gateway node. */
-    @NonNull private static String unescapeEmailLocalpart(@NonNull String node) {
+    /** Decode XEP-0106 hex escapes such as \\40 (@) in a node/localpart. */
+    @NonNull public static String unescapeEmailLocalpart(@NonNull String node) {
         if (node.indexOf('\\') < 0) return node;
         StringBuilder out = new StringBuilder(node.length());
         for (int i = 0; i < node.length(); i++) {
