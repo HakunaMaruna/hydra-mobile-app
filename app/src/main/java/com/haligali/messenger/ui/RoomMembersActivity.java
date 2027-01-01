@@ -536,8 +536,8 @@ public class RoomMembersActivity extends BaseActivity {
 
         class Holder extends RecyclerView.ViewHolder {
             final View row; final TextView name; final TextView mark; final TextView avatar;
-            final View dot;
-            Holder(View r, TextView n, TextView m, TextView a, View d) {
+            final ImageView dot;
+            Holder(View r, TextView n, TextView m, TextView a, ImageView d) {
                 super(r); row = r; name = n; mark = m; avatar = a; dot = d;
             }
         }
