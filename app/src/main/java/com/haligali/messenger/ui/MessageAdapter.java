@@ -5178,7 +5178,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
     }
 
-    private static boolean isDecryptPlaceholderText(String text) {
+    public static boolean isDecryptPlaceholderText(String text) {
         if (text == null) return false;
         String t = text.toLowerCase(java.util.Locale.ROOT);
         return t.contains("не удалось расшифровать")

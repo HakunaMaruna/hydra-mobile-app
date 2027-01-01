@@ -3807,8 +3807,10 @@ public class XmppManager {
         int at = b.indexOf('@');
         String local = at >= 0 ? b.substring(0, at) : b;
         // External email peers use XEP-0106 escaping (user\40domain@email.localhost).
-        // Show the real mailbox address instead of the escaped localpart.
-        if (isEmailPeer(b)) return unescapeEmailLocalpart(local);
+        // Local accounts registered with an email-like name keep the same
+        // escape (pradamaruna\40ya.ru@localhost), so decode it for every peer:
+        // nobody should see a raw \40 in a chat title or profile.
+        if (local.indexOf('\\') >= 0) local = unescapeEmailLocalpart(local);
         String custom = com.haligali.messenger.util.ProfileNameStore.cached(b);
         if (custom != null && !custom.trim().isEmpty()) return cleanDisplayName(custom.trim());
         return cleanDisplayName(local);

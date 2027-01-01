@@ -1944,6 +1944,12 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 // Служебный маркер стикера («📷\u0001HGSTK1») в списке не показываем.
                 previewText = getString(R.string.att_sticker);
             }
+            if (com.haligali.messenger.ui.MessageAdapter.isDecryptPlaceholderText(previewText)) {
+                // Технический текст «не удалось расшифровать» остаётся в самом
+                // сообщении (там по нему можно обновить ключ), а в списке чатов
+                // показываем спокойную подпись, как в Telegram.
+                previewText = getString(R.string.chat_preview_encrypted);
+            }
             // A channel subscriber never types or keeps drafts: show the audience size instead.
             boolean typing = c.type != com.haligali.messenger.model.ChatType.CHANNEL
                     && com.haligali.messenger.data.ChatStore.isTyping(c.peer);
