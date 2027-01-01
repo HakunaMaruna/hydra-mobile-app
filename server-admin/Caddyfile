@@ -470,3 +470,15 @@ ntfy.h2onetwork.pro {
 	reverse_proxy 172.17.0.1:2586
 	encode zstd gzip
 }
+
+webmail.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	handle {
+		reverse_proxy 172.17.0.1:8088
+	}
+}

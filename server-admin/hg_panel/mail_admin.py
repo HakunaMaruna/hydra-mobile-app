@@ -27,7 +27,7 @@ DOVECOT_APP_USERS = os.environ.get("MAIL_DOVECOT_APP_USERS") or "/etc/dovecot/ap
 USERS_GROUP = os.environ.get("MAIL_USERS_GROUP") or "dovecot"
 VMAIL_UID = int(os.environ.get("MAIL_VMAIL_UID") or "5000")
 VMAIL_GID = int(os.environ.get("MAIL_VMAIL_GID") or "5000")
-WEBMAIL_URL = os.environ.get("MAIL_WEBMAIL_URL") or "https://panel.hydrachat.online/webmail/"
+WEBMAIL_URL = os.environ.get("MAIL_WEBMAIL_URL") or "https://webmail.hydrachat.online/"
 
 _LOCALPART_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _RESERVED = {"no-reply", "noreply", "mailer-daemon"}
