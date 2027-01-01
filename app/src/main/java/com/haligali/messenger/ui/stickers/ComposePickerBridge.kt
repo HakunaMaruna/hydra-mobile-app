@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.ComposeView
 object ComposePickerBridge {
     fun setup(
         composeView: ComposeView,
+        userId: String? = null,
         onEmojiSelected: (String) -> Unit,
         onStickerSelected: (StickerItem) -> Unit,
         onGifSelected: (String) -> Unit,
@@ -13,6 +14,7 @@ object ComposePickerBridge {
     ) {
         composeView.setContent {
             StickerPanelCompose(
+                userId = userId,
                 onEmojiSelected = onEmojiSelected,
                 onStickerSelected = onStickerSelected,
                 onGifSelected = onGifSelected,

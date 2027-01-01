@@ -3197,6 +3197,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (composePickerPanel != null) {
                     com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
                         composePickerPanel,
+                        (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(ChatKitChatActivity.this)),
                         (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
                         (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
                         (gif) -> { return kotlin.Unit.INSTANCE; },
@@ -3232,6 +3233,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                     if (composePickerPanel != null) {
                                         com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
                                             composePickerPanel,
+                                            (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(ChatKitChatActivity.this)),
                                             (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
                                             (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
                                             (gif) -> { return kotlin.Unit.INSTANCE; },
@@ -3871,6 +3873,14 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (pk == null || pk.items == null || index < 0 || index >= pk.items.size()) return;
                 sendSticker(pk.items.get(index));
                 hideEmojiPicker();
+                // Report usage to server (recent) for multi-device sync.
+                if (pk.id != null && !pk.id.trim().isEmpty()) {
+                    final String pid = pk.id.trim();
+                    final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(this));
+                    new Thread(() -> {
+                        try { com.haligali.messenger.util.StickerStore.addRecentPack(uid, pid); } catch (Throwable t) { android.util.Log.w("ChatKit", "addRecent failed", t); }
+                    }, "recent-report").start();
+                }
             } catch (Throwable t) { android.util.Log.w("ChatKit", "sendStickerByPack failed", t); }
         }
 

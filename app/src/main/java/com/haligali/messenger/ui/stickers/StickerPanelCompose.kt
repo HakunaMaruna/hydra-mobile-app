@@ -53,6 +53,7 @@ object Graphite {
 @Composable
 fun StickerPanelCompose(
     context: Context = LocalContext.current,
+    userId: String? = null,
     onEmojiSelected: (String) -> Unit = {},
     onStickerSelected: (StickerItem) -> Unit = {},
     onAddPack: (String) -> Unit = {},
@@ -139,7 +140,7 @@ fun StickerPanelCompose(
             when (page) {
                 0 -> EmojiTab(onEmojiSelected = onEmojiSelected)
                 1 -> GifTab(onGifSelected = onGifSelected)
-                2 -> StickersTab(context, reducedMotion = reducedMotion, onStickerSelected = onStickerSelected, onPreview = { previewSticker = it }, onAddPack = onAddPack)
+                2 -> StickersTab(context, userId = userId, reducedMotion = reducedMotion, onStickerSelected = onStickerSelected, onPreview = { previewSticker = it }, onAddPack = onAddPack)
             }
         }
 
@@ -199,19 +200,53 @@ private fun GifTab(reducedMotion: Boolean = false, onGifSelected: (String) -> Un
 }
 
 @Composable
-private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}, onAddPack: (String) -> Unit = {}) {
+private fun StickersTab(context: Context, userId: String? = null, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}, onAddPack: (String) -> Unit = {}) {
     val packsVersion = StickerStore.packsVersion
     val packs = remember(packsVersion) { StickerStore.packs(context) }
-    val sections = remember(packs) {
-        val s = mutableListOf("Recent", "Favorites")
+    var recentPackIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var favoritePackIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(userId) {
+        try {
+            recentPackIds = withContext(Dispatchers.IO) { StickerStore.fetchRecentPackIds(userId) }
+            favoritePackIds = withContext(Dispatchers.IO) { StickerStore.fetchFavoritePackIds(userId) }
+        } catch (e: Exception) { }
+    }
+    val recentPacks = remember(recentPackIds, packs) { recentPackIds.mapNotNull { id -> packs.find { it.id == id } } }
+    val favoritePacks = remember(favoritePackIds, packs) { favoritePackIds.mapNotNull { id -> packs.find { it.id == id } } }
+    val sections = remember(packs, recentPackIds, favoritePackIds) {
+        val s = mutableListOf<String>()
+        if (recentPacks.isNotEmpty()) s.add("Recent")
+        if (favoritePacks.isNotEmpty()) s.add("Favorites")
         packs.forEach { s.add(it.name) }
         s.add("Trending")
         s
     }
     SwipeableSections(sections = sections, reducedMotion = reducedMotion) { section ->
         when (section) {
-            "Recent" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
-            "Favorites" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
+            "Recent" -> {
+                if (recentPacks.isEmpty()) {
+                    Box(Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) { Text("No recent", color = Graphite.TextMuted) }
+                } else {
+                    Column(Modifier.fillMaxSize().background(Graphite.Bg)) {
+                        recentPacks.forEach { pack ->
+                            Text(pack.name, color = Graphite.TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+                            StickerGridFromPack(pack = pack, onStickerSelected = onStickerSelected, onPreview = onPreview)
+                        }
+                    }
+                }
+            }
+            "Favorites" -> {
+                if (favoritePacks.isEmpty()) {
+                    Box(Modifier.fillMaxSize().background(Graphite.Bg), contentAlignment = Alignment.Center) { Text("No favorites", color = Graphite.TextMuted) }
+                } else {
+                    Column(Modifier.fillMaxSize().background(Graphite.Bg)) {
+                        favoritePacks.forEach { pack ->
+                            Text(pack.name, color = Graphite.TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+                            StickerGridFromPack(pack = pack, onStickerSelected = onStickerSelected, onPreview = onPreview)
+                        }
+                    }
+                }
+            }
             "Trending" -> TrendingPacks(onAddPack = onAddPack)
             else -> {
                 val pack = packs.find { it.name == section }

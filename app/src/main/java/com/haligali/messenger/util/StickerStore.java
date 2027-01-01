@@ -752,6 +752,113 @@ public final class StickerStore {
         }
     }
 
+    /**
+     * Fetch the user's recent sticker packs from the server.
+     * Returns a list of pack ids (may be empty). Call from a background thread.
+     */
+    public static java.util.List<String> fetchRecentPackIds(@Nullable String userId) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (userId == null || userId.trim().isEmpty()) return out;
+        try {
+            String url = USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@") + "/stickers/recent";
+            String text = Http.get(url);
+            JSONObject o = new JSONObject(text);
+            JSONArray sets = o.optJSONArray("sets");
+            if (sets != null) {
+                for (int i = 0; i < sets.length(); i++) {
+                    JSONObject s = sets.optJSONObject(i);
+                    if (s == null) continue;
+                    String id = s.optString("id", null);
+                    if (id != null && !id.trim().isEmpty()) out.add(id.trim());
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "fetchRecentPackIds failed: " + t);
+        }
+        return out;
+    }
+
+    /**
+     * Report a sticker pack as recently used for the user.
+     */
+    public static boolean addRecentPack(@Nullable String userId, @Nullable String packId) {
+        if (userId == null || userId.trim().isEmpty() || packId == null || packId.trim().isEmpty()) return false;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("sticker_id", packId.trim());
+            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@")
+                    + "/stickers/recent", body);
+            JSONObject r = new JSONObject(text);
+            return r.optBoolean("ok", false) || r.has("count");
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "addRecentPack failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * Fetch the user's favorite sticker packs from the server.
+     */
+    public static java.util.List<String> fetchFavoritePackIds(@Nullable String userId) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (userId == null || userId.trim().isEmpty()) return out;
+        try {
+            String url = USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@") + "/stickers/favorites";
+            String text = Http.get(url);
+            JSONObject o = new JSONObject(text);
+            JSONArray sets = o.optJSONArray("sets");
+            if (sets != null) {
+                for (int i = 0; i < sets.length(); i++) {
+                    JSONObject s = sets.optJSONObject(i);
+                    if (s == null) continue;
+                    String id = s.optString("id", null);
+                    if (id != null && !id.trim().isEmpty()) out.add(id.trim());
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "fetchFavoritePackIds failed: " + t);
+        }
+        return out;
+    }
+
+    /**
+     * Toggle a sticker pack in the user's favorites. Returns the new favorited state.
+     */
+    public static boolean toggleFavoritePack(@Nullable String userId, @Nullable String packId) {
+        if (userId == null || userId.trim().isEmpty() || packId == null || packId.trim().isEmpty()) return false;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("sticker_id", packId.trim());
+            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@")
+                    + "/stickers/favorites/toggle", body);
+            JSONObject r = new JSONObject(text);
+            return r.optBoolean("favorited", false);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "toggleFavoritePack failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * Reorder the user's installed packs.
+     */
+    public static boolean reorderPacks(@Nullable String userId, @Nullable java.util.List<String> order) {
+        if (userId == null || userId.trim().isEmpty() || order == null || order.isEmpty()) return false;
+        try {
+            JSONObject body = new JSONObject();
+            JSONArray arr = new JSONArray();
+            for (String id : order) arr.put(id);
+            body.put("order", arr);
+            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@")
+                    + "/stickers/reorder", body);
+            JSONObject r = new JSONObject(text);
+            return r.optBoolean("ok", false);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "reorderPacks failed: " + t);
+            return false;
+        }
+    }
+
     /** Progress sink for the ZIP importer (called from a worker thread). */
     public interface Progress {
         void onProgress(int percent, String stage);
