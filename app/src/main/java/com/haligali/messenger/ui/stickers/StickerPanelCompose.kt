@@ -20,6 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,6 +108,7 @@ fun StickerPanelCompose(
                         fontSize = 24.sp,
                         modifier = Modifier
                             .background(Graphite.Surface, RoundedCornerShape(8.dp))
+                            .semantics { contentDescription = emoji; role = Role.Button }
                             .clickable { onEmojiSelected(emoji) }
                             .padding(8.dp)
                     )
@@ -121,6 +126,7 @@ fun StickerPanelCompose(
                 Tab(
                     selected = pagerState.currentPage == index,
                     onClick = { scope.launch { if (reducedMotion) pagerState.scrollToPage(index) else pagerState.animateScrollToPage(index) } },
+                    modifier = Modifier.semantics { contentDescription = title },
                     text = { Text(title, fontSize = 14.sp, color = if (pagerState.currentPage == index) Graphite.Accent else Graphite.TextSecondary) }
                 )
             }
@@ -243,6 +249,7 @@ private fun SwipeableSections(
                 Tab(
                     selected = pagerState.currentPage == index,
                     onClick = { scope.launch { if (reducedMotion) pagerState.scrollToPage(index) else pagerState.animateScrollToPage(index) } },
+                    modifier = Modifier.semantics { contentDescription = title },
                     text = { Text(title, fontSize = 12.sp, color = if (pagerState.currentPage == index) Graphite.Accent else Graphite.TextSecondary) }
                 )
             }
@@ -271,6 +278,7 @@ private fun EmojiGrid(emojiList: List<String>, onEmojiSelected: (String) -> Unit
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .aspectRatio(1f)
+                    .semantics { contentDescription = emoji; role = Role.Button }
                     .clickable { onEmojiSelected(emoji) }
                     .padding(2.dp)
             )
@@ -325,6 +333,7 @@ private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (Sti
             Box(
                 modifier = Modifier
                     .aspectRatio(1f)
+                    .semantics { contentDescription = sticker.name ?: "sticker" }
                     .combinedClickable(
                         onClick = { onStickerSelected(item) },
                         onLongClick = { onPreview(item) }
@@ -390,14 +399,14 @@ private fun TrendingPacks(onAddPack: (String) -> Unit = {}) {
                     .background(Graphite.Surface, RoundedCornerShape(12.dp))
                     .padding(12.dp)
             ) {
-                Text(name, color = Graphite.TextPrimary, fontSize = 14.sp, maxLines = 1)
+                Text(name, color = Graphite.TextPrimary, fontSize = 14.sp, maxLines = 1, modifier = Modifier.semantics { contentDescription = name })
                 if (desc.isNotEmpty()) Text(desc, color = Graphite.TextSecondary, fontSize = 11.sp, maxLines = 2)
                 Text("$installs installs", color = Graphite.TextMuted, fontSize = 10.sp)
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { onAddPack(id) },
                     colors = ButtonDefaults.buttonColors(containerColor = Graphite.Accent),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add $name" }
                 ) { Text("Add", color = Color.White, fontSize = 12.sp) }
             }
         }

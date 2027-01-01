@@ -28,6 +28,8 @@ public final class PickerRecent {
     private static final String KEY_FAVORITES = "favorite_stickers";
     private static final int MAX_STORED = 48;
     private static final int MAX_FAVORITES = 10;
+    public static final int MAX_FAVORITES_FREE = 5;
+    public static final int MAX_FAVORITES_PREMIUM = 10;
     private static final String SEP = "\u0001";
 
     private PickerRecent() {}
@@ -155,11 +157,27 @@ public final class PickerRecent {
         return favoriteKeys(ctx).contains(stickerKey(packName, index));
     }
 
+    /** Premium detection: reads SharedPreferences "hydra_prefs" key "is_premium" (default false). */
+    public static boolean isPremium(@Nullable Context ctx) {
+        if (ctx == null) return false;
+        try {
+            return ctx.getSharedPreferences("hydra_prefs", Context.MODE_PRIVATE)
+                    .getBoolean("is_premium", false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Max favorites for this user based on premium status. */
+    public static int maxFavorites(@Nullable Context ctx) {
+        return isPremium(ctx) ? MAX_FAVORITES_PREMIUM : MAX_FAVORITES_FREE;
+    }
+
     /** Toggle a sticker in favorites; returns the new state (true = now favorite). */
     public static boolean toggleFavoriteSticker(@Nullable Context ctx, @Nullable String packName, int index) {
         if (ctx == null || packName == null || packName.isEmpty() || index < 0) return false;
         String key = stickerKey(packName, index);
-        List<String> next = toggleInList(load(ctx, KEY_FAVORITES), key, MAX_FAVORITES);
+        List<String> next = toggleInList(load(ctx, KEY_FAVORITES), key, maxFavorites(ctx));
         save(ctx, KEY_FAVORITES, next);
         return next.contains(key);
     }

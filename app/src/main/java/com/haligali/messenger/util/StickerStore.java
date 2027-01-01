@@ -32,7 +32,25 @@ public final class StickerStore {
     /** Monotonic version bumped when installed sets change (for Compose re-read). */
     public static volatile int packsVersion = 0;
     private static final String PREFS = "sticker_packs";
+    /** In-memory catalog cache (TTL 5 min). */
+    private static final long CACHE_TTL_MS = 300000L;
+    private static volatile List<String[]> cachedCatalog = null;
+    private static volatile long cachedCatalogAt = 0L;
     private StickerStore() {}
+
+    /** Returns cached catalog if fresh, otherwise null. */
+    public static List<String[]> getCachedCatalog() {
+        List<String[]> c = cachedCatalog;
+        if (c == null) return null;
+        if (System.currentTimeMillis() - cachedCatalogAt > CACHE_TTL_MS) return null;
+        return new ArrayList<>(c);
+    }
+
+    /** Store catalog in cache. */
+    public static void setCachedCatalog(List<String[]> v) {
+        cachedCatalog = (v == null) ? null : new ArrayList<>(v);
+        cachedCatalogAt = System.currentTimeMillis();
+    }
 
     /** Built-in image stickers (bundled drawables).
      *  sticker_07..sticker_82 by PTKDev (Patryk Rzucidlo), CC BY-NC 4.0,
@@ -447,6 +465,8 @@ public final class StickerStore {
 
     /** Fetch the public sticker pack catalog (id, name, description, installs). */
     @NonNull public static List<String[]> fetchPackCatalog() {
+        List<String[]> cached = getCachedCatalog();
+        if (cached != null) return cached;
         List<String[]> out = new ArrayList<>();
         try {
             String text = Http.get(API_BASE + "?limit=100");
@@ -466,6 +486,7 @@ public final class StickerStore {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "fetch catalog failed: " + t);
         }
+        if (!out.isEmpty()) setCachedCatalog(out);
         return out;
     }
 
@@ -672,6 +693,7 @@ public final class StickerStore {
      */
     public static boolean syncInstalledSets(@NonNull Context ctx, @Nullable String userId) {
         if (userId == null || userId.trim().isEmpty()) return false;
+        com.haligali.messenger.util.DiagLog.i("STICKER", "sync start user=" + userId.trim());
         setStoredUserId(ctx, userId);
         String hash = getInstalledHash(ctx);
         if (hash != null && hash.trim().isEmpty()) hash = null;
@@ -702,10 +724,12 @@ public final class StickerStore {
                 if (p != null && addPack(ctx, p)) changed = true;
             }
             if (newHash != null && !newHash.trim().isEmpty()) setInstalledHash(ctx, newHash);
-            if (changed) packsVersion++;
+            if (changed) { packsVersion++; setCachedCatalog(null); }
+            com.haligali.messenger.util.DiagLog.i("STICKER", "sync done changed=" + changed);
             return changed;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "syncInstalledSets failed: " + t);
+            com.haligali.messenger.util.DiagLog.i("STICKER", "sync done changed=false");
             return false;
         }
     }
