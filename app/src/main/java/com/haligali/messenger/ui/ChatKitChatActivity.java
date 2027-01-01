@@ -3221,7 +3221,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             boolean changed = com.haligali.messenger.util.StickerStore.syncInstalledSets(ctx, uid);
                             if (changed) {
                                 runOnUiThread(() -> {
-                                    if (composePickerPanel != null) composePickerPanel.invalidate();
+                                    if (composePickerPanel != null) {
+                                        com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
+                                            composePickerPanel,
+                                            (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
+                                            (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
+                                            (gif) -> { return kotlin.Unit.INSTANCE; },
+                                            (q) -> { return kotlin.Unit.INSTANCE; }
+                                        );
+                                    }
                                 });
                             }
                         } catch (Throwable t) { android.util.Log.w("ChatKit", "sync failed", t); }
