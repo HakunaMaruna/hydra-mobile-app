@@ -4014,11 +4014,18 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (finalPack.id != null) {
                         com.haligali.messenger.util.StickerStore.updatePackMeta(this,
                                 finalPack.name, finalPack.id, finalPack.description, finalPack.installs);
-                        if (xmpp != null) {
-                            final String uid = xmpp.ownBareJid();
+                        final String uid = (xmpp != null) ? xmpp.ownBareJid() : null;
+                        com.haligali.messenger.util.DiagLog.i("STICKER",
+                                "installPackFromDialog uid=" + uid + " pid=" + finalPack.id
+                                        + " xmppNull=" + (xmpp == null));
+                        if (uid != null && !uid.trim().isEmpty()) {
                             final String pid = finalPack.id;
-                            new Thread(() -> com.haligali.messenger.util.StickerStore.reportUserInstall(this, uid, pid),
-                                    "user-install").start();
+                            new Thread(() -> {
+                                boolean ok = com.haligali.messenger.util.StickerStore.reportUserInstall(
+                                        ChatKitChatActivity.this, uid, pid);
+                                com.haligali.messenger.util.DiagLog.i("STICKER",
+                                        "reportUserInstall uid=" + uid + " pid=" + pid + " result=" + ok);
+                            }, "user-install").start();
                         }
                     }
                     Toast.makeText(this, createMode ? R.string.sticker_pack_created : R.string.pack_added,
