@@ -416,6 +416,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         if (selForwardAll != null) selForwardAll.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
+        try { com.haligali.messenger.util.StickerStore.setStoredUserId(this, xmpp.ownBareJid()); } catch (Throwable ignored) {}
         sender = new MessageSender(this, xmpp, peer, silentPost, new MessageSender.Callback() {
             @Override public void onSent(boolean ok) {}
             @Override public void onError(String msg) {}
@@ -4017,11 +4018,23 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (finalPack.id != null) {
                         com.haligali.messenger.util.StickerStore.updatePackMeta(this,
                                 finalPack.name, finalPack.id, finalPack.description, finalPack.installs);
-                        if (xmpp != null) {
-                            final String uid = xmpp.ownBareJid();
+                        // Determine uid: prefer xmpp own bare JID, fall back to stored prefs, then empty
+                        final String xmppUid = xmpp != null ? xmpp.ownBareJid() : null;
+                        final String uid = (xmppUid != null && !xmppUid.trim().isEmpty())
+                                ? xmppUid : com.haligali.messenger.util.StickerStore.getStoredUserId(ChatKitChatActivity.this);
+                        com.haligali.messenger.util.DiagLog.i("STICKER",
+                                "installPackFromDialog uid=" + uid + " xmppNull=" + (xmpp == null) + " xmppUid=" + xmppUid);
+                        if (uid != null && !uid.trim().isEmpty()) {
                             final String pid = finalPack.id;
-                            new Thread(() -> com.haligali.messenger.util.StickerStore.reportUserInstall(this, uid, pid),
-                                    "user-install").start();
+                            new Thread(() -> {
+                                boolean reportOk = com.haligali.messenger.util.StickerStore.reportUserInstall(
+                                        ChatKitChatActivity.this, uid, pid);
+                                com.haligali.messenger.util.DiagLog.i("STICKER",
+                                        "reportUserInstall uid=" + uid + " pid=" + pid + " result=" + reportOk);
+                            }, "user-install").start();
+                        } else {
+                            com.haligali.messenger.util.DiagLog.w("STICKER",
+                                    "skipping reportUserInstall: uid=null/empty uid=" + uid);
                         }
                     }
                     Toast.makeText(this, createMode ? R.string.sticker_pack_created : R.string.pack_added,
@@ -7576,7 +7589,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         }
 
         public void onStoreChanged() { scheduleRefresh(); }
-        @Override public void onConnected(String ownBareJid) {}
+        @Override public void onConnected(String ownBareJid) {
+            try { com.haligali.messenger.util.StickerStore.setStoredUserId(ChatKitChatActivity.this, ownBareJid); } catch (Throwable ignored) {}
+        }
         @Override public void onDisconnected(String reason) {}
         @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
         @Override public void onKeyUpdate(String p) { scheduleRefresh(); }

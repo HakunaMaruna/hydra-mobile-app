@@ -590,6 +590,7 @@ public final class StickerStore {
     // ---- Multi-device sync: server as source of truth for installed sets ----
 
     private static final String PREF_INSTALLED_HASH = "installed_hash";
+    private static final String PREF_USER_ID = "stored_user_id";
     private static final String USER_STICKERS_BASE = "https://panel.hydrachat.online/api/public/users";
 
     /** Read the last synced hash for this device. */
@@ -602,12 +603,27 @@ public final class StickerStore {
         try { prefs(ctx).edit().putString(PREF_INSTALLED_HASH, hash == null ? "" : hash).apply(); } catch (Throwable ignored) {}
     }
 
+    /** Read the stored user id (xmpp bare JID) for this device. */
+    @Nullable public static String getStoredUserId(@NonNull Context ctx) {
+        try {
+            String v = prefs(ctx).getString(PREF_USER_ID, null);
+            return (v == null || v.trim().isEmpty()) ? null : v.trim();
+        } catch (Throwable ignored) { return null; }
+    }
+
+    /** Persist the user id (xmpp bare JID) for this device. */
+    public static void setStoredUserId(@NonNull Context ctx, @Nullable String uid) {
+        if (uid == null || uid.trim().isEmpty()) return;
+        try { prefs(ctx).edit().putString(PREF_USER_ID, uid.trim()).apply(); } catch (Throwable ignored) {}
+    }
+
     /**
      * Sync installed sticker sets from the server for the given user.
      * Returns true if the local set changed. Call from a background thread.
      */
     public static boolean syncInstalledSets(@NonNull Context ctx, @Nullable String userId) {
         if (userId == null || userId.trim().isEmpty()) return false;
+        setStoredUserId(ctx, userId);
         String hash = getInstalledHash(ctx);
         if (hash != null && hash.trim().isEmpty()) hash = null;
         try {
