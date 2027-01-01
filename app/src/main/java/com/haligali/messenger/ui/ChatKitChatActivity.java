@@ -4015,9 +4015,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         com.haligali.messenger.util.StickerStore.updatePackMeta(this,
                                 finalPack.name, finalPack.id, finalPack.description, finalPack.installs);
                         final String uid = (xmpp != null) ? xmpp.ownBareJid() : null;
-                        com.haligali.messenger.util.DiagLog.i("STICKER",
-                                "installPackFromDialog uid=" + uid + " pid=" + finalPack.id
-                                        + " xmppNull=" + (xmpp == null));
+                        Toast.makeText(this, "DEBUG uid=" + uid + " pid=" + finalPack.id, Toast.LENGTH_LONG).show();
                         if (uid != null && !uid.trim().isEmpty()) {
                             final String pid = finalPack.id;
                             new Thread(() -> {
