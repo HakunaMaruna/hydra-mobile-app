@@ -114,9 +114,9 @@ fun StickerPanelCompose(
 }
 
 @Composable
-private fun EmojiTab(onEmojiSelected: (String) -> Unit) {
+private fun EmojiTab(reducedMotion: Boolean = false, onEmojiSelected: (String) -> Unit) {
     val sections = listOf("Recent", "Favorites", "Smileys", "People", "Animals", "Food", "Travel", "Objects", "Symbols")
-    SwipeableSections(sections = sections) { section ->
+    SwipeableSections(sections = sections, reducedMotion = reducedMotion) { section ->
         when (section) {
             "Recent" -> EmojiGrid(emojiList = recentEmojis, onEmojiSelected = onEmojiSelected)
             "Favorites" -> EmojiGrid(emojiList = favoriteEmojis, onEmojiSelected = onEmojiSelected)
@@ -126,15 +126,15 @@ private fun EmojiTab(onEmojiSelected: (String) -> Unit) {
 }
 
 @Composable
-private fun GifTab(onGifSelected: (String) -> Unit) {
+private fun GifTab(reducedMotion: Boolean = false, onGifSelected: (String) -> Unit) {
     val sections = listOf("Trending", "Recent", "Favorites")
-    SwipeableSections(sections = sections) { section ->
+    SwipeableSections(sections = sections, reducedMotion = reducedMotion) { section ->
         GifGrid(section = section, onGifSelected = onGifSelected)
     }
 }
 
 @Composable
-private fun StickersTab(context: Context, onStickerSelected: (StickerItem) -> Unit) {
+private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit) {
     val packs = remember { StickerStore.packs(context) }
     val sections = remember(packs) {
         val s = mutableListOf("Recent", "Favorites")
@@ -142,7 +142,7 @@ private fun StickersTab(context: Context, onStickerSelected: (StickerItem) -> Un
         s.add("Trending")
         s
     }
-    SwipeableSections(sections = sections) { section ->
+    SwipeableSections(sections = sections, reducedMotion = reducedMotion) { section ->
         when (section) {
             "Recent" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
             "Favorites" -> StickerGridFromPacks(packs = emptyList(), onStickerSelected = onStickerSelected)
@@ -165,6 +165,7 @@ private fun StickersTab(context: Context, onStickerSelected: (StickerItem) -> Un
 @Composable
 private fun SwipeableSections(
     sections: List<String>,
+    reducedMotion: Boolean = false,
     content: @Composable (String) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { sections.size })
