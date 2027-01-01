@@ -275,6 +275,13 @@
     <include android:id="@+id/pickerPanel" layout="@layout/emoji_picker"
         android:layout_width="match_parent" android:layout_height="416dp"
         android:visibility="gone"/>
+
+    <!-- Compose-based sticker/emoji panel (Phase 2 redesign). -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/composePickerPanel"
+        android:layout_width="match_parent"
+        android:layout_height="416dp"
+        android:visibility="gone"/>
     </LinearLayout>
 
     <!-- Header scrim: sits under the floating header pills, fades into the
