@@ -154,7 +154,8 @@ private fun GifTab(reducedMotion: Boolean = false, onGifSelected: (String) -> Un
 
 @Composable
 private fun StickersTab(context: Context, reducedMotion: Boolean = false, onStickerSelected: (StickerItem) -> Unit) {
-    val packs = remember { StickerStore.packs(context) }
+    val packsVersion = StickerStore.packsVersion
+    val packs = remember(packsVersion) { StickerStore.packs(context) }
     val sections = remember(packs) {
         val s = mutableListOf("Recent", "Favorites")
         packs.forEach { s.add(it.name) }

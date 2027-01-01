@@ -29,6 +29,8 @@ import java.util.List;
  * packs as a {@code haligali://stickerpack?d=...} deep link.
  */
 public final class StickerStore {
+    /** Monotonic version bumped when installed sets change (for Compose re-read). */
+    public static volatile int packsVersion = 0;
     private static final String PREFS = "sticker_packs";
     private StickerStore() {}
 
@@ -272,6 +274,7 @@ public final class StickerStore {
             }
             if (replaceAt < 0) next.put(entry);
             prefs(ctx).edit().putString("packs", next.toString()).apply();
+            packsVersion++;
             return true;
         } catch (Throwable t) {
             return false;
@@ -314,6 +317,7 @@ public final class StickerStore {
                 if (o != null && !name.equalsIgnoreCase(o.optString("name"))) keep.put(o);
             }
             prefs(ctx).edit().putString("packs", keep.toString()).apply();
+            packsVersion++;
         } catch (Throwable ignored) {}
     }
 
@@ -653,6 +657,7 @@ public final class StickerStore {
                 if (p != null && addPack(ctx, p)) changed = true;
             }
             if (newHash != null && !newHash.trim().isEmpty()) setInstalledHash(ctx, newHash);
+            if (changed) packsVersion++;
             return changed;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "syncInstalledSets failed: " + t);
