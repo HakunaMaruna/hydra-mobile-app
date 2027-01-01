@@ -5012,6 +5012,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private static String cleanHumanTitle(String peer, String raw) {
             if (raw == null) return "";
             String cleaned = XmppManager.cleanRoomDisplayName(raw).trim();
+            // Stored titles keep XEP-0106 escapes (pradamaruna\40ya.ru): decode
+            // so the header never shows a raw \40 to the user.
+            if (cleaned.indexOf('\\') >= 0) cleaned = XmppManager.unescapeEmailLocalpart(cleaned).trim();
             if (cleaned.isEmpty() || looksLikeAddress(cleaned, peer)) return "";
             return cleaned;
         }

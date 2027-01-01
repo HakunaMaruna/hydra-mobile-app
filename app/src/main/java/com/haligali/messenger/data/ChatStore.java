@@ -704,13 +704,7 @@ public final class ChatStore {
     @Nullable public static synchronized String titleFor(@Nullable String peer) {
         if (peer == null) return null;
         String t = titles.get(peer);
-        if (t == null || t.isEmpty()) return null;
-        // Old rows keep XEP-0106 escapes (pradamaruna\40ya.ru): decode here so
-        // the chat header, lists and notifications never show a raw \40.
-        if (t.indexOf('\\') >= 0) {
-            t = com.haligali.messenger.XmppManager.unescapeEmailLocalpart(t);
-        }
-        return t;
+        return t == null || t.isEmpty() ? null : t;
     }
 
     public static synchronized int unreadCount(@NonNull String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }

@@ -228,6 +228,9 @@ public final class Notifier {
 
             String title = titleOverride == null ? null : titleOverride.trim();
             if (title == null || title.isEmpty()) title = ChatStore.titleFor(peer);
+            if (title != null && title.indexOf('\\') >= 0) {
+                title = XmppManager.unescapeEmailLocalpart(title.trim());
+            }
             if (title == null || title.trim().isEmpty()) title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));
             // A channel article shows its title in the notification, not the header.
