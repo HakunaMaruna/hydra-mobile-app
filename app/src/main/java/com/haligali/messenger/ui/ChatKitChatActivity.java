@@ -394,8 +394,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         if (chatMenu != null) chatMenu.setOnClickListener(v -> showChatMenu(v));
         View roomAppsBtn = findViewById(R.id.roomApps);
         if (roomAppsBtn != null) roomAppsBtn.setOnClickListener(v -> showRoomAppsSheet());
-        View unreadJump = findViewById(R.id.unreadJump);
-        if (unreadJump != null) unreadJump.setOnClickListener(v -> jumpToFirstUnread());
         // Multi-select top bar: download, forward, share, delete.
         View selDownload = findViewById(R.id.selDownload);
         if (selDownload != null) selDownload.setOnClickListener(v -> downloadSelectedMessages());
@@ -4365,8 +4363,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             View selDownload = findViewById(R.id.selDownload);
             if (selDownload != null) selDownload.setVisibility(protectedCh ? View.GONE : View.VISIBLE);
             if (on) {
-                View jump = findViewById(R.id.unreadJump);
-                if (jump != null) jump.setVisibility(View.GONE);
                 View jumpBottomBtn = findViewById(R.id.jumpBottom);
                 if (jumpBottomBtn != null) jumpBottomBtn.setVisibility(View.GONE);
                 // Keep title text stable (hidden behind INVISIBLE profile pill) to avoid layout jumps.
@@ -4374,7 +4370,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             } else {
                 if (title != null) title.setText(titleBase);
                 bindHeaderStatus();
-                updateUnreadJump();
                 updateJumpBottom();
             }
             refreshChatListBottomPadding();
@@ -6080,7 +6075,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             String signature = fp.toString();
             if (signature.equals(lastRenderedSignature) && adapter.getItemCount() == msgs.size()) {
                 updateTypingTitle();
-                updateUnreadJump();
                 updateJumpBottom();
                 return;
             }
@@ -6164,7 +6158,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
             updateTypingTitle();
             refreshPinnedBar();
-            updateUnreadJump();
             updateJumpBottom();
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("CHAT", "refresh failed peer=" + peer, t);
@@ -6177,14 +6170,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             int total = adapter == null ? 0 : adapter.getItemCount();
             if (total <= 0) return -1;
             return Math.max(0, total - Math.min(pendingUnread, total));
-        }
-
-        private void updateUnreadJump() {
-            View jump = findViewById(R.id.unreadJump);
-            if (jump == null) return;
-            boolean hasMessages = adapter != null && adapter.getItemCount() > 0;
-            jump.setVisibility(hasMessages ? View.VISIBLE : View.GONE);
-            com.haligali.messenger.miniapp.MiniAppHost.updateJumpBottom(this);
         }
 
         private void toggleMute() {
@@ -7297,15 +7282,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             tv.setBackgroundResource(R.drawable.tab_ripple);
             tv.setOnClickListener(l);
             return tv;
-        }
-
-        private void jumpToFirstUnread() {
-            int target = firstUnreadIndex();
-            if (target < 0) { jumpToFirstMessage(); return; }
-            if (list == null || adapter == null) return;
-            list.scrollToPosition(target);
-            Msg m = adapter.getItem(target);
-            if (m != null) adapter.pulse(m);
         }
 
         private void jumpToFirstMessage() {

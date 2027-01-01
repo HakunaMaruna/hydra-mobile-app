@@ -1351,7 +1351,6 @@ cache</string>
     <string name="notify_service_title">Hydra</string>
     <string name="notify_service_text">Connected · notifications working</string>
     <string name="close">Close</string>
-    <string name="jump_to_unread">Jump to first unread</string>
     <string name="mute_chat">Mute</string>
     <string name="chat_settings_title">Chat settings</string>
     <string name="unmute_chat">Unmute</string>

@@ -864,18 +864,6 @@ object MiniAppHost {
             dp(activity, 96)
         }
         jump.layoutParams = lp
-        // Кнопка «к первому непрочитанному» стоит над стрелкой «вниз»,
-        // чтобы они не перекрывали друг друга.
-        val unread = activity.findViewById<View>(com.haligali.messenger.R.id.unreadJump)
-        val ulp = unread?.layoutParams as? FrameLayout.LayoutParams
-        if (unread != null && ulp != null) {
-            ulp.gravity = lp.gravity
-            ulp.leftMargin = lp.leftMargin
-            ulp.rightMargin = lp.rightMargin
-            ulp.bottomMargin = lp.bottomMargin +
-                    if (jump.visibility == View.VISIBLE) dp(activity, 48) else 0
-            unread.layoutParams = ulp
-        }
     }
 
     private fun destroyWebView(root: View) {
