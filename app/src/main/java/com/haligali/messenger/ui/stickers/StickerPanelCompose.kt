@@ -43,7 +43,7 @@ object Graphite {
     val Accent = Color(0xFF0A84FF)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun StickerPanelCompose(
     context: Context = LocalContext.current,
@@ -310,6 +310,7 @@ private fun TgsSticker(url: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun StickerGridFromPack(pack: StickerStore.Pack, onStickerSelected: (StickerItem) -> Unit, onPreview: (StickerItem) -> Unit = {}) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
