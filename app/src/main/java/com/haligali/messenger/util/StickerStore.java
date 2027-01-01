@@ -608,13 +608,13 @@ public final class StickerStore {
         try {
             String v = prefs(ctx).getString(PREF_USER_ID, null);
             return (v == null || v.trim().isEmpty()) ? null : v.trim();
-        } catch (Throwable ignored) { return null; }
+        } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STICKER", "getStoredUserId failed: " + t); return null; }
     }
 
     /** Persist the user id (xmpp bare JID) for this device. */
     public static void setStoredUserId(@NonNull Context ctx, @Nullable String uid) {
         if (uid == null || uid.trim().isEmpty()) return;
-        try { prefs(ctx).edit().putString(PREF_USER_ID, uid.trim()).apply(); } catch (Throwable ignored) {}
+        try { prefs(ctx).edit().putString(PREF_USER_ID, uid.trim()).apply(); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STICKER", "setStoredUserId failed: " + t); }
     }
 
     /**

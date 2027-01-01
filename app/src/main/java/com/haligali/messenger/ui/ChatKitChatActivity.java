@@ -416,7 +416,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         if (selForwardAll != null) selForwardAll.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
-        try { com.haligali.messenger.util.StickerStore.setStoredUserId(this, xmpp.ownBareJid()); } catch (Throwable ignored) {}
+        try { com.haligali.messenger.util.StickerStore.setStoredUserId(this, xmpp.ownBareJid()); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STICKER", "setStoredUserId onCreate failed: " + t); }
         sender = new MessageSender(this, xmpp, peer, silentPost, new MessageSender.Callback() {
             @Override public void onSent(boolean ok) {}
             @Override public void onError(String msg) {}
@@ -7590,7 +7590,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         public void onStoreChanged() { scheduleRefresh(); }
         @Override public void onConnected(String ownBareJid) {
-            try { com.haligali.messenger.util.StickerStore.setStoredUserId(ChatKitChatActivity.this, ownBareJid); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.StickerStore.setStoredUserId(ChatKitChatActivity.this, ownBareJid); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STICKER", "setStoredUserId onConnected failed: " + t); }
         }
         @Override public void onDisconnected(String reason) {}
         @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
