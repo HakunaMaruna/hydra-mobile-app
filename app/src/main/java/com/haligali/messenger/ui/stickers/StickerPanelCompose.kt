@@ -908,7 +908,7 @@ private fun CatalogPage(
     val textSecondary = colorResource(R.color.hg_text_2)
     val surface = colorResource(R.color.hg_surface_2)
     val accent = colorResource(R.color.hg_primary)
-    var catalog by remember { mutableStateOf<List<String[]>>(emptyList()) }
+    var catalog by remember { mutableStateOf<List<Array<String>>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var retry by remember { mutableStateOf(0) }
     LaunchedEffect(retry) {
