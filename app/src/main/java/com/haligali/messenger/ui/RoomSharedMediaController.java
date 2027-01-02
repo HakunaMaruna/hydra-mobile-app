@@ -29,6 +29,7 @@ import androidx.core.content.FileProvider;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.data.ChatStoreFlows;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.DownloadStore;
@@ -100,6 +101,7 @@ public class RoomSharedMediaController {
     private int selectedTab = 0;
     private int pageLimit = PAGE_SIZE;
     private boolean destroyed = false;
+    private AutoCloseable storeObserver;
 
     private final VoicePlayer.Listener voiceListener = new VoicePlayer.Listener() {
         @Override public void onProgress(String id, int ms, int durationMs, boolean playing) {
@@ -135,6 +137,10 @@ public class RoomSharedMediaController {
     public void bind() {
         buildTabs();
         reload();
+        // ChatStore loads asynchronously and can receive new media while the screen is open.
+        storeObserver = ChatStoreFlows.observe(() -> {
+            if (!destroyed) reload();
+        });
     }
 
     /** Re-reads the chat messages and re-renders the current tab. */
@@ -157,6 +163,10 @@ public class RoomSharedMediaController {
     /** Stops pending UI work and the audio player owned by this screen. */
     public void destroy() {
         destroyed = true;
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Exception ignored) {}
+            storeObserver = null;
+        }
         mainHandler.removeCallbacksAndMessages(null);
         String current = VoicePlayer.get().currentId();
         if (current != null && current.startsWith(VOICE_ID_PREFIX)) VoicePlayer.get().stop();
