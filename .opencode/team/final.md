@@ -1,26 +1,25 @@
-# Финальный отчёт
+# Final Report: Matrix bridge MVP
 
-## ✅ Результат
-Завершена итерация Phase 2 для стикеров/эмодзи Hydra: серверные эндпоинты recent/favorites/reorder + fix auth gate, клиентский LRU-кэш, premium-eviction избранного, a11y, Compose-панель с Trending Add, проверка на эмуляторе.
+## Result
+Matrix provider added to Hydra Bridges mini-app and backend; redesigned UI with Telegram/Matrix tabs; bridge published in Docker on vk-turn; tested end-to-end against real Synapse.
 
-## 📋 Что сделано
-- Сервер (msc): recent/favorites/reorder эндпоинты с hash NotModified, расширение storage, fix _check_auth для per-user install (был 401).
-- Клиент: LRU-кэш каталога (TTL 5 мин), premium favorites 5/10, contentDescription в Compose, DiagLog sync.
-- Compose: Trending packs с кнопкой Add, wired к installPackById + reportUserInstall.
-- Emulator: панель рендерится (3 таба, секции), Trending показывает паки, Add работает, логкат без крашей.
-- CI: build-apk зелёный (run 53188839010), ratchet 718.
+## Completed
+- Research: Synapse + client SDK, Spaces exclusion, E2EE deferred.
+- Backend: matrix_client.py, bridge_service provider matrix, bridge_db tolerant upsert.
+- server-admin: matrix endpoints.
+- Frontend: tabs, connect, dialogs, filters, sync.
+- Docker: Dockerfile + compose, container hydra-bridge on vk-turn:8790.
+- Tests: 10/10 unit, mock smoke, real Synapse sync (Matrix space + 1 room, no errors).
+- Deploy: msc server-admin/landing updated; tunnel preserved.
 
-## 🧪 Проверки
-- curl GET/POST recent, favorites, toggle, reorder — ok
-- curl per-user install — {installed:true} (был 401, исправлено)
-- ratchet 718 preserved
-- Emulator smoke test passed
+## Risks
+- Relay messages not implemented (only room/space creation + mapping).
+- E2EE unsupported.
+- SSH dependency for MUC creation.
+- Sync latency 30-40s.
 
-## ⚠️ Ограничения
-- Клиент ещё не вызывает recent/favorites/reorder эндпоинты (только installed sync).
-- Premium-флаг из SharedPreferences "is_premium" (default false).
-
-## 🔁 Следующий шаг
-- Подключить recent/favorites в Compose-панели к серверным эндпоинтам.
-- Реальный источник premium-статуса.
-- TalkBack-тестирование.
+## Next steps
+- Relay worker for Matrix.
+- E2EE support.
+- CI Docker build/deploy.
+- More tests.
