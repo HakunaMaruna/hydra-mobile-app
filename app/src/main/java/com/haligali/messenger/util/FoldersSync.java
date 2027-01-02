@@ -20,7 +20,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -29,9 +31,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Syncs personal chat folders with the panel server ({@code /api/me/folders})
  * using the signed-in account's Basic credentials. Same pattern as
  * {@link PinnedSync}: the local store stays usable offline; a pull/push pass
- * runs on login and when the chats screen resumes. Concurrent edits are
- * resolved by revision: the server answers 409 + its snapshot when the base
- * revision is stale, and the client adopts the server state (last write wins).
+ * runs on login and when the chats screen resumes.
+ *
+ * Concurrency:
+ *  - revision conflict (409): the pending local edit is rebased onto the fresh
+ *    server snapshot (local folders win by id, server-only folders are kept)
+ *    and pushed once more with the new base revision;
+ *  - a local edit made while a push is in flight bumps the store stamp, so the
+ *    in-flight response never overwrites it — the store stays dirty and the
+ *    next pass sends the newer snapshot.
  * No credentials or folder contents are ever logged.
  */
 public final class FoldersSync {
@@ -72,29 +80,78 @@ public final class FoldersSync {
     private static void syncBlocking(@NonNull Context app) {
         String[] creds = credentials(app);
         if (creds == null) return;
-        JSONObject remote = fetch(creds);
-        if (remote == null) return; // offline/auth failure: keep local state
-
-        List<ChatFolder> local = FoldersStore.list(app);
         boolean dirty = FoldersStore.isDirty(app);
-        int localRev = FoldersStore.rev(app);
 
-        if (dirty) {
-            JSONArray arr = new JSONArray();
-            for (ChatFolder f : local) arr.put(f.toJson());
-            JSONObject resp = post(creds, localRev, arr);
-            if (resp == null) return; // keep dirty for retry
-            // Both 200 (saved) and 409 (conflict) carry the authoritative snapshot.
-            applySnapshot(app, resp);
+        if (!dirty) {
+            JSONObject remote = fetch(creds);
+            if (remote == null) return; // offline/auth failure: keep local state
+            int remoteRev = remote.optInt("rev", 0);
+            int localRev = FoldersStore.rev(app);
+            List<ChatFolder> local = FoldersStore.list(app);
+            List<ChatFolder> remoteFolders = parseFolders(remote.optJSONArray("folders"));
+            if (remoteRev != localRev || (local.isEmpty() && !remoteFolders.isEmpty())) {
+                FoldersStore.applyServer(app, remoteFolders, remoteRev);
+            }
             return;
         }
 
-        int remoteRev = remote.optInt("rev", 0);
-        List<ChatFolder> remoteFolders = parseFolders(remote.optJSONArray("folders"));
-        boolean adopt = remoteRev != localRev || (local.isEmpty() && !remoteFolders.isEmpty());
-        if (adopt) {
-            FoldersStore.applyServer(app, remoteFolders, remoteRev);
+        // Dirty path: push local snapshot based on the last known revision.
+        List<ChatFolder> local = FoldersStore.list(app);
+        long stampBefore = FoldersStore.stamp(app);
+        int baseRev = FoldersStore.rev(app);
+        JSONObject resp = post(creds, baseRev, local);
+        if (resp == null) return; // transport failure: keep dirty for retry
+
+        String error = resp.optString("error", "");
+        if ("conflict".equals(error)) {
+            // Another device moved the revision. Rebase: fresh server list as the
+            // base, overlay the newest local folders by id, then push once.
+            List<ChatFolder> serverFolders = parseFolders(resp.optJSONArray("folders"));
+            int serverRev = resp.optInt("rev", 0);
+            List<ChatFolder> merged = merge(serverFolders, FoldersStore.list(app));
+            FoldersStore.applyRebased(app, merged, serverRev);
+            FoldersStore.markConflict(app);
+            JSONObject retry = post(creds, serverRev, merged);
+            if (retry == null) return; // still dirty with merged snapshot; next pass retries
+            String retryError = retry.optString("error", "");
+            if (!retryError.isEmpty()) {
+                DiagLog.w("FOLDERS", "rebase push rejected: " + retryError);
+                return;
+            }
+            if (FoldersStore.stamp(app) == stampBefore) {
+                applySnapshot(app, retry);
+            } else {
+                // A newer local edit landed meanwhile: keep it, advance base rev.
+                FoldersStore.setRev(app, retry.optInt("rev", serverRev + 1));
+                FoldersStore.markDirty(app);
+            }
+            return;
         }
+        if (!error.isEmpty()) {
+            // Server-side validation error: keep the payload dirty (it will be
+            // retried) but surface the reason in diagnostics.
+            DiagLog.w("FOLDERS", "push rejected: " + error);
+            return;
+        }
+        if (FoldersStore.stamp(app) != stampBefore) {
+            // Local edit during the in-flight POST: never overwrite it; just move
+            // the base revision forward so the next push is accepted.
+            FoldersStore.setRev(app, resp.optInt("rev", baseRev + 1));
+            FoldersStore.markDirty(app);
+            return;
+        }
+        applySnapshot(app, resp);
+    }
+
+    /** Merge: server order as the base, local folders override matching ids, local-only ones appended. */
+    @NonNull
+    private static List<ChatFolder> merge(@NonNull List<ChatFolder> server, @NonNull List<ChatFolder> local) {
+        Map<String, ChatFolder> byId = new LinkedHashMap<>();
+        for (ChatFolder f : server) byId.put(f.id, f);
+        for (ChatFolder f : local) byId.put(f.id, f);
+        List<ChatFolder> out = new ArrayList<>(byId.values());
+        if (out.size() > ChatFolder.MAX_FOLDERS) out = new ArrayList<>(out.subList(0, ChatFolder.MAX_FOLDERS));
+        return out;
     }
 
     private static void applySnapshot(Context app, JSONObject resp) {
@@ -161,13 +218,15 @@ public final class FoldersSync {
     }
 
     @Nullable
-    private static JSONObject post(String[] creds, int baseRev, JSONArray folders) {
+    private static JSONObject post(String[] creds, int baseRev, List<ChatFolder> folders) {
         HttpURLConnection conn = null;
         try {
             conn = open("POST", creds);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
-            String body = new JSONObject().put("rev", baseRev).put("folders", folders).toString();
+            JSONArray arr = new JSONArray();
+            for (ChatFolder f : folders) arr.put(f.toJson());
+            String body = new JSONObject().put("rev", baseRev).put("folders", arr).toString();
             try (OutputStream out = conn.getOutputStream()) {
                 out.write(body.getBytes(StandardCharsets.UTF_8));
             }
@@ -175,8 +234,11 @@ public final class FoldersSync {
             InputStream in = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
             JSONObject resp = in == null ? null : readJson(in);
             if (code == 409) {
-                // Stale revision: server snapshot wins; adopt it locally.
                 return resp != null && resp.has("folders") ? resp : null;
+            }
+            if (code >= 400 && code < 500) {
+                // Validation/rate-limit error body carries a machine-readable reason.
+                return resp != null ? resp : null;
             }
             if (code < 200 || code >= 300) {
                 DiagLog.w("FOLDERS", "post failed code=" + code);

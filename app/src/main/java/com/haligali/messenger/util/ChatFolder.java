@@ -29,6 +29,8 @@ import java.util.Locale;
 public final class ChatFolder {
     public static final int MAX_FOLDERS = 20;
     public static final int MAX_NAME_LEN = 32;
+    public static final int MAX_CHATS_PER_LIST = 100;
+    public static final int MAX_PEER_LEN = 200;
     public static final String DEFAULT_COLOR = "#20A56A";
     public static final String[] TYPE_KEYS = {"direct", "group", "channel", "bot"};
 
@@ -190,7 +192,16 @@ public final class ChatFolder {
 
     @NonNull
     public static String newId() {
-        return "f" + Long.toString(System.currentTimeMillis(), 36);
+        // NanoTime suffix keeps ids unique even for back-to-back creations in the same ms.
+        return "f" + Long.toString(System.currentTimeMillis(), 36)
+                + Integer.toString((int) (System.nanoTime() & 0xffff), 36);
+    }
+
+    /** True when the peer matches the server-side peer format (must contain '@'). */
+    public static boolean isValidPeer(@Nullable String peer) {
+        String p = normPeer(peer);
+        return !p.isEmpty() && p.length() <= MAX_PEER_LEN
+                && p.matches("^[^\\s/<>\"'&]+@[^\\s/<>\"'&]+$");
     }
 
     @NonNull
@@ -215,26 +226,30 @@ public final class ChatFolder {
     private static List<String> readPeers(@Nullable JSONArray arr) {
         List<String> out = new ArrayList<>();
         if (arr == null) return out;
-        for (int i = 0; i < arr.length() && out.size() < 500; i++) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < arr.length() && out.size() < MAX_CHATS_PER_LIST; i++) {
             String p = normPeer(arr.optString(i, ""));
-            if (!p.isEmpty() && !out.contains(p)) out.add(p);
+            if (isValidPeer(p) && seen.add(p)) out.add(p);
         }
-        return out;
+        return java.util.Collections.unmodifiableList(out);
     }
 
     private static List<String> normalizePeers(@Nullable List<String> raw) {
         List<String> out = new ArrayList<>();
-        if (raw == null) return out;
+        if (raw == null) return java.util.Collections.emptyList();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (String s : raw) {
             String p = normPeer(s);
-            if (!p.isEmpty() && !out.contains(p) && out.size() < 500) out.add(p);
+            // Invalid peers are dropped here so the server never rejects the whole
+            // snapshot because of one malformed chat id.
+            if (isValidPeer(p) && seen.add(p) && out.size() < MAX_CHATS_PER_LIST) out.add(p);
         }
-        return out;
+        return java.util.Collections.unmodifiableList(out);
     }
 
     private static List<String> immutableCopy(@Nullable List<String> raw) {
         List<String> out = new ArrayList<>();
-        if (raw == null) return out;
+        if (raw == null) return java.util.Collections.emptyList();
         for (String t : raw) {
             String s = t == null ? "" : t.toLowerCase(Locale.ROOT);
             if (isKnownType(s) && !out.contains(s)) out.add(s);

@@ -2153,4 +2153,7 @@ cache</string>
     <string name="folder_rule_unread">Unread</string>
     <string name="folders_synced_hint">Folders sync across devices.</string>
     <string name="folder_tab_edit_hint">Long press to edit folder</string>
+    <string name="folder_color_item">Color %1$d</string>
+    <string name="folder_sync_conflict">Folders were changed on another device — changes merged</string>
+    <string name="folder_tab_selected">selected</string>
 </resources>

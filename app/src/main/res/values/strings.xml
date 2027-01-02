@@ -2244,4 +2244,7 @@ Fingerprint: %2$s</string>
     <string name="folder_rule_unread">Непрочитанные</string>
     <string name="folders_synced_hint">Папки синхронизируются между устройствами.</string>
     <string name="folder_tab_edit_hint">Долгое нажатие — изменить папку</string>
+    <string name="folder_color_item">Цвет %1$d</string>
+    <string name="folder_sync_conflict">Папки изменены на другом устройстве — изменения объединены</string>
+    <string name="folder_tab_selected">выбрано</string>
 </resources>

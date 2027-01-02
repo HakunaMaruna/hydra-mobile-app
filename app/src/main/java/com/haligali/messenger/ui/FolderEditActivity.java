@@ -6,11 +6,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,7 +23,6 @@ import com.haligali.messenger.util.FoldersStore;
 import com.haligali.messenger.util.FoldersSync;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -178,7 +175,8 @@ public class FolderEditActivity extends BaseActivity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(34), dp(34));
             lp.setMarginEnd(dp(10));
             dot.setLayoutParams(lp);
-            dot.setContentDescription(hex);
+            dot.setContentDescription(getString(R.string.folder_color_item,
+                    java.util.Arrays.asList(COLORS).indexOf(hex) + 1));
             dot.setOnClickListener(v -> { color = hex; renderColors(); updatePreview(); });
             colorRow.addView(dot);
         }

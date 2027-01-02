@@ -11,6 +11,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 public class ChatFolderTest {
 
@@ -113,4 +114,69 @@ public class ChatFolderTest {
     }
 
     private ChatFolder f() { return sample(); }
+
+    @Test public void invalidPeersAreFilteredAndListsAreUnmodifiable() {
+        ChatFolder f = new ChatFolder("p", "Чаты", "", "#20A56A", null, false, false,
+                Arrays.asList("bob@localhost", "bad peer", "no-at", "a@b@localhost", "bob@localhost",
+                        "x\ny@localhost", "s" + "a".repeat(250) + "@localhost"),
+                Collections.singletonList("carol@localhost"));
+        assertEquals(Arrays.asList("bob@localhost", "a@b@localhost"), f.includeChats);
+        assertEquals(Collections.singletonList("carol@localhost"), f.excludeChats);
+        try {
+            f.includeChats.add("z@localhost");
+            org.junit.Assert.fail("includeChats must be unmodifiable");
+        } catch (UnsupportedOperationException expected) { /* ok */ }
+        try {
+            f.includeTypes.add("group");
+            org.junit.Assert.fail("includeTypes must be unmodifiable");
+        } catch (UnsupportedOperationException expected) { /* ok */ }
+    }
+
+    @Test public void peerFormatValidation() {
+        assertTrue(ChatFolder.isValidPeer("bob@localhost"));
+        assertTrue(ChatFolder.isValidPeer("room@conference.localhost"));
+        assertTrue(ChatFolder.isValidPeer("user\\40mail.ru@localhost"));
+        assertFalse(ChatFolder.isValidPeer(""));
+        assertFalse(ChatFolder.isValidPeer("bob"));
+        assertFalse(ChatFolder.isValidPeer("a b@localhost"));
+        // Resource suffix is stripped to the bare JID before validation.
+        assertTrue(ChatFolder.isValidPeer("bob@localhost/resource"));
+        assertFalse(ChatFolder.isValidPeer("bob@local host/resource"));
+        assertFalse(ChatFolder.isValidPeer("x@y\nz"));
+        assertFalse(ChatFolder.isValidPeer("a".repeat(210) + "@localhost"));
+    }
+
+    @Test public void chatListLimitIsEnforced() {
+        List<String> many = new java.util.ArrayList<>();
+        for (int i = 0; i < ChatFolder.MAX_CHATS_PER_LIST + 20; i++) many.add("u" + i + "@localhost");
+        ChatFolder f = new ChatFolder("l", "Лимит", "", "#20A56A", null, false, false, many, null);
+        assertEquals(ChatFolder.MAX_CHATS_PER_LIST, f.includeChats.size());
+    }
+
+    @Test public void newIdsAreUnique() {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (int i = 0; i < 200; i++) {
+            String id = ChatFolder.newId();
+            assertTrue(id.matches("^[a-z0-9_-]{1,32}$"));
+            assertTrue("duplicate id " + id, ids.add(id));
+        }
+    }
+
+    @Test public void parseDropsInvalidAndDuplicateIdsAndCapsLimit() {
+        StringBuilder sb = new StringBuilder("[");
+        sb.append("{\"id\":\"a\",\"name\":\"A\"},");
+        sb.append("{\"id\":\"a\",\"name\":\"A2\"},");
+        sb.append("{\"id\":\"bad id\",\"name\":\"B\"},");
+        for (int i = 0; i < 30; i++) sb.append("{\"id\":\"f").append(i).append("\",\"name\":\"F").append(i).append("\"},");
+        sb.setLength(sb.length() - 1);
+        sb.append("]");
+        java.util.List<ChatFolder> list = FoldersStore.parse(sb.toString());
+        assertEquals(ChatFolder.MAX_FOLDERS, list.size());
+        assertEquals("a", list.get(0).id);
+        assertEquals("A", list.get(0).name);
+        assertEquals(ChatFolder.MAX_FOLDERS, new java.util.HashSet<>(java.util.Arrays.asList(
+                list.stream().map(x -> x.id).toArray())).size());
+        assertTrue(FoldersStore.parse("broken").isEmpty());
+        assertTrue(FoldersStore.parse(null).isEmpty());
+    }
 }

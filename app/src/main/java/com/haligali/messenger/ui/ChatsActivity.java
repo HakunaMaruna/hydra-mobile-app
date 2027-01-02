@@ -73,6 +73,16 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private long swipeFinishedAt;
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
+    /** Set of folder pills currently on screen — chip entrance plays only when it changes. */
+    private String folderTabsSignature = null;
+    /** Folder-tab motion timings: short, decelerating, in line with the list cross-fade. */
+    private static final int CHIP_ENTER_MS = 180;
+    private static final int CHIP_STAGGER_MS = 24;
+    private static final int CHIP_STAGGER_MAX = 5;
+    private static final float CHIP_ENTER_SCALE = 0.9f;
+    /** List cross-fade on tab switch: fade + a 12dp slide-in. */
+    private static final int LIST_SWITCH_MS = 180;
+    private static final int LIST_SLIDE_DP = 12;
     /** Signature of the pending-invites strip. */
     private String renderedInvites = null;
     /** Cached channel/group audience sizes for chat rows (-1 = attempted, unknown). */
@@ -88,9 +98,6 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.activity_chats);
         setupChatsTopBar();
-        // Folders replace the legacy category (type) filter row completely.
-        View legacyTypeStrip = findViewById(R.id.typeFilters);
-        if (legacyTypeStrip != null) legacyTypeStrip.setVisibility(View.GONE);
 
         // Keep the XMPP connection alive in the background so notifications
         // actually arrive when the app is not in the foreground.
@@ -1083,6 +1090,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 activeFolderId = com.haligali.messenger.util.FoldersStore.activeId(this);
                 renderedSignature = null;
                 refresh();
+                if (com.haligali.messenger.util.FoldersStore.consumeConflict(this)) {
+                    Toast.makeText(this, R.string.folder_sync_conflict, Toast.LENGTH_LONG).show();
+                }
             });
         }
         // Bot logos live in vCard photos; re-fetch them so rows pick up new photos.
@@ -1152,16 +1162,35 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         java.util.List<Conversation> convs = ChatStore.conversations();
         chips.removeAllViews();
         boolean archiveExists = false;
+        // One pass over chats: archive flags are parsed once and reused for every
+        // folder tab (previously archived_json was re-parsed per tab x chat).
+        java.util.Map<String, Boolean> archivedMap = new java.util.HashMap<>();
+        java.util.List<Conversation> unreadConvs = new java.util.ArrayList<>();
         for (Conversation c : convs) {
             if (c == null || c.peer == null) continue;
-            if (ChatStore.isFavoritesPeer(c.peer)) continue;
-            if (com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer)) { archiveExists = true; break; }
+            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
+                    || ChatStore.isFavoritesPeer(c.peer)) continue;
+            if ("events".equals(com.haligali.messenger.util.Usernames.localpart(c.peer))) continue;
+            boolean arch = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
+            if (arch) archiveExists = true;
+            archivedMap.put(c.peer, arch);
+            if (ChatStore.unreadCount(c.peer) > 0) unreadConvs.add(c);
         }
-        chips.addView(makeFolderTab("", getString(R.string.folder_all), countUnread(null, false, convs),
+        // The pills re-render on every refresh (unread counts change); the entrance
+        // animation must play only when the set of folders itself changed.
+        StringBuilder sigBuilder = new StringBuilder("all|");
+        for (com.haligali.messenger.util.ChatFolder f : folders) sigBuilder.append(f.id).append('|');
+        boolean showArchive = archiveExists
+                || com.haligali.messenger.util.FoldersStore.ARCHIVE_ID.equals(activeFolderId);
+        if (showArchive) sigBuilder.append("archive");
+        String tabsSignature = sigBuilder.toString();
+        boolean chipsChanged = !tabsSignature.equals(folderTabsSignature);
+        folderTabsSignature = tabsSignature;
+        chips.addView(makeFolderTab("", getString(R.string.folder_all), countUnread(null, false, unreadConvs, archivedMap),
                 activeFolderId == null, getResources().getColor(R.color.hg_primary), null, null));
         for (com.haligali.messenger.util.ChatFolder f : folders) {
             final String fid = f.id;
-            chips.addView(makeFolderTab(f.icon, f.name, countUnread(f, false, convs),
+            chips.addView(makeFolderTab(f.icon, f.name, countUnread(f, false, unreadConvs, archivedMap),
                     fid.equals(activeFolderId), parseHexColor(f.color),
                     v -> selectFolderTab(fid), v -> {
                         Intent i = new Intent(this, FolderEditActivity.class);
@@ -1170,8 +1199,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                         return true;
                     }));
         }
-        if (archiveExists || com.haligali.messenger.util.FoldersStore.ARCHIVE_ID.equals(activeFolderId)) {
-            chips.addView(makeFolderTab("🗄", getString(R.string.folder_archive), countUnread(null, true, convs),
+        if (showArchive) {
+            chips.addView(makeFolderTab("🗄", getString(R.string.folder_archive), countUnread(null, true, unreadConvs, archivedMap),
                     com.haligali.messenger.util.FoldersStore.ARCHIVE_ID.equals(activeFolderId),
                     getResources().getColor(R.color.hg_surface_3),
                     v -> selectFolderTab(com.haligali.messenger.util.FoldersStore.ARCHIVE_ID), null));
@@ -1182,6 +1211,19 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 v -> { startActivity(new Intent(this, FoldersActivity.class)); return true; });
         add.setContentDescription(getString(R.string.folders_add));
         chips.addView(add);
+        if (chipsChanged && animationsEnabled()) {
+            int count = chips.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View chip = chips.getChildAt(i);
+                chip.setAlpha(0f);
+                chip.setScaleX(CHIP_ENTER_SCALE);
+                chip.setScaleY(CHIP_ENTER_SCALE);
+                chip.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                        .setStartDelay(Math.min(i, CHIP_STAGGER_MAX) * CHIP_STAGGER_MS)
+                        .setDuration(CHIP_ENTER_MS)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+            }
+        }
     }
 
     private void selectFolderTab(String id) {
@@ -1232,7 +1274,10 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 android.content.res.ColorStateList.valueOf(getResources().getColor(R.color.hg_ripple));
         tv.setBackground(new android.graphics.drawable.RippleDrawable(rippleColor, bg, null));
         tv.setClickable(true);
-        tv.setContentDescription(unread > 0 ? label + ", " + unread : label);
+        tv.setSelected(selected);
+        String desc = label + (unread > 0 ? ", " + unread : "");
+        if (selected) desc = desc + ", " + getString(R.string.folder_tab_selected);
+        tv.setContentDescription(desc);
         tv.setOnClickListener(onClick);
         if (onLong != null) tv.setOnLongClickListener(onLong);
         return tv;
@@ -1240,15 +1285,10 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     /** Unread chat count for a folder tab (or All chats / Archive when {@code folder == null}). */
     private int countUnread(com.haligali.messenger.util.ChatFolder folder, boolean archiveOnly,
-                            java.util.List<Conversation> convs) {
+                            java.util.List<Conversation> unreadConvs, java.util.Map<String, Boolean> archivedMap) {
         int n = 0;
-        for (Conversation c : convs) {
-            if (c == null || c.peer == null) continue;
-            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
-                    || ChatStore.isFavoritesPeer(c.peer)) continue;
-            if ("events".equals(com.haligali.messenger.util.Usernames.localpart(c.peer))) continue;
-            if (ChatStore.unreadCount(c.peer) <= 0) continue;
-            boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
+        for (Conversation c : unreadConvs) {
+            boolean archived = Boolean.TRUE.equals(archivedMap.get(c.peer));
             if (archiveOnly) {
                 if (archived) n++;
             } else if (folder == null) {
@@ -1272,12 +1312,30 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         return lum > 0.62 ? android.graphics.Color.parseColor("#111113") : android.graphics.Color.WHITE;
     }
 
-    /** Мягкий cross-fade списка при смене фильтра — список не «мигает» и не перерисовывается резко. */
+    /** Soft cross-fade plus a small slide so a tab switch reads as a new list, not a blink. */
     private void crossFadeList() {
         if (list == null) return;
+        if (!animationsEnabled()) {
+            list.setAlpha(1f);
+            list.setTranslationX(0f);
+            return;
+        }
         list.setAlpha(0f);
-        list.animate().alpha(1f).setDuration(200)
+        list.setTranslationX(dp(LIST_SLIDE_DP));
+        list.animate().alpha(1f).translationX(0f).setDuration(LIST_SWITCH_MS)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    /** False when the system animator scale is 0 (battery saver, accessibility reduced motion). */
+    private boolean animationsEnabled() {
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) return true;
+        try {
+            return android.provider.Settings.Global.getFloat(getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f;
+        } catch (Throwable t) {
+            android.util.Log.w("HG", "animator scale read failed", t);
+            return true;
+        }
     }
 
     private void bindOwnStatus() {

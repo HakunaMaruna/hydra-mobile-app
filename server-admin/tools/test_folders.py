@@ -49,12 +49,37 @@ class FoldersStoreTest(unittest.TestCase):
         self.assertEqual(1, snap["rev"])
         self.assertEqual(["work"], [f["id"] for f in snap["folders"]])
 
-    def test_delete_all_clears_account(self):
+    def test_delete_all_keeps_rev_monotonic(self):
         folders.save_folders("alice@localhost", [self._folder()], 0)
         snap, err = folders.save_folders("alice@localhost", [], 1)
         self.assertIsNone(err)
         self.assertEqual([], snap["folders"])
-        self.assertEqual({"folders": [], "rev": 0}, folders.get_folders("alice@localhost"))
+        self.assertEqual(2, snap["rev"])
+        # The revision must survive an empty list so a following push is not stale.
+        self.assertEqual({"folders": [], "rev": 2}, folders.get_folders("alice@localhost"))
+        again, err = folders.save_folders("alice@localhost", [self._folder("new", "Новая")], 2)
+        self.assertIsNone(err)
+        self.assertEqual(3, again["rev"])
+        self.assertEqual(["new"], [f["id"] for f in folders.get_folders("alice@localhost")["folders"]])
+
+    def test_missing_rev_and_bad_flags_rejected(self):
+        self.assertEqual("bad_rev", folders.save_folders("alice@localhost", [self._folder()], None)[1])
+        self.assertEqual("bad_flag", folders.save_folders(
+            "alice@localhost", [self._folder(unreadOnly="false")], 0)[1])
+        self.assertEqual("bad_flag", folders.save_folders(
+            "alice@localhost", [self._folder(includeArchived=1)], 0)[1])
+
+    def test_chat_list_limits_and_dedupe(self):
+        many = ["u%d@localhost" % i for i in range(folders.MAX_CHATS_PER_LIST + 1)]
+        self.assertEqual("too_many_chats", folders.save_folders(
+            "alice@localhost", [self._folder(includeChats=many)], 0)[1])
+        huge = ["u%d@localhost" % i for i in range(folders.MAX_CHATS_PER_LIST * 4 + 1)]
+        self.assertEqual("too_many_chats", folders.save_folders(
+            "alice@localhost", [self._folder(includeChats=huge)], 0)[1])
+        ok = ["u1@localhost"] * 50
+        snap, err = folders.save_folders("alice@localhost", [self._folder(includeChats=ok)], 0)
+        self.assertIsNone(err)
+        self.assertEqual(["u1@localhost"], snap["folders"][0]["includeChats"])
 
     def test_validation(self):
         bad_cases = [
@@ -89,7 +114,7 @@ class FoldersStoreTest(unittest.TestCase):
         with open(folders.FOLDERS_FILE, "w", encoding="utf-8") as f:
             f.write("{broken")
         self.assertEqual({"folders": [], "rev": 0}, folders.get_folders("alice@localhost"))
-        snap, err = folders.save_folders("alice@localhost", [self._folder()], None)
+        snap, err = folders.save_folders("alice@localhost", [self._folder()], 0)
         self.assertIsNone(err)
         self.assertEqual(1, len(snap["folders"]))
 

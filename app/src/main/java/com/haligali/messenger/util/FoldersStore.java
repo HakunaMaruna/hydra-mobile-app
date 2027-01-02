@@ -28,6 +28,8 @@ public final class FoldersStore {
     private static final String K_DIRTY = "dirty";
     private static final String K_ACTIVE = "active_id";
     private static final String K_MIGRATED = "migrated_v1";
+    private static final String K_STAMP = "local_stamp";
+    private static final String K_CONFLICT = "conflict_pending";
 
     /** Built-in tab id for the archive. Never stored as a user folder. */
     public static final String ARCHIVE_ID = "__archive__";
@@ -56,8 +58,10 @@ public final class FoldersStore {
                 String legacyName = ChatFolder.cleanName(names.get(i));
                 if (legacyName == null) continue;
                 List<String> chats = new ArrayList<>();
-                for (com.haligali.messenger.model.Conversation c : com.haligali.messenger.data.ChatStore.conversations()) {
-                    if (names.get(i).equals(ChatFolders.folderOf(ctx, c.peer))) chats.add(c.peer);
+                // Read the legacy assignment map once instead of parsing it per chat.
+                java.util.Map<String, String> assign = ChatFolders.assignments(ctx);
+                for (java.util.Map.Entry<String, String> e : assign.entrySet()) {
+                    if (names.get(i).equals(e.getValue()) && e.getKey() != null) chats.add(e.getKey());
                 }
                 String id = "legacy-" + (i + 1);
                 migrated.add(new ChatFolder(id, legacyName, "", ChatFolder.DEFAULT_COLOR,
@@ -83,7 +87,43 @@ public final class FoldersStore {
     public static void saveAll(@NonNull Context ctx, @NonNull List<ChatFolder> folders) {
         // Ensure migration already ran so we never overwrite legacy folders.
         list(ctx);
-        sp(ctx).edit().putString(K_LIST, toJson(folders)).putBoolean(K_DIRTY, true).apply();
+        SharedPreferences p = sp(ctx);
+        p.edit().putString(K_LIST, toJson(folders)).putBoolean(K_DIRTY, true)
+                .putLong(K_STAMP, p.getLong(K_STAMP, 0L) + 1L).apply();
+    }
+
+    /**
+     * Monotonic counter of local mutations. Sync remembers it before a network
+     * round-trip and skips applying the server snapshot when it changed in the
+     * meantime, so an edit made during an in-flight push is never overwritten.
+     */
+    public static long stamp(@NonNull Context ctx) {
+        return sp(ctx).getLong(K_STAMP, 0L);
+    }
+
+    /** Schedules a user-visible "folders changed on another device" notice. */
+    public static void markConflict(@NonNull Context ctx) {
+        sp(ctx).edit().putBoolean(K_CONFLICT, true).apply();
+    }
+
+    /** True once after a sync rebase resolved a concurrent-edit conflict. */
+    public static boolean consumeConflict(@NonNull Context ctx) {
+        SharedPreferences p = sp(ctx);
+        boolean had = p.getBoolean(K_CONFLICT, false);
+        if (had) p.edit().putBoolean(K_CONFLICT, false).apply();
+        return had;
+    }
+
+    /**
+     * Rebase result: store the merged list and the fresh server base revision,
+     * keeping the store dirty so the merged snapshot is pushed on the next pass.
+     */
+    public static void applyRebased(@NonNull Context ctx, @NonNull List<ChatFolder> folders, int rev) {
+        list(ctx);
+        SharedPreferences p = sp(ctx);
+        p.edit().putString(K_LIST, toJson(folders)).putInt(K_REV, Math.max(0, rev))
+                .putBoolean(K_DIRTY, true)
+                .putLong(K_STAMP, p.getLong(K_STAMP, 0L) + 1L).apply();
     }
 
     /** Inserts or replaces one folder by id, keeping its position when present. */

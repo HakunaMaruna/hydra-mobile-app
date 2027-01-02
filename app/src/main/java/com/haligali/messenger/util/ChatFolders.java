@@ -108,6 +108,25 @@ public final class ChatFolders {
         } catch (Throwable ignored) { return null; }
     }
 
+    /** Legacy peer -> folder-name map, parsed once (used by the v2 migration). */
+    @NonNull public static java.util.Map<String, String> assignments(@NonNull Context ctx) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        try {
+            JSONObject o = new JSONObject(sp(ctx).getString(K_ASSIGN, "{}"));
+            JSONArray keys = o.names();
+            if (keys != null) {
+                for (int i = 0; i < keys.length(); i++) {
+                    String k = keys.optString(i);
+                    String v = o.optString(k, "");
+                    if (k != null && !k.isEmpty() && !v.isEmpty()) out.put(k, v);
+                }
+            }
+        } catch (org.json.JSONException | RuntimeException e) {
+            DiagLog.w("FOLDERS", "legacy assignments parse failed: " + e);
+        }
+        return out;
+    }
+
     public static boolean isArchived(@NonNull Context ctx, @NonNull String peer) {
         return setContains(ctx, K_ARCHIVED, peer);
     }

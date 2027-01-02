@@ -3,11 +3,12 @@ package com.haligali.messenger.ui;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -20,16 +21,26 @@ import com.haligali.messenger.util.ChatFolder;
 import com.haligali.messenger.util.FoldersStore;
 import com.haligali.messenger.util.FoldersSync;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Settings screen: manage chat folders (order, edit, delete). Reordering uses
- * explicit up/down arrows — deterministic on any screen size and reliable on
- * the emulator; the order here is exactly the tab order on the chats screen.
+ * Settings screen: manage chat folders (order, edit, delete). Reordering works
+ * via long-press drag (Telegram-style) and keeps explicit up/down arrows as a
+ * deterministic fallback; the order here is exactly the tab order on the chats
+ * screen.
  */
 public class FoldersActivity extends BaseActivity {
     private LinearLayout listView;
     private View emptyView;
+
+    /** Snapshot of the rows currently rendered, in display order (used while dragging). */
+    private List<ChatFolder> rows = new ArrayList<>();
+    private boolean dragging;
+    private View dragRow;
+    private int dragFrom = -1;
+    private int dragTarget = -1;
+    private float touchDownRawY;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -65,20 +76,142 @@ public class FoldersActivity extends BaseActivity {
     @Override protected void onResume() {
         super.onResume();
         rerender();
-        FoldersSync.syncAllAsync(this, this::rerender);
+        FoldersSync.syncAllAsync(this, () -> {
+            rerender();
+            if (FoldersStore.consumeConflict(this)) {
+                android.widget.Toast.makeText(this, R.string.folder_sync_conflict,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void rerender() {
-        if (listView == null) return;
+        // A drag in progress owns the row views; it rerenders itself when it ends.
+        if (listView == null || dragging) return;
         listView.removeAllViews();
         List<ChatFolder> folders = FoldersStore.list(this);
+        rows = new ArrayList<>(folders);
         if (emptyView != null) emptyView.setVisibility(folders.isEmpty() ? View.VISIBLE : View.GONE);
+        UnreadFacts facts = loadUnreadFacts();
         for (int i = 0; i < folders.size(); i++) {
-            listView.addView(buildRow(folders.get(i), i, folders.size()));
+            listView.addView(buildRow(folders.get(i), i, folders.size(), facts));
         }
     }
 
-    private View buildRow(ChatFolder f, int index, int total) {
+    /** One-pass snapshot of chats and archive flags for folder unread counters. */
+    private static final class UnreadFacts {
+        final List<Conversation> convs = new ArrayList<>();
+        final java.util.Map<String, Boolean> archived = new java.util.HashMap<>();
+    }
+
+    private UnreadFacts loadUnreadFacts() {
+        UnreadFacts f = new UnreadFacts();
+        for (Conversation c : ChatStore.conversations()) {
+            if (c == null || c.peer == null) continue;
+            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES) continue;
+            if (ChatStore.isFavoritesPeer(c.peer)) continue;
+            if ("events".equals(com.haligali.messenger.util.Usernames.localpart(c.peer))) continue;
+            if (ChatStore.unreadCount(c.peer) <= 0) continue;
+            f.convs.add(c);
+            // Parse archived_json once per chat, not once per (folder x chat).
+            f.archived.put(c.peer, com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer));
+        }
+        return f;
+    }
+
+    /** Long-press starts a drag on this row; the finger Y is tracked from touch-down. */
+    private boolean onRowTouch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchDownRawY = e.getRawY();
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (!dragging) return false;
+                onDragMove(e.getRawY());
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (!dragging) return false;
+                endDrag(true);
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                if (!dragging) return false;
+                endDrag(false);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void beginDrag(View row, int index) {
+        if (index < 0 || index >= rows.size()) return;
+        dragging = true;
+        dragRow = row;
+        dragFrom = index;
+        dragTarget = index;
+        row.setElevation(dp(8));
+        row.setAlpha(0.96f);
+        row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        // Keep the ScrollView from stealing the gesture while the row is dragged.
+        if (listView.getParent() != null) listView.getParent().requestDisallowInterceptTouchEvent(true);
+    }
+
+    private void onDragMove(float rawY) {
+        if (dragRow == null) return;
+        float delta = rawY - touchDownRawY;
+        dragRow.setTranslationY(delta);
+        int dragCenter = dragRow.getTop() + dragRow.getHeight() / 2 + Math.round(delta);
+        int target = dragFrom;
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            if (i == dragFrom) continue;
+            View child = listView.getChildAt(i);
+            int center = child.getTop() + child.getHeight() / 2;
+            if (i > dragFrom && dragCenter > center) target = Math.max(target, i);
+            else if (i < dragFrom && dragCenter < center) target = Math.min(target, i);
+        }
+        if (target != dragTarget) {
+            dragTarget = target;
+            applyGapShifts();
+        }
+    }
+
+    /** Slides the crossed rows aside so the drop slot is visible under the dragged row. */
+    private void applyGapShifts() {
+        if (dragRow == null) return;
+        int span = dragRow.getHeight() + rowBottomMargin(dragRow);
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            if (i == dragFrom) continue;
+            View child = listView.getChildAt(i);
+            float ty = 0f;
+            if (dragTarget > dragFrom && i > dragFrom && i <= dragTarget) ty = -span;
+            else if (dragTarget < dragFrom && i >= dragTarget && i < dragFrom) ty = span;
+            child.setTranslationY(ty);
+        }
+    }
+
+    private int rowBottomMargin(View v) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        return lp instanceof LinearLayout.LayoutParams ? ((LinearLayout.LayoutParams) lp).bottomMargin : 0;
+    }
+
+    private void endDrag(boolean commit) {
+        if (!dragging) return;
+        int from = dragFrom;
+        int to = dragTarget;
+        dragging = false;
+        dragRow = null;
+        dragFrom = -1;
+        dragTarget = -1;
+        if (listView.getParent() != null) listView.getParent().requestDisallowInterceptTouchEvent(false);
+        if (commit && from >= 0 && to >= 0 && from != to && to < rows.size()) {
+            ChatFolder moved = rows.remove(from);
+            rows.add(to, moved);
+            FoldersStore.saveAll(this, rows);
+            FoldersSync.pushAsync(this);
+        }
+        rerender();
+    }
+
+    private View buildRow(ChatFolder f, int index, int total, UnreadFacts facts) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -122,7 +255,7 @@ public class FoldersActivity extends BaseActivity {
         summary.setTextColor(getResources().getColor(R.color.text_secondary));
         summary.setTextAppearance(R.style.TextAppearance_HG_BodySmall);
         text.addView(summary);
-        int unread = unreadFor(f);
+        int unread = unreadFor(f, facts);
         if (unread > 0) {
             TextView badge = new TextView(this);
             badge.setText(unread > 99 ? "99+" : String.valueOf(unread));
@@ -151,13 +284,18 @@ public class FoldersActivity extends BaseActivity {
         delete.setContentDescription(getString(R.string.folder_delete));
         delete.setPadding(dp(10), dp(10), dp(10), dp(10));
         delete.setOnClickListener(v -> confirmDelete(f));
-        row.addView(delete, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        row.addView(delete, new LinearLayout.LayoutParams(dp(44), dp(48)));
 
         row.setOnClickListener(v -> {
             Intent i = new Intent(this, FolderEditActivity.class);
             i.putExtra(FolderEditActivity.EXTRA_FOLDER_ID, f.id);
             startActivity(i);
         });
+        row.setOnLongClickListener(v -> {
+            beginDrag(row, index);
+            return true;
+        });
+        row.setOnTouchListener((v, e) -> onRowTouch(e));
         return row;
     }
 
@@ -170,8 +308,10 @@ public class FoldersActivity extends BaseActivity {
         tv.setAlpha(disabled ? 0.35f : 1f);
         tv.setContentDescription(getString(descRes));
         tv.setBackgroundResource(R.drawable.tab_ripple);
+        tv.setEnabled(!disabled);
+        tv.setClickable(!disabled);
         tv.setOnClickListener(v -> { if (!disabled) onClick.run(); });
-        tv.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(40)));
+        tv.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(48)));
         return tv;
     }
 
@@ -225,13 +365,10 @@ public class FoldersActivity extends BaseActivity {
         return getString(R.string.folder_type_direct);
     }
 
-    private int unreadFor(ChatFolder f) {
+    private int unreadFor(ChatFolder f, UnreadFacts facts) {
         int unread = 0;
-        for (Conversation c : ChatStore.conversations()) {
-            if (c == null || c.peer == null) continue;
-            if (ChatStore.isFavoritesPeer(c.peer)) continue;
-            if (ChatStore.unreadCount(c.peer) <= 0) continue;
-            boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
+        for (Conversation c : facts.convs) {
+            boolean archived = Boolean.TRUE.equals(facts.archived.get(c.peer));
             if (f.matches(c.peer, ChatFolder.typeKeyOf(c), true, archived)) unread++;
         }
         return unread;

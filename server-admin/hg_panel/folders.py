@@ -7,10 +7,10 @@ include/exclude peer lists. Stored in a small JSON file next to the other
 panel stores, with an atomic write + flock so concurrent requests are safe.
 
 Sync model: optimistic concurrency via a per-account ``rev`` counter.
-POST sends ``rev`` (the revision the edit was based on); the server accepts
-when it matches the stored revision and increments it, otherwise returns
-``conflict`` together with the current server snapshot (last-write-wins by
-revision; the client re-applies its edit on the fresh snapshot).
+POST must send ``rev`` (the revision the edit was based on); the server
+accepts when it matches the stored revision and increments it, otherwise
+returns ``conflict`` together with the current server snapshot. The client
+rebases its pending local edit on the fresh snapshot and retries.
 """
 import json
 import os
@@ -22,7 +22,7 @@ FOLDERS_FILE = os.environ.get("FOLDERS_FILE", "/var/lib/hg-server-admin/folders.
 MAX_FOLDERS = 20
 MAX_NAME_LEN = 32
 MAX_ICON_LEN = 16
-MAX_CHATS_PER_LIST = 500
+MAX_CHATS_PER_LIST = 100
 MAX_PEER_LEN = 200
 MAX_ID_LEN = 32
 
@@ -31,7 +31,7 @@ DEFAULT_COLOR = "#20A56A"
 
 _ID_RE = re.compile(r"^[a-z0-9_-]{1,%d}$" % MAX_ID_LEN)
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
-_PEER_RE = re.compile(r"^[^\s@/<>\"'&]+@[^\s@/<>\"'&]+$")
+_PEER_RE = re.compile(r"^[^\s/<>\"'&]+@[^\s/<>\"'&]+$")
 _LOCK = threading.RLock()
 
 
@@ -70,16 +70,30 @@ def _clean_peers(raw):
         return [], None
     if not isinstance(raw, list):
         return None, "bad_chats"
+    if len(raw) > MAX_CHATS_PER_LIST * 4:
+        # Reject oversized payloads before any per-item work (cheap DoS guard).
+        return None, "too_many_chats"
+    seen = set()
     out = []
     for item in raw:
         p = _valid_peer(item)
         if not p:
             return None, "bad_chat"
-        if p not in out:
+        if p not in seen:
+            seen.add(p)
             out.append(p)
-    if len(out) > MAX_CHATS_PER_LIST:
-        return None, "too_many_chats"
+            if len(out) > MAX_CHATS_PER_LIST:
+                return None, "too_many_chats"
     return out, None
+
+
+def _clean_flag(raw):
+    """Strict boolean parsing: missing -> False, non-bool -> error."""
+    if raw is None:
+        return False, None
+    if not isinstance(raw, bool):
+        return None, "bad_flag"
+    return raw, None
 
 
 def _normalize_folder(raw, seen_ids, seen_names):
@@ -125,6 +139,12 @@ def _normalize_folder(raw, seen_ids, seen_names):
     exc, err = _clean_peers(raw.get("excludeChats"))
     if err:
         return None, err
+    unread_only, err = _clean_flag(raw.get("unreadOnly"))
+    if err:
+        return None, err
+    include_archived, err = _clean_flag(raw.get("includeArchived"))
+    if err:
+        return None, err
     seen_ids.add(fid)
     seen_names.add(name.casefold())
     return {
@@ -133,8 +153,8 @@ def _normalize_folder(raw, seen_ids, seen_names):
         "icon": icon,
         "color": color.upper(),
         "includeTypes": clean_types,
-        "unreadOnly": bool(raw.get("unreadOnly")),
-        "includeArchived": bool(raw.get("includeArchived")),
+        "unreadOnly": unread_only,
+        "includeArchived": include_archived,
         "includeChats": inc,
         "excludeChats": exc,
     }, None
@@ -225,17 +245,18 @@ def save_folders(owner_bare, raw_folders, base_rev=None):
             fcntl.flock(lock_f, fcntl.LOCK_EX)
             data = _load()
             current = _account_snapshot(data, owner)
-            if base_rev is not None:
-                try:
-                    base = int(base_rev)
-                except Exception:
-                    return None, "bad_rev"
-                if base != current["rev"]:
-                    return current, "conflict"
+            if base_rev is None:
+                return None, "bad_rev"
+            try:
+                base = int(base_rev)
+            except Exception:
+                return None, "bad_rev"
+            if base != current["rev"]:
+                return current, "conflict"
             new_rev = current["rev"] + 1
-            if folders:
-                data[owner] = {"rev": new_rev, "folders": folders}
-            else:
-                data.pop(owner, None)
+            # Keep the account entry even with an empty folder list so the
+            # revision counter never resets (otherwise the next push would be
+            # rejected as stale and the client would drop its new folder).
+            data[owner] = {"rev": new_rev, "folders": folders}
             _save_unlocked(data)
             return {"folders": folders, "rev": new_rev}, None
