@@ -3923,7 +3923,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     final String pid = pk.id.trim();
                     final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(this));
                     new Thread(() -> {
-                        try { com.haligali.messenger.util.StickerStore.addRecentPack(uid, pid); } catch (Throwable t) { android.util.Log.w("ChatKit", "addRecent failed", t); }
+                        try {
+                            com.haligali.messenger.util.StickerStore.addRecentPack(uid, pid);
+                            // Let the still-open panel refresh its "Recent" tab.
+                            runOnUiThread(() -> com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.bumpRecent());
+                        } catch (Throwable t) { android.util.Log.w("ChatKit", "addRecent failed", t); }
                     }, "recent-report").start();
                 }
             } catch (Throwable t) { android.util.Log.w("ChatKit", "sendStickerByPack failed", t); }

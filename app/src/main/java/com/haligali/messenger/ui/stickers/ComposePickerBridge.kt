@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui.stickers
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 
 /**
@@ -11,6 +14,14 @@ import androidx.compose.ui.platform.ComposeView
  * any further (same rule as Telegram's bottom sheet).</p>
  */
 object ComposePickerBridge {
+    /** Bumped after a sticker is sent so the visible panel reloads "Recent". */
+    var recentVersion by mutableStateOf(0)
+        private set
+
+    fun bumpRecent() {
+        recentVersion++
+    }
+
     @Volatile
     private var contentAtTop: Boolean = true
 

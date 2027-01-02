@@ -568,7 +568,8 @@ private fun StickersTab(
 
     var recentIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var favoriteIds by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(userId) {
+    val recentVersion = ComposePickerBridge.recentVersion
+    LaunchedEffect(userId, recentVersion) {
         if (!userId.isNullOrBlank()) {
             recentIds = withContext(Dispatchers.IO) { StickerStore.fetchRecentPackIds(userId) }
             favoriteIds = withContext(Dispatchers.IO) { StickerStore.fetchFavoritePackIds(userId) }
@@ -1380,7 +1381,37 @@ private fun emojiByKeyword(query: String): List<String> {
         "animal" to listOf("🐶", "🐱", "🐭", "🐹", "🐰"),
         "живот" to listOf("🐶", "🐱", "🐭", "🐹", "🐰"),
         "travel" to listOf("✈️", "🚗", "🚀", "🚂", "🚢"),
-        "путеш" to listOf("✈️", "🚗", "🚀", "🚂", "🚢")
+        "путеш" to listOf("✈️", "🚗", "🚀", "🚂", "🚢"),
+        "cat" to listOf("🐱", "😻", "😹"),
+        "кот" to listOf("🐱", "😻", "😹"),
+        "кош" to listOf("🐱", "😻", "😹"),
+        "dog" to listOf("🐶"),
+        "собак" to listOf("🐶"),
+        "пёс" to listOf("🐶"),
+        "cool" to listOf("😎", "🔥"),
+        "крут" to listOf("😎", "🔥"),
+        "kiss" to listOf("😘", "😗", "😚"),
+        "поцел" to listOf("😘", "😗", "😚"),
+        "love" to listOf("😍", "❤️", "😘"),
+        "люб" to listOf("😍", "❤️", "😘"),
+        "angry" to listOf("😡", "🤬", "😠"),
+        "зл" to listOf("😡", "🤬", "😠"),
+        "sad" to listOf("😢", "😞", "🥺"),
+        "груст" to listOf("😢", "😞", "🥺"),
+        "thanks" to listOf("🙏", "🤝"),
+        "спас" to listOf("🙏", "🤝"),
+        "sleep" to listOf("😴", "💤"),
+        "спат" to listOf("😴", "💤"),
+        "rocket" to listOf("🚀", "🔥"),
+        "ракет" to listOf("🚀", "🔥"),
+        "money" to listOf("💰", "🤑", "💎"),
+        "деньг" to listOf("💰", "🤑", "💎"),
+        "coffee" to listOf("☕"),
+        "кофе" to listOf("☕"),
+        "flower" to listOf("🌸", "🌹", "🌺"),
+        "цвет" to listOf("🌸", "🌹", "🌺"),
+        "sun" to listOf("☀️", "🌈"),
+        "солн" to listOf("☀️", "🌈")
     )
     for ((key, emojis) in map) {
         if (key.contains(q) || q.contains(key)) return emojis
