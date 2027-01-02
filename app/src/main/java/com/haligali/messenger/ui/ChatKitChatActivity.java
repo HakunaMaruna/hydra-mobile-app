@@ -427,7 +427,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
             }
         });
-        reactionManager = new ReactionManager(xmpp, new ReactionManager.Callback() {
+        reactionManager = new ReactionManager(xmpp, this, new ReactionManager.Callback() {
             @Override public void onReactionToggled(Msg msg, boolean liked) {
                 if (adapter != null) adapter.refreshLike(msg);
             }
@@ -6736,7 +6736,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (msg == null || msg.id == null) return;
             boolean liked = reactionManager.toggleLike(msg);
             if (liked) {
-                showHeartBurst(anchor);
+                String quick = com.haligali.messenger.util.ReactionPrefs.getQuickReaction(this);
+                if (ReactionManager.REACTION_HEART.equals(quick)) showHeartBurst(anchor);
                 try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
             }
         }

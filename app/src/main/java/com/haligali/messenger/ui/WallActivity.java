@@ -363,13 +363,14 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
 
     private void onQuickLike(com.haligali.messenger.model.Msg msg, android.view.View anchor) {
         if (msg == null || msg.id == null) return;
+        String quick = com.haligali.messenger.util.ReactionPrefs.getQuickReaction(this);
         String cur = msg.myReaction == null ? "" : msg.myReaction;
-        String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
+        String neu = quick.equals(cur) ? "" : quick;
         boolean liked = !neu.isEmpty();
         try { com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, neu); }
         catch (Throwable t) { msg.liked = liked; }
         if (adapter != null) adapter.refreshLike(msg);
-        if (liked) {
+        if (liked && "\u2764\uFE0F".equals(quick)) {
             try { new HeartBurstView(this, 0, 0); } catch (Throwable ignored) {}
             try {
                 android.view.View root = findViewById(android.R.id.content);
@@ -391,6 +392,8 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT));
                 }
             } catch (Throwable ignored) {}
+        }
+        if (liked) {
             try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
         }
     }

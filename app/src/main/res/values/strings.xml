@@ -1760,6 +1760,12 @@
     <string name="settings_omemo_devices_hint">Текущий ключ и удаление старых устройств</string>
     <string name="settings_font_scale_value">115%</string>
     <string name="settings_font_scale_glyph">Aа</string>
+    <string name="settings_quick_reaction">Быстрая реакция</string>
+    <string name="settings_quick_reaction_subtitle">Эмодзи для двойного нажатия</string>
+    <string name="settings_quick_reaction_hint">Дважды нажмите на сообщение, чтобы поставить эту реакцию</string>
+    <string name="settings_quick_reaction_default">❤️</string>
+    <string name="settings_large_emoji">Большие эмодзи</string>
+    <string name="settings_large_emoji_hint">Крупно показывать сообщения из эмодзи</string>
     <string name="settings_clear_media_cache">Очистить кэш медиа</string>
     <string name="settings_clear_local_cache">Очистить локальный кэш</string>
     <string name="settings_cache_chip_5gb">5 ГБ</string>

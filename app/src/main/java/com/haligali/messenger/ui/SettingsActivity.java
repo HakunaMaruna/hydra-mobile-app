@@ -122,6 +122,7 @@ public class SettingsActivity extends BaseActivity {
 
         bindThemeModeRow();
         bindFontFamilyRow();
+        bindEmojiSettings();
 
         SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
         styleSwitch(autoplay);
@@ -948,6 +949,28 @@ public class SettingsActivity extends BaseActivity {
         if (info != null) {
             info.setText(Str.get(R.string.settings_storage_summary, fmtBytes(u.total), fmtBytes(u.used), fmtBytes(cached), com.haligali.messenger.util.HgCache.getCacheSizeGb(this))
                     + " • hydrachat " + fmtBytes(u.downloads));
+        }
+    }
+
+    /** Telegram-style emoji settings in Chat settings: Quick reaction and Large emoji. */
+    private void bindEmojiSettings() {
+        View quickRow = findViewById(R.id.quickReactionRow);
+        TextView quickValue = findViewById(R.id.quickReactionValue);
+        Runnable refreshQuick = () -> {
+            if (quickValue != null) {
+                quickValue.setText(com.haligali.messenger.util.ReactionPrefs.getQuickReaction(this));
+            }
+        };
+        refreshQuick.run();
+        if (quickRow != null) {
+            quickRow.setOnClickListener(v -> ReactionPanel.showQuickReactionPicker(this, refreshQuick));
+        }
+        SwitchCompat largeEmoji = findViewById(R.id.largeEmojiSwitch);
+        styleSwitch(largeEmoji);
+        if (largeEmoji != null) {
+            largeEmoji.setChecked(com.haligali.messenger.util.ReactionPrefs.isLargeEmoji(this));
+            largeEmoji.setOnCheckedChangeListener((b, checked) ->
+                    com.haligali.messenger.util.ReactionPrefs.setLargeEmoji(this, checked));
         }
     }
 

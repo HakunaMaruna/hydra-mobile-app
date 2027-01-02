@@ -154,6 +154,36 @@
                         </LinearLayout>
                         <TextView android:id="@+id/fontScaleValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:text="@string/settings_font_scale_value" android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
                     </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
+
+                    <LinearLayout android:id="@+id/quickReactionRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                        android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                            android:src="@drawable/ic_emoji" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_quick_reaction" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_quick_reaction_subtitle" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        </LinearLayout>
+                        <TextView android:id="@+id/quickReactionValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="24sp" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="@string/settings_quick_reaction_default"/>
+                        <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                            android:src="@drawable/ic_emoji" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_large_emoji" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_large_emoji_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        </LinearLayout>
+                        <androidx.appcompat.widget.SwitchCompat android:id="@+id/largeEmojiSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+                    </LinearLayout>
                 </LinearLayout>
 
                 

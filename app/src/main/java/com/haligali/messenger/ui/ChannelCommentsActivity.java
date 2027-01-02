@@ -2035,11 +2035,12 @@ public class ChannelCommentsActivity extends BaseActivity {
 
     // ------------------------------------------------------------- likes / actions menu
 
-    /** Double-tap like (❤️), exactly like in chats. */
+    /** Double-tap quick reaction, exactly like in chats. */
     private void toggleCommentLike(Msg msg, View anchor) {
         if (msg == null || msg.id == null) return;
+        String quick = com.haligali.messenger.util.ReactionPrefs.getQuickReaction(this);
         String cur = msg.myReaction == null ? "" : msg.myReaction;
-        String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
+        String neu = quick.equals(cur) ? "" : quick;
         boolean liked = !neu.isEmpty();
         try {
             XmppManager.get(this).setMyReaction(msg.peer, msg.id, neu);

@@ -331,13 +331,14 @@ public class VideoViewerActivity extends BaseActivity {
         } catch (Throwable ignored) {
             return;
         }
-        final boolean liked = !"❤️".equals(current);
-        final String neu = liked ? "❤️" : "";
+        final String quick = com.haligali.messenger.util.ReactionPrefs.getQuickReaction(this);
+        final boolean liked = !quick.equals(current);
+        final String neu = liked ? quick : "";
         new Thread(() -> {
             try { XmppManager.get(this).setMyReaction(peer, msgId, neu); }
             catch (Throwable ignored) {}
         }, "video-like").start();
-        if (liked && heartOverlay != null) {
+        if (liked && ReactionManager.REACTION_HEART.equals(quick) && heartOverlay != null) {
             heartOverlay.animate().cancel();
             heartOverlay.setVisibility(View.VISIBLE);
             heartOverlay.setScaleX(0.5f);

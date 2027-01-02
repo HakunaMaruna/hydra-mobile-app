@@ -32,18 +32,23 @@ public class ReactionManager {
 
     private final XmppManager xmpp;
     private final Callback cb;
+    private final android.content.Context appCtx;
 
-    public ReactionManager(XmppManager xmpp, Callback cb) {
+    public ReactionManager(XmppManager xmpp, android.content.Context ctx, Callback cb) {
         this.xmpp = xmpp;
         this.cb = cb;
+        this.appCtx = ctx == null ? null : ctx.getApplicationContext();
     }
 
-    /** Toggle the like on {@code msg} (heart <-> none). Returns the new state. */
+    /** Toggle the quick reaction on {@code msg} (chosen emoji <-> none). */
     public boolean toggleLike(@Nullable Msg msg) {
         if (msg == null || msg.id == null) return false;
+        String quick = appCtx == null
+                ? REACTION_HEART
+                : com.haligali.messenger.util.ReactionPrefs.getQuickReaction(appCtx);
         String cur = msg.myReaction == null ? "" : msg.myReaction;
-        boolean liked = !REACTION_HEART.equals(cur);
-        String neu = liked ? REACTION_HEART : "";
+        boolean liked = !quick.equals(cur);
+        String neu = liked ? quick : "";
         applyReaction(msg, neu);
         return liked;
     }
@@ -61,7 +66,7 @@ public class ReactionManager {
         // DiffUtil would not notice without an explicit refresh (handled by
         // the activity via Callback.onReactionToggled).
         msg.myReaction = neu;
-        msg.liked = liked;
+        msg.liked = REACTION_HEART.equals(neu);
         try {
             xmpp.setMyReaction(msg.peer, msg.id, neu);
         } catch (Throwable t) {

@@ -2,6 +2,7 @@ package com.haligali.messenger.ui;
 
 import androidx.annotation.Nullable;
 
+import android.app.Activity;
 import android.content.Context;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -10,10 +11,13 @@ import android.view.ViewGroup;
 import android.widget.GridLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.ui.modal.ModalUi;
+import com.haligali.messenger.util.ReactionPrefs;
 
 /**
  * Telegram-style reaction block inside the long-press message action sheet:
@@ -61,6 +65,52 @@ public final class ReactionPanel {
         return (int) (v * c.getResources().getDisplayMetrics().density);
     }
 
+    /** Emoji picker for the "Quick reaction" setting (Telegram Chat settings). */
+    public static void showQuickReactionPicker(@Nullable final Activity activity, @Nullable final Runnable onPicked) {
+        if (activity == null || activity.isFinishing()) return;
+        View menu = activity.getLayoutInflater().inflate(R.layout.dialog_quick_reaction, null, false);
+        ModalUi.styleCard(menu);
+        final PopupWindow popup = new PopupWindow(menu,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        LinearLayout header = menu.findViewById(R.id.qrHeader);
+        ModalUi.addCloseButton(header, popup::dismiss);
+        GridLayout grid = menu.findViewById(R.id.qrGrid);
+        if (grid == null) return;
+        final Context ctx = activity;
+        final String current = ReactionPrefs.getQuickReaction(ctx);
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        all.add(current);
+        for (String e : POPULAR) all.add(e);
+        for (String e : ALL) all.add(e);
+        for (final String emoji : all) {
+            TextView tv = new TextView(ctx);
+            tv.setText(emoji);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f);
+            tv.setGravity(Gravity.CENTER);
+            tv.setIncludeFontPadding(false);
+            tv.setSingleLine(true);
+            tv.setPadding(0, 0, 0, 0);
+            tv.setBackgroundResource(emoji.equals(current)
+                    ? R.drawable.bg_reaction_emoji_selected
+                    : R.drawable.bg_reaction_emoji);
+            tv.setContentDescription(ctx.getString(R.string.reaction_pick, emoji));
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = 0;
+            lp.height = dp(ctx, 46);
+            lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+            lp.setGravity(Gravity.FILL);
+            tv.setLayoutParams(lp);
+            tv.setOnClickListener(v -> {
+                ReactionPrefs.setQuickReaction(ctx, emoji);
+                popup.dismiss();
+                if (onPicked != null) onPicked.run();
+            });
+            grid.addView(tv);
+        }
+        ModalUi.showCentered(activity, activity.getWindow().getDecorView(), menu, popup);
+    }
+
     /** Populate the reaction tray and full grid in an inflated action sheet. */
     public static void attach(@Nullable View root, @Nullable Msg msg, @Nullable final Pick pick) {
         if (root == null || msg == null || pick == null) return;
@@ -70,7 +120,16 @@ public final class ReactionPanel {
         final String mine = msg.myReaction == null ? "" : msg.myReaction;
         bar.removeAllViews();
 
-        for (final String emoji : POPULAR) {
+        // Telegram-style tray: the chosen quick reaction fills the first slot
+        // (instead of the heart), the rest are the popular emoji.
+        final String quick = ReactionPrefs.getQuickReaction(ctx);
+        java.util.LinkedHashSet<String> tray = new java.util.LinkedHashSet<>();
+        tray.add(quick);
+        for (String p : POPULAR) {
+            if (tray.size() >= POPULAR.length) break;
+            tray.add(p);
+        }
+        for (final String emoji : tray) {
             TextView tv = new TextView(ctx);
             tv.setText(emoji);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f);

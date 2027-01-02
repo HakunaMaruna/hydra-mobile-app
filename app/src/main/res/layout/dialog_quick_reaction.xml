@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="300dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_glass_dialog"
+    android:padding="10dp"
+    android:elevation="@dimen/hg_menu_elevation">
+
+    <LinearLayout
+        android:id="@+id/qrHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="2dp">
+
+        <TextView
+            android:id="@+id/qrTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingTop="10dp"
+            android:paddingBottom="6dp"
+            android:text="@string/settings_quick_reaction"
+            android:textColor="@color/text_primary"
+            android:textAppearance="@style/TextAppearance.HG.Title"/>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/qrHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp"
+        android:text="@string/settings_quick_reaction_hint"
+        android:textColor="@color/text_secondary"
+        android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+
+    <ScrollView
+        android:id="@+id/qrScroll"
+        android:layout_width="match_parent"
+        android:layout_height="280dp"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
+
+        <GridLayout
+            android:id="@+id/qrGrid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:columnCount="6"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="4dp"/>
+    </ScrollView>
+</LinearLayout>
