@@ -4435,17 +4435,69 @@ public class XmppManager {
         }
     }
 
+    /**
+     * Restore the own display name from the server vCard after login when
+     * local preferences are missing (fresh install / update that lost data).
+     * Safe to call on every successful login.
+     */
+    public void restoreOwnDisplayNameFromServer() {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated() || ctx == null) return;
+        String own = ownBareJid();
+        if (own == null || own.isEmpty()) return;
+        com.haligali.messenger.util.ProfileNameStore.setSelfJid(own);
+        String local = com.haligali.messenger.util.ProfilePrefs.displayName(ctx);
+        if (local != null && !local.trim().isEmpty()) {
+            com.haligali.messenger.util.ProfileNameStore.setSelfName(local);
+            return;
+        }
+        try {
+            org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                    org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+            org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(own);
+            org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
+            String serverName = vc == null ? "" : com.haligali.messenger.util.ProfileNameStore
+                    .pickServerName(vc.getField("FN"), vc.getNickName());
+            String ownLocal = localpart(own, domain);
+            if (com.haligali.messenger.util.ProfileNameStore.shouldPersistServerName(
+                    local, serverName, ownLocal)) {
+                com.haligali.messenger.util.ProfilePrefs.setDisplayName(ctx, serverName);
+                com.haligali.messenger.util.ProfileNameStore.setSelfJid(own);
+                com.haligali.messenger.util.DiagLog.i("PROFILE",
+                        "restored own display name from server vcard");
+            } else {
+                com.haligali.messenger.util.DiagLog.i("PROFILE",
+                        "no custom own display name on server to restore");
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("PROFILE",
+                    "restore own display name failed: " + t);
+        }
+    }
+
     private void applyOwnProfileFields(org.jivesoftware.smackx.vcardtemp.packet.VCard vc) {
         if (vc == null || ctx == null) return;
         try {
             String about = com.haligali.messenger.util.ProfilePrefs.about(ctx);
             // Smack VCard-temp: NOTE is the standard bio/description field.
             vc.setField("NOTE", about == null ? "" : about.trim());
-            // User-editable display name; fall back to the JID localpart.
+            // User-editable display name. Keep an existing custom server name
+            // when local prefs are empty (fresh install/update) instead of
+            // overwriting it with the localpart fallback.
             String own = ownBareJid();
-            String nick = com.haligali.messenger.util.ProfilePrefs.displayName(ctx);
-            if (nick == null || nick.trim().isEmpty()) nick = displayName(own);
-            nick = nick == null ? "" : nick.trim();
+            String local = com.haligali.messenger.util.ProfilePrefs.displayName(ctx);
+            String serverName = com.haligali.messenger.util.ProfileNameStore.pickServerName(
+                    vc.getField("FN"), vc.getNickName());
+            String ownLocal = localpart(own, domain);
+            String nick = com.haligali.messenger.util.ProfileNameStore.effectiveOwnName(
+                    local, serverName, ownLocal);
+            if (com.haligali.messenger.util.ProfileNameStore.shouldPersistServerName(
+                    local, serverName, ownLocal)) {
+                com.haligali.messenger.util.ProfilePrefs.setDisplayName(ctx, serverName);
+                com.haligali.messenger.util.ProfileNameStore.setSelfJid(own);
+                com.haligali.messenger.util.DiagLog.i("PROFILE",
+                        "adopted own display name from server vcard");
+            }
             vc.setNickName(nick);
             vc.setField("FN", nick);
         } catch (Throwable t) {
@@ -7723,7 +7775,8 @@ public class XmppManager {
         }
         try {
             prefs.edit().putBoolean("saved", false)
-                    .remove("password").remove("password_enc").apply();
+                    .remove("password").remove("password_enc")
+                    .remove("password_backup").apply();
         } catch (Throwable e) {
             com.haligali.messenger.util.DiagLog.w("AUTH", "prefs clear failed: " + e);
         }
@@ -7740,7 +7793,7 @@ public class XmppManager {
         // next person using the device cannot see the old account's chats.
         // Keep device-wide preferences (theme/font) in haligali_theme.
         try { android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancelAll(); } catch (Exception ignored) {}
-        com.haligali.messenger.data.AccountDataReset.reset(ctx);
+        com.haligali.messenger.data.AccountDataReset.reset(ctx, "logout");
         resetAccountStateForSwitch();
     }
 
@@ -7750,10 +7803,15 @@ public class XmppManager {
      * after a failed auto-login). Keeps the saved-account flag cleared as well.
      */
     public void resetLocalAccountData() {
+        resetLocalAccountData("unspecified");
+    }
+
+    /** Wipe local account data and record why (account switch, registration, ...). */
+    public void resetLocalAccountData(@NonNull String reason) {
         connectionManager.cancelForLogout();
         conn = null;
         try { android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancelAll(); } catch (Exception ignored) {}
-        com.haligali.messenger.data.AccountDataReset.reset(ctx);
+        com.haligali.messenger.data.AccountDataReset.reset(ctx, reason);
         resetAccountStateForSwitch();
     }
 

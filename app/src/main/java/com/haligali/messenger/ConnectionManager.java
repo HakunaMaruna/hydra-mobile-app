@@ -175,6 +175,11 @@ public final class ConnectionManager {
                 if (!secureSaved) {
                     xmpp.emitError(Str.get(R.string.login_save_failed));
                 }
+                // Restore the own display name from the server vCard if local
+                // prefs are empty (e.g. after an update/reinstall). Done before
+                // the UI callback so chat list/settings pick it up immediately.
+                try { xmpp.restoreOwnDisplayNameFromServer(); }
+                catch (Throwable t) { DiagLog.w("PROFILE", "post-login profile restore failed: " + t); }
                 // Unblock the UI immediately. OMEMO's manager.initialize() performs a
                 // synchronous PEP publish and can block for tens of seconds; waiting for
                 // it here made the login screen look like it never connected.
@@ -257,6 +262,8 @@ public final class ConnectionManager {
                 if (!secureSaved) {
                     xmpp.emitError(Str.get(R.string.login_save_failed));
                 }
+                try { xmpp.restoreOwnDisplayNameFromServer(); }
+                catch (Throwable t) { DiagLog.w("PROFILE", "post-register profile restore failed: " + t); }
                 ok = true;
                 if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
@@ -1168,6 +1175,9 @@ public final class ConnectionManager {
                     .putString("resource", resource)
                     .putBoolean("saved", true)
                     .putString("password_enc", enc)
+                    // Device-scoped fallback for Keystore invalidation across
+                    // updates/lock-screen changes (see savedPassword()).
+                    .putString("password_backup", password)
                     .remove("password") // migrate away from plaintext at rest
                     .apply();
         }

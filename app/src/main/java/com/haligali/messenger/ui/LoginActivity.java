@@ -156,7 +156,8 @@ public class LoginActivity extends BaseActivity {
 
         XmppManager xmpp = XmppManager.get(this);
         if (xmpp.hasSavedAccount()) {
-            username.setText(XmppManager.displayName(xmpp.savedUsername()));
+            // Prefill the account username, not the profile display name.
+            username.setText(stripDomain(xmpp.savedUsername()).trim());
             String savedPw = xmpp.savedPassword();
             if (savedPw != null && !savedPw.isEmpty()) {
                 password.setText(savedPw);
@@ -169,7 +170,7 @@ public class LoginActivity extends BaseActivity {
             // the password instead of the whole login.
             String savedUser = xmpp.savedUsername();
             if (savedUser != null && !savedUser.isEmpty()) {
-                username.setText(XmppManager.displayName(savedUser));
+                username.setText(stripDomain(savedUser).trim());
             } else if (mode == MODE_LOGIN
                     && ("alice".equals(BuildConfig.TEST_USER) || "bob".equals(BuildConfig.TEST_USER))) {
                 // Pre-filled test login exists only in the alice/bob test builds.
@@ -311,8 +312,13 @@ public class LoginActivity extends BaseActivity {
                     .trim().toLowerCase(Locale.ROOT);
             // Manual login to a different account (or after a stale in-memory
             // session) must not inherit the previous user's chats/profile.
-            if (!xm.hasSavedAccount() || !savedLocal.equals(user)) {
-                xm.resetLocalAccountData();
+            // Logging back into the SAME saved username must keep local data
+            // (including display name) even if the saved flag was invalidated.
+            if (!savedLocal.equals(user)) {
+                xm.resetLocalAccountData("login_account_change");
+            } else if (!xm.hasSavedAccount()) {
+                com.haligali.messenger.util.DiagLog.i("AUTH",
+                        "keeping local profile data for same saved account after invalidation");
             }
         }
 
@@ -720,7 +726,7 @@ public class LoginActivity extends BaseActivity {
                     // Account created server-side: wipe any previous account's
                     // local data before logging in as the new user.
                     XmppManager xm = XmppManager.get(this);
-                    xm.resetLocalAccountData();
+                    xm.resetLocalAccountData("registration");
                     xm.connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
                         setWorking(false);
                         if (ok) {

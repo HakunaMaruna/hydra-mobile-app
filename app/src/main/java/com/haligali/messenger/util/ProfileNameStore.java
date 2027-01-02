@@ -114,6 +114,45 @@ public final class ProfileNameStore {
         selfName = clean(name);
     }
 
+    /**
+     * Server vCard stores the public name in FN (preferred) and NICKNAME.
+     * Returns the first usable value, cleaned.
+     */
+    @NonNull public static String pickServerName(@Nullable String fn, @Nullable String nickname) {
+        String f = clean(fn);
+        if (!f.isEmpty()) return f;
+        return clean(nickname);
+    }
+
+    /**
+     * Effective own display name: explicit local preference first, then the
+     * server vCard name, then the account localpart fallback.
+     */
+    @NonNull public static String effectiveOwnName(@Nullable String localName,
+                                                   @Nullable String serverName,
+                                                   @Nullable String localpart) {
+        String local = clean(localName);
+        if (!local.isEmpty()) return local;
+        String server = clean(serverName);
+        if (!server.isEmpty()) return server;
+        return clean(localpart);
+    }
+
+    /**
+     * True when a server-side name should be written into local prefs: the
+     * local value is empty and the server value is a real custom name (not
+     * just the localpart fallback that old builds published on every save).
+     */
+    public static boolean shouldPersistServerName(@Nullable String localName,
+                                                  @Nullable String serverName,
+                                                  @Nullable String localpart) {
+        if (!clean(localName).isEmpty()) return false;
+        String server = clean(serverName);
+        if (server.isEmpty()) return false;
+        String lp = clean(localpart);
+        return lp.isEmpty() || !server.equals(lp);
+    }
+
     /** Synchronous lookup for static displayName() call sites (no Context needed). */
     @NonNull public static String cached(@Nullable String jid) {
         String k = key(jid);

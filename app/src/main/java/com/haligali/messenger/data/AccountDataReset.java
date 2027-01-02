@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import com.haligali.messenger.db.AppDatabase;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.BotPreviewLoader;
+import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.ProfileNameStore;
 import com.haligali.messenger.util.RoleStore;
 
@@ -65,7 +66,16 @@ public final class AccountDataReset {
 
     /** Reset all static stores, close Room, clear account prefs and delete account files. */
     public static void reset(@NonNull Context ctx) {
+        reset(ctx, "unspecified");
+    }
+
+    /**
+     * Same as {@link #reset(Context)}, with a reason recorded in diagnostics
+     * so a lost display name/profile can be traced to the exact reset path.
+     */
+    public static void reset(@NonNull Context ctx, @NonNull String reason) {
         Context app = ctx.getApplicationContext();
+        DiagLog.i("ACCOUNT", "resetting local account data reason=" + reason);
         // Clear in-memory stores first so nothing can repopulate Room from old
         // threads while the database is being closed.
         ChatStore.reset();
@@ -80,7 +90,7 @@ public final class AccountDataReset {
         // deleted file descriptors after the next login.
         AppDatabase.reset();
 
-        clearAccountPrefs(app);
+        clearAccountPrefs(app, reason);
         try {
             File dbDir = app.getDatabasePath("haligali.db").getParentFile();
             if (dbDir != null && dbDir.isDirectory()) {
@@ -93,7 +103,7 @@ public final class AccountDataReset {
         try { deleteRecursively(app.getFilesDir()); } catch (Exception ignored) {}
     }
 
-    private static void clearAccountPrefs(@NonNull Context app) {
+    private static void clearAccountPrefs(@NonNull Context app, @NonNull String reason) {
         Set<String> names = new HashSet<>(Arrays.asList(KNOWN_ACCOUNT_PREFS));
         try {
             File dir = new File(app.getApplicationInfo().dataDir, "shared_prefs");
@@ -104,14 +114,26 @@ public final class AccountDataReset {
                 }
             }
         } catch (Exception ignored) {}
+        int cleared = 0;
+        boolean displayNameCleared = false;
         for (String name : names) {
             if (name == null || name.isEmpty() || keepPref(name)) continue;
             try {
                 SharedPreferences sp = app.getSharedPreferences(name, Context.MODE_PRIVATE);
+                if ("hg_profile".equals(name) && sp.contains("display_name")) {
+                    displayNameCleared = true;
+                }
                 // commit() so an old in-flight write cannot land after the clear.
                 sp.edit().clear().commit();
-            } catch (Exception ignored) {}
+                cleared++;
+            } catch (Exception e) {
+                DiagLog.w("ACCOUNT", "failed to clear prefs " + name + ": " + e);
+            }
         }
+        if (displayNameCleared) {
+            DiagLog.w("ACCOUNT", "cleared saved display_name reason=" + reason);
+        }
+        DiagLog.i("ACCOUNT", "cleared account prefs count=" + cleared + " reason=" + reason);
     }
 
     private static void deleteRecursively(File f) {

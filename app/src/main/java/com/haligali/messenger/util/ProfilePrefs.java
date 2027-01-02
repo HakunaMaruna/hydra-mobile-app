@@ -43,8 +43,12 @@ public final class ProfilePrefs {
 
     public static void setDisplayName(@NonNull Context c, @Nullable String name) {
         String v = ProfileNameStore.clean(name);
-        if (v.isEmpty()) sp(c).edit().remove("display_name").apply();
-        else sp(c).edit().putString("display_name", v).apply();
+        // commit() instead of apply(): the display name must survive an
+        // immediate process kill / APK update right after the user saves it.
+        boolean ok = v.isEmpty()
+                ? sp(c).edit().remove("display_name").commit()
+                : sp(c).edit().putString("display_name", v).commit();
+        if (!ok) DiagLog.w("PROFILE", "failed to persist display_name");
         // Keep the static displayName() cache in sync immediately.
         ProfileNameStore.setSelfName(v);
     }
