@@ -1,0 +1,110 @@
+
+Welcome to Gradle 8.7!
+
+Here are the highlights of this release:
+ - Compiling and testing with Java 22
+ - Cacheable Groovy script compilation
+ - New methods in lazy collection properties
+
+For more details see https://docs.gradle.org/8.7/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preAliceDebugBuild UP-TO-DATE
+> Task :app:generateAliceDebugBuildConfig FROM-CACHE
+> Task :app:generateAliceDebugResValues FROM-CACHE
+> Task :app:checkAliceDebugAarMetadata
+> Task :app:mapAliceDebugSourceSetPaths
+> Task :app:generateAliceDebugResources
+> Task :app:packageAliceDebugResources
+> Task :app:createAliceDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksAliceDebug FROM-CACHE
+> Task :app:mergeAliceDebugResources
+> Task :app:parseAliceDebugLocalResources
+> Task :app:processAliceDebugMainManifest
+> Task :app:processAliceDebugManifest
+> Task :app:javaPreCompileAliceDebug FROM-CACHE
+> Task :app:processAliceDebugManifestForPackage
+> Task :app:preAliceDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileAliceDebugUnitTest FROM-CACHE
+> Task :app:generateAliceDebugJacocoPropertiesFile
+> Task :app:processAliceDebugResources
+> Task :app:kaptGenerateStubsAliceDebugKotlin
+> Task :app:kaptAliceDebugKotlin
+
+> Task :app:compileAliceDebugKotlin
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:278:30 Unnecessary safe call on a non-null receiver of type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:288:41 Unnecessary safe call on a non-null receiver of type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:289:41 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:420:26 Parameter 'context' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:420:44 Parameter 'limit' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:448:13 Variable 'appUrl' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:461:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:466:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:474:74 Unnecessary safe call on a non-null receiver of type WebResourceRequest?
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:476:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:480:30 This declaration overrides deprecated member but not marked as deprecated itself. Please add @Deprecated annotation or suppress. See https://youtrack.jetbrains.com/issue/KT-47902 for details
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:484:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:493:79 Unnecessary safe call on a non-null receiver of type WebResourceRequest?
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:495:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:500:38 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:500:80 Elvis operator (?:) always returns the left operand of non-nullable type Boolean
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:504:30 This declaration overrides deprecated member but not marked as deprecated itself. Please add @Deprecated annotation or suppress. See https://youtrack.jetbrains.com/issue/KT-47902 for details
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:505:38 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:505:76 Elvis operator (?:) always returns the left operand of non-nullable type Boolean
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppRatingStore.kt:158:41 Unnecessary safe call on a non-null receiver of type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppRatingStore.kt:159:41 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppWidgets.kt:109:13 Condition 'row == null' is always 'false'
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppWidgets.kt:731:13 Variable 'activity' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppWidgets.kt:732:37 Parameter 'index' is never used, could be renamed to _
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/VpnStatus.kt:22:20 'getter for allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/VpnStatus.kt:28:34 Unnecessary safe call on a non-null receiver of type Array<(out) NetworkInfo!>
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WebMiniApp.kt:718:22 Parameter 'style' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WebMiniApp.kt:730:28 Parameter 'type' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WidgetCatalog.kt:103:15 Parameter 'context' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WidgetCatalog.kt:103:33 Parameter 'force' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/PinnedBarSwipeHelper.kt:98:82 'FLAG_IGNORE_GLOBAL_SETTING: Int' is deprecated. Deprecated in Java
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/stickers/StickerPanelCompose.kt:332:5 Parameter 'userId' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/stickers/StickerPanelCompose.kt:340:9 Variable 'accent' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/stickers/StickerPanelCompose.kt:956:5 Parameter 'context' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/stickers/StickerPanelCompose.kt:1080:5 Parameter 'userId' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/MamArchiveHelper.kt:23:53 No cast needed
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/OmemoDeviceRepository.kt:118:68 There is more than one label with such a name in this scope
+
+> Task :app:compileAliceDebugJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :app:processAliceDebugJavaRes
+> Task :app:bundleAliceDebugClassesToRuntimeJar
+> Task :app:bundleAliceDebugClassesToCompileJar
+> Task :app:kaptGenerateStubsAliceDebugUnitTestKotlin
+> Task :app:kaptAliceDebugUnitTestKotlin
+> Task :app:compileAliceDebugUnitTestKotlin
+> Task :app:compileAliceDebugUnitTestJavaWithJavac
+> Task :app:processAliceDebugUnitTestJavaRes
+
+> Task :app:testAliceDebugUnitTest
+
+com.haligali.messenger.util.ChatFolderTest > newIdsAreUnique FAILED
+    java.lang.AssertionError at ChatFolderTest.java:161
+
+386 tests completed, 1 failed, 4 skipped
+
+> Task :app:testAliceDebugUnitTest FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testAliceDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/build/reports/tests/testAliceDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 12s
+31 actionable tasks: 26 executed, 5 from cache
