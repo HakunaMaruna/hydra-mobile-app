@@ -145,6 +145,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // Poll votes live in PollStore, not on Msg: DiffUtil cannot see a vote
     // change, so keep the last rendered poll state and rebind changed rows.
     private final java.util.HashMap<String, String> pollState = new java.util.HashMap<>();
+    // Reply quotes render data from the referenced message (media kind, caption,
+    // deleted state), which DiffUtil cannot see on the quoting row. Keep a
+    // signature of the target's rendered state and rebind when it changes.
+    private final java.util.HashMap<String, String> quoteState = new java.util.HashMap<>();
     private final List<Msg> items = new ArrayList<>();
     // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
     private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
@@ -343,6 +347,31 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         pollState.clear();
         pollState.putAll(nowPoll);
+        // A reply quote's content lives on the referenced message, so editing
+        // or deleting the original must rebind rows that quote it.
+        java.util.HashMap<String, String> nowQuote = new java.util.HashMap<>();
+        for (int i = 0; i < next.size(); i++) {
+            Msg nm = next.get(i);
+            if (nm == null || !isStableId(nm.id) || quoteTargetId(nm) == null) continue;
+            String sig = quoteSignature(nm);
+            if (sig.isEmpty()) continue;
+            nowQuote.put(nm.id, sig);
+            String was = quoteState.get(nm.id);
+            if (was != null && !was.equals(sig)) notifyItemChanged(i);
+        }
+        quoteState.clear();
+        quoteState.putAll(nowQuote);
+    }
+
+    private String quoteSignature(Msg m) {
+        String qid = quoteTargetId(m);
+        if (qid == null || qid.isEmpty()) return "";
+        if (m.peer == null) return qid;
+        Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, qid);
+        if (ref == null) return qid;
+        return qid + "|" + (ref.deletedForAll ? "1" : "0") + "|" + ref.mediaKind
+                + "|" + ref.fileName + "|" + ref.durationMs + "|" + ref.mediaLocalPath
+                + "|" + ref.imageUri + "|" + ref.mediaUrl + "|" + ref.author + "|" + ref.text;
     }
 
     private String pollSignature(Msg m) {
