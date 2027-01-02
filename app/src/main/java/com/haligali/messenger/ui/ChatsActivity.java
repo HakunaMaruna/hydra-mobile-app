@@ -1361,10 +1361,13 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     private void bindOwnStatus() {
         android.widget.TextView status = findViewById(R.id.chatsStatus);
+        android.view.View chatsTitle = findViewById(R.id.chatsHeaderTitle);
         if (status == null) return;
         String st = com.haligali.messenger.util.ProfilePrefs.status(this);
         String trimmed = (st == null) ? "" : st.trim();
         if (trimmed.isEmpty()) {
+            // No status: restore the centered "Чаты" title and hide the bubble.
+            if (chatsTitle != null) chatsTitle.setVisibility(View.VISIBLE);
             if (status.getVisibility() == View.VISIBLE) {
                 status.animate().alpha(0f).setDuration(160).withEndAction(() -> {
                     status.setText("");
@@ -1377,6 +1380,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             }
             return;
         }
+        // Status present: give the bubble the whole center area (hide "Чаты").
+        if (chatsTitle != null) chatsTitle.setVisibility(View.GONE);
         boolean wasVisible = status.getVisibility() == View.VISIBLE;
         status.setText(trimmed);
         status.setOnClickListener(v -> startActivity(
