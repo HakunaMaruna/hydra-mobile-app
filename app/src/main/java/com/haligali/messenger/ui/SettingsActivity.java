@@ -255,7 +255,7 @@ public class SettingsActivity extends BaseActivity {
             new Cat("privacy", R.string.settings_group_privacy, R.drawable.ic_lock, R.color.hg_tag_bot_text, "sectionPrivacy", R.string.privacy_blocked_title),
             new Cat("notifications", R.string.settings_group_notifications, R.drawable.ic_check_circle_on, R.color.hg_danger, "sectionNotifications", R.string.notify_settings_enabled),
             new Cat("data", R.string.settings_storage, R.drawable.ic_storage, R.color.hg_tag_chat_text, "sectionData", R.string.settings_cache_size),
-            new Cat("folders", R.string.settings_group_folders, R.drawable.ic_folder_move, R.color.hg_tag_bot_text, "sectionFolders", R.string.settings_coming_soon),
+            new Cat("folders", R.string.settings_group_folders, R.drawable.ic_folder_move, R.color.hg_tag_bot_text, "sectionFolders", R.string.folders_manage),
             new Cat("devices", R.string.settings_group_devices, R.drawable.ic_lock, R.color.hg_primary, "sectionDevices", R.string.settings_omemo_devices),
             new Cat("language", R.string.settings_group_language, R.drawable.ic_flag, R.color.hg_tag_chat_text, "sectionLanguage", R.string.settings_coming_soon),
             new Cat("updates", R.string.settings_group_updates, R.drawable.ic_download, R.color.hg_primary_text, "sectionUpdates", R.string.settings_check_updates),
@@ -354,6 +354,11 @@ public class SettingsActivity extends BaseActivity {
                 row.setOnClickListener(v -> {
                     if (isLanguage) {
                         showLanguageDialog();
+                        return;
+                    }
+                    if ("folders".equals(catKey)) {
+                        startActivity(new android.content.Intent(this, FoldersActivity.class));
+                        overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
                         return;
                     }
                     if (soon) {

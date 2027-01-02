@@ -164,6 +164,7 @@ from hg_panel import submissions  # noqa: F401
 from hg_panel import botfather_api  # noqa: F401
 from hg_panel import bot_moderation  # noqa: F401
 from hg_panel import pins as pins_api  # noqa: F401
+from hg_panel import folders as folders_api  # noqa: F401
 from hg_panel import account_security  # noqa: F401
 from hg_panel import mail_admin  # noqa: F401
 
@@ -759,6 +760,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/me/pins" and method in ("GET", "POST"):
             return True
+        if path == "/api/me/folders" and method in ("GET", "POST"):
+            return True
         if path == "/api/me/rooms/tags" and method == "POST":
             return True
         if path in ("/api/me/push/unified", "/api/me/push/unified/unregister") and method == "POST":
@@ -1107,6 +1110,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"pins": pins_api.get_pins(_me)})
+            if path == "/api/me/folders":
+                if not _rate_hit("me_folders_get", self.client_ip(), 180, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                return self.send_json(folders_api.get_folders(_me))
             if path == "/api/me/security":
                 _me = self._me_user_bare()
                 if not _me:
@@ -2721,6 +2731,20 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, 400)
                 return self.send_json({"ok": True, "peer": str(_peer or "").strip().lower(), "ids": _ids})
+            if path == "/api/me/folders":
+                if not _rate_hit("me_folders_post", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _b = body if isinstance(body, dict) else {}
+                _snap, _err = folders_api.save_folders(_me, _b.get("folders"), _b.get("rev"))
+                if _err == "conflict":
+                    return self.send_json({"error": "conflict", "folders": _snap.get("folders", []),
+                                           "rev": _snap.get("rev", 0)}, 409)
+                if _err:
+                    return self.send_json({"error": _err}, 400)
+                return self.send_json({"ok": True, "folders": _snap["folders"], "rev": _snap["rev"]})
             if path == "/api/me/rooms/tags":
                 if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
