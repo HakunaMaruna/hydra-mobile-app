@@ -48,6 +48,29 @@ class BridgeDbTests(unittest.TestCase):
             "hydra-tg-s9000@conference.localhost",
         )
 
+    def test_account_scoped_room_jid_and_cross_account_collision(self):
+        jid1 = self.db.deterministic_room_jid(
+            "matrix", "group", "!Room:localhost", account_id=2)
+        jid2 = self.db.deterministic_room_jid(
+            "matrix", "group", "!Room:localhost", account_id=3)
+        self.assertTrue(jid1.startswith("hydra-mx-a2-"))
+        self.assertTrue(jid2.startswith("hydra-mx-a3-"))
+        self.assertNotEqual(jid1, jid2)
+        aid1 = self.db.create_account("alice@localhost", "matrix", "u1", status="active")
+        aid2 = self.db.create_account("prada@localhost", "matrix", "u2", status="active")
+        self.db.upsert_room_mapping(aid1, "!Room:localhost", jid1, external_chat_type="group", title="A")
+        # Another account must never overwrite this mapping/JID.
+        with self.assertRaises(ValueError):
+            self.db.upsert_room_mapping(aid2, "!Room:localhost", jid1, external_chat_type="group", title="B")
+        self.assertEqual(self.db.get_room_mapping(aid1, "!Room:localhost")["title"], "A")
+        self.assertIsNone(self.db.get_room_mapping(aid2, "!Room:localhost"))
+        # Its own scoped JID is stored separately and existing JID stays stable.
+        rid2 = self.db.upsert_room_mapping(aid2, "!Room:localhost", jid2, external_chat_type="group", title="B")
+        self.assertTrue(rid2 > 0)
+        self.db.upsert_room_mapping(aid2, "!Room:localhost", jid1, external_chat_type="group", title="B2")
+        self.assertEqual(self.db.get_room_mapping(aid2, "!Room:localhost")["room_jid"], jid2)
+        self.assertEqual(self.db.get_room_mapping(aid2, "!Room:localhost")["title"], "B2")
+
     def test_room_mapping_and_dedup(self):
         aid = self.db.create_account("alice@localhost", "telegram", status="active")
         rid = self.db.upsert_room_mapping(aid, "123", "hydra-tg-u123@conference.localhost",

@@ -6156,7 +6156,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         String local = at >= 0 ? localpart.substring(0, at) : localpart;
         String localLower = local.toLowerCase(java.util.Locale.ROOT);
         if (name.equals(localpart) || name.equalsIgnoreCase(local)) junk = true;
-        if (localLower.startsWith("hydra-tg-")) junk = true;
+        if (localLower.startsWith("hydra-tg-") || localLower.startsWith("hydra-mx-")
+                || localLower.startsWith("hydra-wa-")) junk = true;
         if (name.equalsIgnoreCase(localLower)) junk = true;
         if (junk) {
             return ctx.getString(R.string.wall_source_channel_fallback);
