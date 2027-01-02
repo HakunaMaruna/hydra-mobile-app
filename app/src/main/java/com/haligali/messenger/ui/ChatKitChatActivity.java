@@ -3286,6 +3286,29 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }, "add-pack").start();
         }
 
+        /** Lift the Compose picker content above the gesture/nav bar. */
+        private void applyComposePickerInsets() {
+            if (composePickerPanel == null) return;
+            int bottom = 0;
+            boolean haveInsets = false;
+            try {
+                androidx.core.view.WindowInsetsCompat wi =
+                        androidx.core.view.ViewCompat.getRootWindowInsets(composePickerPanel);
+                if (wi != null) {
+                    bottom = wi.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
+                    haveInsets = true;
+                }
+            } catch (Throwable ignored) {}
+            if (!haveInsets) {
+                try {
+                    int res = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+                    if (res > 0) bottom = getResources().getDimensionPixelSize(res);
+                } catch (Throwable ignored) {}
+            }
+            composePickerPanel.setPadding(composePickerPanel.getPaddingLeft(),
+                    composePickerPanel.getPaddingTop(), composePickerPanel.getPaddingRight(), bottom);
+        }
+
         private void showEmojiPicker() {
             // Compose-based picker (Hydra style, Telegram-like logic).
             if (composePickerPanel == null) {
@@ -3312,6 +3335,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 // (link install, create dialog, sync) are always visible.
                 bindComposePicker();
                 startStickerSync();
+                applyComposePickerInsets();
                 composePickerPanel.setVisibility(View.VISIBLE);
                 composePickerPanel.setTranslationY(composePanelHeightPx());
                 composePickerPanel.animate().translationY(0f).setDuration(220)
