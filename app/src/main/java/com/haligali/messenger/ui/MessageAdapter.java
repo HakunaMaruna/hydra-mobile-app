@@ -1687,6 +1687,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         bindCommentAction(h, m, h.commentActionRow, h.commentActionText, h.commentDivider);
         if (wallMode && !m.deletedForAll) styleWallPost(h, m);
+        // Telegram-style large emoji: a message of 1-3 emoji renders bigger.
+        if (h.body.getVisibility() == View.VISIBLE && m.text != null && !m.deletedForAll) {
+            int emojiN = com.haligali.messenger.util.EmojiText.emojiOnlyCount(
+                    com.haligali.messenger.ui.RichText.toPlain(m.text));
+            if (emojiN > 0 && com.haligali.messenger.util.ReactionPrefs.isLargeEmoji(h.itemView.getContext())) {
+                float sp = emojiN == 1 ? 32f : (emojiN == 2 ? 26f : 21f);
+                h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+            }
+        }
         // Only the playing voice bubble breathes. Selected rows stay still and
         // use the translucent blue highlight instead (Telegram multi-select).
         boolean voicePlaying = m.id != null && m.id.equals(playingId)

@@ -1871,6 +1871,12 @@ cache</string>
     <string name="settings_omemo_devices_hint">Current key and removal of old devices</string>
     <string name="settings_font_scale_value">115%</string>
     <string name="settings_font_scale_glyph">Aa</string>
+    <string name="settings_quick_reaction">Quick reaction</string>
+    <string name="settings_quick_reaction_subtitle">Emoji for double tap</string>
+    <string name="settings_quick_reaction_hint">Double-tap a message to set this reaction</string>
+    <string name="settings_quick_reaction_default">❤️</string>
+    <string name="settings_large_emoji">Large emoji</string>
+    <string name="settings_large_emoji_hint">Show emoji-only messages larger</string>
     <string name="settings_clear_media_cache">Clear media cache</string>
     <string name="settings_clear_local_cache">Clear local cache</string>
     <string name="settings_cache_chip_5gb">5 GB</string>
