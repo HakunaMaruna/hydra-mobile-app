@@ -19,8 +19,10 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
-import androidx.appcompat.widget.Chip;
-import androidx.appcompat.widget.ChipGroup;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
