@@ -1363,14 +1363,28 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         android.widget.TextView status = findViewById(R.id.chatsStatus);
         if (status == null) return;
         String st = com.haligali.messenger.util.ProfilePrefs.status(this);
-        if (st == null || st.trim().isEmpty()) {
-            status.setVisibility(View.GONE);
-            status.setText("");
-        } else {
-            status.setText(st.trim());
+        String trimmed = (st == null) ? "" : st.trim();
+        if (trimmed.isEmpty()) {
+            if (status.getVisibility() == View.VISIBLE) {
+                status.animate().alpha(0f).setDuration(160).withEndAction(() -> {
+                    status.setText("");
+                    status.setVisibility(View.GONE);
+                    status.setAlpha(1f);
+                }).start();
+            } else {
+                status.setText("");
+                status.setVisibility(View.GONE);
+            }
+            return;
+        }
+        boolean wasVisible = status.getVisibility() == View.VISIBLE;
+        status.setText(trimmed);
+        status.setOnClickListener(v -> startActivity(
+                new Intent(this, ProfileSettingsActivity.class)));
+        if (!wasVisible) {
+            status.setAlpha(0f);
             status.setVisibility(View.VISIBLE);
-            status.setOnClickListener(v -> startActivity(
-                    new Intent(this, ProfileSettingsActivity.class)));
+            status.animate().alpha(1f).setDuration(200).start();
         }
     }
 

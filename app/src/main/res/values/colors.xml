@@ -208,6 +208,9 @@
     <color name="chats_text_muted">#6E6F73</color>
     <color name="chats_avatar_bg">#ECECEE</color>
     <color name="chats_avatar_stroke">#DADADD</color>
+    <color name="chats_status_bubble_bg">#F2F2F4</color>
+    <color name="chats_status_bubble_stroke">#D6D6DA</color>
+    <color name="chats_status_bubble_text">#6E6F73</color>
     <color name="chats_search_bg">#EFEFF1</color>
     <color name="chats_search_stroke">#E0E0E3</color>
     <color name="chats_device_bg">#EFEFF1</color>

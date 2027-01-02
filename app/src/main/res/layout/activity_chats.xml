@@ -24,15 +24,35 @@
             android:paddingStart="12dp" android:paddingEnd="12dp"
             android:background="@android:color/transparent" android:minHeight="64dp" android:paddingTop="8dp" android:paddingBottom="8dp">
 
-            <ImageButton android:id="@+id/headerProfileAvatar"
-                android:layout_width="48dp" android:layout_height="48dp"
+            <!-- Left cluster: avatar + status bubble (status moved out of the centered title). -->
+            <LinearLayout android:id="@+id/chatsHeaderLeft"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_gravity="start|center_vertical"
-                android:src="@drawable/ic_profile"
-                android:background="@drawable/bg_chats_avatar_button"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:clipToOutline="true"
-                android:contentDescription="@string/tab_profile"/>
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:clipChildren="false" android:clipToPadding="false">
+
+                <ImageButton android:id="@+id/headerProfileAvatar"
+                    android:layout_width="40dp" android:layout_height="40dp"
+                    android:src="@drawable/ic_profile"
+                    android:background="@drawable/bg_chats_avatar_button"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:clipToOutline="true"
+                    android:contentDescription="@string/tab_profile"/>
+
+                <TextView android:id="@+id/chatsStatus"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:maxWidth="120dp"
+                    android:background="@drawable/bg_chats_status_bubble"
+                    android:paddingStart="8dp" android:paddingEnd="8dp"
+                    android:paddingTop="4dp" android:paddingBottom="4dp"
+                    android:textColor="@color/chats_status_bubble_text"
+                    android:textAppearance="@style/TextAppearance.HG.Caption"
+                    android:maxLines="3" android:ellipsize="end"
+                    android:lineSpacingExtra="2dp"
+                    android:visibility="gone"/>
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/chatsHeaderTitle"
@@ -46,13 +66,6 @@
                     android:textAppearance="@style/TextAppearance.HG.H1"
                     android:letterSpacing="0.01"
                     android:singleLine="true"/>
-                <TextView android:id="@+id/chatsStatus"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:textColor="@color/hg_primary_text"
-                    android:textAppearance="@style/TextAppearance.HG.Caption"
-                    android:maxLines="1" android:ellipsize="end"
-                    android:visibility="gone"/>
             </LinearLayout>
 
             <LinearLayout android:id="@+id/deviceSwitch"
