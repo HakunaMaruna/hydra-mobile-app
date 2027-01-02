@@ -1187,7 +1187,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         boolean chipsChanged = !tabsSignature.equals(folderTabsSignature);
         folderTabsSignature = tabsSignature;
         chips.addView(makeFolderTab("", getString(R.string.folder_all), countUnread(null, false, unreadConvs, archivedMap),
-                activeFolderId == null, getResources().getColor(R.color.hg_primary), null, null));
+                activeFolderId == null, getResources().getColor(R.color.hg_primary),
+                v -> selectFolderTab(null), null));
         for (com.haligali.messenger.util.ChatFolder f : folders) {
             final String fid = f.id;
             chips.addView(makeFolderTab(f.icon, f.name, countUnread(f, false, unreadConvs, archivedMap),
