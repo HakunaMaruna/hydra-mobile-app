@@ -1451,7 +1451,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.body.setVisibility(View.GONE);
             } else {
                 h.body.setVisibility(View.VISIBLE);
-                CharSequence __rendered = applyEmojiTokens(formatBody(m.text, out), m, pos);
+                CharSequence __rendered = applyEmojiTokens(formatBody(m.text, out), m, pos, h.body.getTextSize());
                 h.body.setText(__rendered);
                 // Very long bot/system texts (e.g. BotFather HELP, 1172 chars)
                 // made 3000px+ bubbles that filled the viewport and pushed
@@ -3092,7 +3092,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     /** Replace HGEMO1 custom-emoji tokens with alt chars or loaded images. */
-    private CharSequence applyEmojiTokens(CharSequence src, Msg m, int pos) {
+    private CharSequence applyEmojiTokens(CharSequence src, Msg m, int pos, float textSizePx) {
         if (src == null || src.toString().indexOf("HGEMO1:") < 0) return src;
         SpannableStringBuilder sb = new SpannableStringBuilder(src);
         // Collect first (offsets shift on replace), then apply back-to-front.
@@ -3119,7 +3119,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             if (bmp != null) {
                 sb.replace(start, end, "\uFFFC");
-                int sizePx = dp2(ctx, 20);
+                int sizePx = (int) (textSizePx > 0 ? textSizePx * 1.2f : dp2(ctx, 20));
+                if (sizePx < dp2(ctx, 16)) sizePx = dp2(ctx, 16);
                 android.graphics.drawable.BitmapDrawable dr =
                         new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
                 dr.setBounds(0, 0, sizePx, sizePx);
