@@ -864,6 +864,12 @@
     <string name="settings_logs">Логи приложения</string>
     <string name="settings_logs_hint">Отправить или сохранить файл с логами</string>
     <string name="settings_about_desc">Защищённый чат. Встроенный сервер. Сообщения end-to-end.</string>
+    <string name="settings_about_link_site">Сайт</string>
+    <string name="settings_about_link_telegram">Telegram</string>
+    <string name="settings_about_link_github">GitHub</string>
+    <string name="settings_about_developer">Разработчик: Alice (команда Hydra)</string>
+    <string name="settings_about_join_team">Нам в команду требуются все, кто может помочь в развитии проекта</string>
+    <string name="settings_about_licenses">Лицензии: см. репозиторий на GitHub</string>
     <string name="storefront_write">Написать магазину</string>
     <string name="storefront_products">Товары</string>
     <string name="login_server_notice">Встроенный сервер: %1$s. Ничего вводить не нужно — только логин (до @) и пароль.</string>

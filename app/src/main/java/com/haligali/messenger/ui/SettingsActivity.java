@@ -408,11 +408,16 @@ public class SettingsActivity extends BaseActivity {
             container.addView(row);
         }
 
-        // 4. About — standalone, opens about screen immediately.
+        // 4. About — inline expandable block (no navigation to a separate screen).
         Cat aboutCat = null;
         for (Cat c : categories()) if (c.key.equals("about")) { aboutCat = c; break; }
         if (aboutCat != null) {
-            android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_category, container, false);
+            android.widget.LinearLayout wrapper = new android.widget.LinearLayout(this);
+            wrapper.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.widget.LinearLayout.LayoutParams wlp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+
+            android.view.View row = getLayoutInflater().inflate(R.layout.item_settings_category, wrapper, false);
             android.widget.ImageView icon = row.findViewById(R.id.catIcon);
             android.widget.TextView title = row.findViewById(R.id.catTitle);
             android.widget.TextView sub = row.findViewById(R.id.catSubtitle);
@@ -433,15 +438,143 @@ public class SettingsActivity extends BaseActivity {
             if (sub != null) sub.setText(aboutCat.subtitleRes);
             android.view.View chevron = row.findViewById(R.id.catChevron);
             if (chevron != null) chevron.setVisibility(android.view.View.VISIBLE);
+
+            // Inline content panel (collapsed by default).
+            android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+            content.setOrientation(android.widget.LinearLayout.VERTICAL);
+            content.setBackgroundResource(R.drawable.bg_settings_card);
+            android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.bottomMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 10);
+            content.setLayoutParams(clp);
+            int pad = com.haligali.messenger.ui.modal.ModalUi.dp(this, 14);
+            content.setPadding(pad, pad, pad, pad);
+            content.setVisibility(android.view.View.GONE);
+
+            // Logo + app name.
+            android.widget.LinearLayout head = new android.widget.LinearLayout(this);
+            head.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            android.widget.ImageView logo = new android.widget.ImageView(this);
+            android.widget.LinearLayout.LayoutParams llp = new android.widget.LinearLayout.LayoutParams(
+                    com.haligali.messenger.ui.modal.ModalUi.dp(this, 48),
+                    com.haligali.messenger.ui.modal.ModalUi.dp(this, 48));
+            llp.setMarginEnd(com.haligali.messenger.ui.modal.ModalUi.dp(this, 12));
+            logo.setLayoutParams(llp);
+            logo.setImageResource(R.mipmap.ic_launcher);
+            head.addView(logo);
+            android.widget.TextView appName = new android.widget.TextView(this);
+            appName.setText(getApplicationInfo().loadLabel(getPackageManager()));
+            appName.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+            appName.setTextAppearance(this, R.style.TextAppearance_HG_BodyStrong);
+            head.addView(appName);
+            content.addView(head);
+
+            // Version.
+            android.widget.TextView versionTv = new android.widget.TextView(this);
+            android.widget.LinearLayout.LayoutParams vlp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            vlp.topMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 8);
+            versionTv.setLayoutParams(vlp);
+            versionTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+            versionTv.setTextAppearance(this, R.style.TextAppearance_HG_BodySmall);
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                versionTv.setText(com.haligali.messenger.util.Str.get(R.string.settings_version, pi.versionName, pi.versionCode));
+            } catch (Throwable ignored) {}
+            content.addView(versionTv);
+
+            // Description.
+            android.widget.TextView descTv = new android.widget.TextView(this);
+            android.widget.LinearLayout.LayoutParams dlp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            dlp.topMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 8);
+            descTv.setLayoutParams(dlp);
+            descTv.setText(R.string.settings_about_desc);
+            descTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+            descTv.setTextAppearance(this, R.style.TextAppearance_HG_BodySmall);
+            content.addView(descTv);
+
+            // Links.
+            addAboutLink(content, getString(R.string.settings_about_link_site), "https://hydrachat.online");
+            addAboutLink(content, getString(R.string.settings_about_link_telegram), "https://t.me/matatadmitry");
+            addAboutLink(content, getString(R.string.settings_about_link_github), "https://github.com/HakunaMaruna/hydra-mobile-app");
+
+            // Developer / team.
+            android.widget.TextView devTv = new android.widget.TextView(this);
+            android.widget.LinearLayout.LayoutParams devlp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            devlp.topMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 10);
+            devTv.setLayoutParams(devlp);
+            devTv.setText(getString(R.string.settings_about_developer));
+            devTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+            devTv.setTextAppearance(this, R.style.TextAppearance_HG_BodySmall);
+            content.addView(devTv);
+
+            android.widget.TextView joinTv = new android.widget.TextView(this);
+            android.widget.LinearLayout.LayoutParams jlp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            jlp.topMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 4);
+            joinTv.setLayoutParams(jlp);
+            joinTv.setText(getString(R.string.settings_about_join_team));
+            joinTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.hg_primary));
+            joinTv.setTextAppearance(this, R.style.TextAppearance_HG_BodySmall);
+            joinTv.setClickable(true);
+            joinTv.setOnClickListener(v -> openUrl("https://t.me/matatadmitry"));
+            content.addView(joinTv);
+
+            // Licenses.
+            android.widget.TextView licTv = new android.widget.TextView(this);
+            android.widget.LinearLayout.LayoutParams llp2 = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp2.topMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 8);
+            licTv.setLayoutParams(llp2);
+            licTv.setText(getString(R.string.settings_about_licenses));
+            licTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_tertiary));
+            licTv.setTextAppearance(this, R.style.TextAppearance_HG_Caption);
+            content.addView(licTv);
+
+            final boolean[] expanded = {false};
             row.setOnClickListener(v -> {
-                android.content.Intent i = new android.content.Intent(this, SettingsActivity.class);
-                i.putExtra(EXTRA_CATEGORY, "about");
-                startActivity(i);
-                overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
+                expanded[0] = !expanded[0];
+                if (expanded[0]) {
+                    content.setVisibility(android.view.View.VISIBLE);
+                    content.setAlpha(0f);
+                    content.animate().alpha(1f).setDuration(220).start();
+                    if (chevron != null) chevron.animate().rotation(180f).setDuration(220).start();
+                } else {
+                    content.animate().alpha(0f).setDuration(180).withEndAction(() -> content.setVisibility(android.view.View.GONE)).start();
+                    if (chevron != null) chevron.animate().rotation(0f).setDuration(180).start();
+                }
             });
-            animateSettingsRow(row, container.getChildCount());
-            container.addView(row);
+
+            wrapper.addView(row);
+            wrapper.addView(content);
+            animateSettingsRow(wrapper, container.getChildCount());
+            container.addView(wrapper, wlp);
         }
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(this, url, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void addAboutLink(android.widget.LinearLayout parent, String label, String url) {
+        android.widget.TextView tv = new android.widget.TextView(this);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 6);
+        tv.setLayoutParams(lp);
+        tv.setText(label + "  " + url);
+        tv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.hg_primary));
+        tv.setTextAppearance(this, R.style.TextAppearance_HG_BodySmall);
+        tv.setClickable(true);
+        tv.setOnClickListener(v -> openUrl(url));
+        parent.addView(tv);
     }
 
     private void animateSettingsRow(android.view.View v, int index) {

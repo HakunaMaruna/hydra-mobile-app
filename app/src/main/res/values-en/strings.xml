@@ -1310,6 +1310,12 @@ cache</string>
     <string name="settings_logs">App logs</string>
     <string name="settings_logs_hint">Send or save the log file</string>
     <string name="settings_about_desc">Secure chat. Built-in server. End-to-end messages.</string>
+    <string name="settings_about_link_site">Website</string>
+    <string name="settings_about_link_telegram">Telegram</string>
+    <string name="settings_about_link_github">GitHub</string>
+    <string name="settings_about_developer">Developer: Alice (Hydra team)</string>
+    <string name="settings_about_join_team">We are looking for everyone who can help develop the project</string>
+    <string name="settings_about_licenses">Licenses: see the repository on GitHub</string>
     <string name="storefront_write">Message the shop</string>
     <string name="storefront_products">Products</string>
     <string name="login_server_notice">Built-in server: %1$s. Nothing to enter — just your login (before @) and password.</string>
