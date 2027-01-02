@@ -37,7 +37,8 @@
     <!-- messages -->
     <ListView android:id="@+id/messages" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:divider="@null" android:stackFromBottom="true" android:transcriptMode="alwaysScroll"
-        android:background="@color/screen_bg" android:padding="8dp" android:clipToPadding="false"/>
+        android:background="@color/screen_bg" android:padding="8dp" android:clipToPadding="false"
+        android:layout_marginBottom="120dp"/>
 
     <!-- input bar: emoji left, input, attach + send/mic inside (no circle) -->
     <include layout="@layout/composer_bar"/>
