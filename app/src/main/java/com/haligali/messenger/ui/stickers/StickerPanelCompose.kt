@@ -89,7 +89,7 @@ fun StickerPanelCompose(
     val primaryContainer = colorResource(R.color.hg_primary_container)
 
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    var selectedTab by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
 
     val onAtTop: (Boolean) -> Unit = { v ->
@@ -200,7 +200,7 @@ fun StickerPanelCompose(
             SearchResults(
                 context = context,
                 query = query,
-                emojiMode = pagerState.currentPage == 0,
+                emojiMode = selectedTab == 0,
                 userId = userId,
                 onEmojiSelected = onEmojiSelected,
                 onStickerSelected = onStickerSelected,
@@ -208,7 +208,7 @@ fun StickerPanelCompose(
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
         } else {
-            when (pagerState.currentPage) {
+            when (selectedTab) {
                 0 -> EmojiTab(
                     context = context,
                     userId = userId,
@@ -242,7 +242,7 @@ fun StickerPanelCompose(
         ) {
             val tabs = listOf(stringResource(R.string.emoji), stringResource(R.string.stickers))
             tabs.forEachIndexed { index, title ->
-                val selected = pagerState.currentPage == index
+                val selected = selectedTab == index
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -250,7 +250,7 @@ fun StickerPanelCompose(
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (selected) primaryContainer else Color.Transparent)
                         .clickable(role = Role.Tab) {
-                            scope.launch { pagerState.animateScrollToPage(index) }
+                            selectedTab = index
                         }
                         .semantics { contentDescription = title },
                     contentAlignment = Alignment.Center
@@ -397,7 +397,11 @@ private fun EmojiTab(
                     )
                 }
                 section == EMOJI_ALL -> {
-                    val items = remember { PICKER_EMOJIS.map { EmojiCell.Unicode(it) } }
+                    val items = remember {
+                        // Hide emoji that the device font cannot draw (tofu boxes).
+                        val paint = android.graphics.Paint()
+                        PICKER_EMOJIS.filter { paint.hasGlyph(it) }.map { EmojiCell.Unicode(it) }
+                    }
                     EmojiGrid(
                         items = items,
                         onAtTop = onAtTop,
