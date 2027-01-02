@@ -42,7 +42,8 @@ object ComposePickerBridge {
         onStickerSelected: (StickerItem) -> Unit,
         onCreatePack: () -> Unit,
         onSharePack: (String) -> Unit,
-        onAddPack: (String) -> Unit
+        onAddPack: (String) -> Unit,
+        onRemovePack: (String) -> Unit = {}
     ) {
         contentAtTop = true
         // Fresh state on every bind: each open starts on the Emoji tab with
@@ -56,7 +57,8 @@ object ComposePickerBridge {
                     onStickerSelected = onStickerSelected,
                     onCreatePack = onCreatePack,
                     onSharePack = onSharePack,
-                    onAddPack = onAddPack
+                    onAddPack = onAddPack,
+                    onRemovePack = onRemovePack
                 )
             }
         }

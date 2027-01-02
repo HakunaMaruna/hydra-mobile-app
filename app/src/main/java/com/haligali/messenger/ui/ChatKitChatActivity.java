@@ -3249,8 +3249,42 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 (sticker) -> { sendStickerByPack(sticker.getPackName(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
                 () -> { hideEmojiPicker(); showPackAddCreateChooser(); return kotlin.Unit.INSTANCE; },
                 (packName) -> { sharePackByName(packName); return kotlin.Unit.INSTANCE; },
-                (packId) -> { installPackFromPanel(packId); return kotlin.Unit.INSTANCE; }
+                (packId) -> { installPackFromPanel(packId); return kotlin.Unit.INSTANCE; },
+                (packName) -> { confirmRemovePack(packName); return kotlin.Unit.INSTANCE; }
             );
+        }
+
+        private void confirmRemovePack(String packName) {
+            final com.haligali.messenger.util.StickerStore.Pack p =
+                    com.haligali.messenger.util.StickerStore.findPackByName(this, packName);
+            if (p == null || p.builtIn) return;
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setTitle(R.string.pack_delete)
+                    .setMessage(p.name)
+                    .setPositiveButton(R.string.pack_delete, (d, w) -> removePack(p))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
+        private void removePack(com.haligali.messenger.util.StickerStore.Pack p) {
+            if (p == null) return;
+            if (p.id != null && !p.id.trim().isEmpty()) {
+                com.haligali.messenger.util.StickerStore.removePackById(this, p.id.trim());
+            } else {
+                com.haligali.messenger.util.StickerStore.removePack(this, p.name);
+            }
+            if (p.id != null && !p.id.trim().isEmpty()) {
+                final String pid = p.id.trim();
+                final String xmppUid = xmpp != null ? xmpp.ownBareJid() : null;
+                final String uid = (xmppUid != null && !xmppUid.trim().isEmpty())
+                        ? xmppUid : com.haligali.messenger.util.StickerStore.getStoredUserId(this);
+                if (uid != null && !uid.trim().isEmpty()) {
+                    new Thread(() -> com.haligali.messenger.util.StickerStore.reportUserUninstall(
+                            ChatKitChatActivity.this, uid, pid), "user-uninstall").start();
+                }
+            }
+            if (pickerOpen) bindComposePicker();
+            if (pickerRender != null) pickerRender.run();
         }
 
         private void sharePackByName(String packName) {
