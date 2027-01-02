@@ -3119,8 +3119,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 android.graphics.drawable.BitmapDrawable dr =
                         new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
                 dr.setBounds(0, 0, sizePx, sizePx);
-                sb.setSpan(new android.text.style.ImageSpan(dr, android.text.style.ImageSpan.ALIGN_BOTTOM),
+                sb.setSpan(new android.text.style.ImageSpan(dr, android.text.style.ImageSpan.ALIGN_BASELINE),
                         start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (EMOJI_FAILED.contains(cacheKey)) {
+                sb.replace(start, end, alt);
             } else {
                 sb.replace(start, end, alt);
                 scheduleEmojiLoad(ctx, ref, idx, cacheKey, m);
@@ -3130,7 +3132,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void scheduleEmojiLoad(Context ctx, String ref, int idx, String cacheKey, Msg msg) {
-        if (ctx == null || !EMOJI_LOADING.add(cacheKey)) return;
+        if (ctx == null || EMOJI_FAILED.contains(cacheKey) || !EMOJI_LOADING.add(cacheKey)) return;
         new Thread(() -> {
             try {
                 com.haligali.messenger.util.StickerStore.Sticker st =
@@ -3143,19 +3145,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 android.graphics.Bitmap bmp = null;
                 if (st != null && st.url != null && st.key != null && !st.key.isEmpty()) {
                     java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(ctx, st.url, st.key, "emoji");
-                    if (f != null) bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+                    if (f != null) {
+                        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                        opts.inJustDecodeBounds = true;
+                        android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+                        int target = 100;
+                        int sample = 1;
+                        while (opts.outWidth / sample > target * 2 || opts.outHeight / sample > target * 2) sample *= 2;
+                        opts.inSampleSize = sample;
+                        opts.inJustDecodeBounds = false;
+                        bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+                        if (bmp != null && (bmp.getWidth() != target || bmp.getHeight() != target)) {
+                            bmp = android.graphics.Bitmap.createScaledBitmap(bmp, target, target, true);
+                        }
+                    }
                 }
                 if (bmp != null) {
-                    if (bmp.getWidth() != 100 || bmp.getHeight() != 100) {
-                        bmp = android.graphics.Bitmap.createScaledBitmap(bmp, 100, 100, true);
-                    }
                     EMOJI_BMP_CACHE.put(cacheKey, bmp);
                     new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                         int p2 = indexOfId(msg.id);
                         if (p2 >= 0) notifyItemChanged(p2);
                     });
+                } else {
+                    EMOJI_FAILED.add(cacheKey);
                 }
             } catch (Throwable ignored) {
+                EMOJI_FAILED.add(cacheKey);
             } finally {
                 EMOJI_LOADING.remove(cacheKey);
             }
@@ -3458,9 +3473,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     // Custom-emoji bitmaps by token key (ref#index), loaded async like pack thumbs.
-    private static final java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap> EMOJI_BMP_CACHE =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    // LRU-bounded so long chats don't OOM; max ~4 MB of bitmaps.
+    private static final int EMOJI_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+    private static final android.util.LruCache<String, android.graphics.Bitmap> EMOJI_BMP_CACHE =
+            new android.util.LruCache<String, android.graphics.Bitmap>(EMOJI_CACHE_MAX_BYTES) {
+                @Override protected int sizeOf(String key, android.graphics.Bitmap bmp) {
+                    return bmp == null ? 0 : bmp.getByteCount();
+                }
+            };
     private static final java.util.Set<String> EMOJI_LOADING =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> EMOJI_FAILED =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
     // Audio-file metadata (title/artist/cover) by message id; voice notes never touch these.
     private static final java.util.concurrent.ConcurrentHashMap<String, String> AUDIO_TITLE_CACHE =
@@ -3470,7 +3493,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private static final java.util.Set<String> AUDIO_META_LOADING =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.regex.Pattern EMOJI_TOKEN_RE =
-            java.util.regex.Pattern.compile("HGEMO1:([^:\\\\s]+):(\\d+):([^:\\\\s]+)");
+            java.util.regex.Pattern.compile("HGEMO1:([^:\\\\s]+):(\\d+):([^:\\\\s]+?)(?=HGEMO1:|\\s|$)");
 
     /** Published pack: show the finished card while the manifest loads. */
     private void showPackPlaceholder(final H h, final Msg m, final String link) {

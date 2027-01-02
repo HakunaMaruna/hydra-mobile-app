@@ -610,7 +610,7 @@ public final class RichText {
         if (html == null || html.isEmpty()) return "";
         // Custom-emoji tokens read as their alt char in previews/search.
         if (html.contains("HGEMO1:")) {
-            html = java.util.regex.Pattern.compile("HGEMO1:[^:\\\\s]+:\\\\d+:([^:\\\\s]+)")
+            html = java.util.regex.Pattern.compile("HGEMO1:[^:\\\\s]+:\\\\d+:([^:\\\\s]+?)(?=HGEMO1:|\\s|$)")
                     .matcher(html).replaceAll("$1");
         }
         // Article bodies start with a transport header: previews show the title.

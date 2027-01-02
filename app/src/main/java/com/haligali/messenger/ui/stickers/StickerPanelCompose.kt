@@ -478,7 +478,14 @@ private fun EmojiGrid(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
     ) {
-        items(items.size) { i ->
+        items(items.size, key = { i ->
+            val c = items.getOrElse(i) { null }
+            when (c) {
+                is EmojiCell.Unicode -> "u:" + c.emoji
+                is EmojiCell.Custom -> "c:" + c.pack.name + ":" + c.index
+                else -> "x:$i"
+            }
+        }) { i ->
             val cell = items[i]
             Box(
                 modifier = Modifier
@@ -525,7 +532,7 @@ private fun CustomEmojiPackPage(
         item(span = { GridItemSpan(maxLineSpan) }) {
             PackInfoRow(pack = pack)
         }
-        items(pack.items.size) { i ->
+        items(pack.items.size, key = { i -> "p:${pack.name}:$i" }) { i ->
             val st = pack.items.getOrNull(i) ?: return@items
             Box(
                 modifier = Modifier
