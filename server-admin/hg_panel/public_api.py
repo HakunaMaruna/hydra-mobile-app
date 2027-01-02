@@ -614,24 +614,37 @@ def _user_installed_path(user_id):
     return os.path.join(USER_STICKERS_DIR, safe + ".json")
 
 
+def _valid_sticker_ids(xs, cap=None):
+    out = []
+    seen = set()
+    for x in (xs or []):
+        s = str(x)
+        if _STICKER_ID_RE.match(s) and s not in seen:
+            seen.add(s)
+            out.append(s)
+            if cap is not None and len(out) >= cap:
+                break
+    return out
+
+
 def _user_installed_load(user_id):
     path = _user_installed_path(user_id)
-    empty = {"installed": [], "counted": [], "recent": [], "favorites": [], "order": []}
     if not path:
-        return empty
+        return {"installed": [], "counted": [], "recent": [], "favorites": [], "order": []}
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
-            def ids(key):
-                return [str(x) for x in (data.get(key) or [])
-                        if _STICKER_ID_RE.match(str(x))]
-            return {"installed": ids("installed"), "counted": ids("counted"),
-                    "recent": ids("recent"), "favorites": ids("favorites"),
-                    "order": ids("order")}
+            inst = _valid_sticker_ids(data.get("installed"))
+            cnt = _valid_sticker_ids(data.get("counted"))
+            recent = _valid_sticker_ids(data.get("recent"), 50)
+            fav = _valid_sticker_ids(data.get("favorites"), 50)
+            order = _valid_sticker_ids(data.get("order"))
+            return {"installed": inst, "counted": cnt, "recent": recent,
+                    "favorites": fav, "order": order}
     except Exception:
         pass
-    return empty
+    return {"installed": [], "counted": [], "recent": [], "favorites": [], "order": []}
 
 
 def _user_installed_save(user_id, data):
@@ -664,9 +677,11 @@ def _compute_installed_hash(installed_ids):
     return hashlib.sha256(h_input.encode("utf-8")).hexdigest()[:24]
 
 
-def _sets_payload(ids):
+def public_user_stickers_list(user_id, hash_val=None):
+    data = _user_installed_load(user_id)
+    installed = data.get("installed", [])
     sets = []
-    for sid in ids:
+    for sid in installed:
         pack = _sticker_load(sid)
         if pack:
             sets.append({
@@ -677,16 +692,10 @@ def _sets_payload(ids):
                 "type": pack.get("type") or "regular",
                 "author": pack.get("author") or "",
             })
-    return sets
-
-
-def public_user_stickers_list(user_id, hash_val=None):
-    data = _user_installed_load(user_id)
-    installed = data.get("installed", [])
     new_hash = _compute_installed_hash(installed)
     if hash_val and hash_val == new_hash:
         return {"not_modified": True, "hash": new_hash}
-    return {"hash": new_hash, "sets": _sets_payload(installed)}
+    return {"hash": new_hash, "sets": sets}
 
 
 def public_user_sticker_install(user_id, sid):
@@ -710,93 +719,150 @@ def public_user_sticker_install(user_id, sid):
                 p["installs"] = int(p.get("installs") or 0) + 1
                 _sticker_save(p)
         counted = counted + [sid]
-    data["installed"] = installed
-    data["counted"] = counted
-    _user_installed_save(user_id, data)
+    _user_installed_save(user_id, {"installed": installed, "counted": counted,
+                                 "recent": data.get("recent", []),
+                                 "favorites": data.get("favorites", []),
+                                 "order": data.get("order", [])})
     return {"installed": True, "count": len(installed), "newly_added": newly_added}
 
 
 def public_user_sticker_uninstall(user_id, sid):
     data = _user_installed_load(user_id)
     installed = [x for x in data.get("installed", []) if x != sid]
-    data["installed"] = installed
-    _user_installed_save(user_id, data)
+    _user_installed_save(user_id, {"installed": installed, "counted": data.get("counted", []),
+                                 "recent": data.get("recent", []),
+                                 "favorites": data.get("favorites", []),
+                                 "order": data.get("order", [])})
     return {"uninstalled": True, "count": len(installed)}
 
+# --- Per-user recent / favorites / reorder for sticker sets ---
+def _resolve_sticker_set(pack):
+    return {
+        "id": pack.get("id"),
+        "name": pack.get("name"),
+        "description": pack.get("description") or "",
+        "installs": int(pack.get("installs") or 0),
+        "type": pack.get("type") or "regular",
+        "author": pack.get("author") or "",
+    }
 
-# --- Per-user recent / favorites / order (pack-level, multi-device) ---
-USER_STICKERS_RECENT_CAP = 50
-USER_STICKERS_FAVORITES_CAP = 50
+
+def _compute_recent_hash(ids):
+    return _compute_installed_hash(ids)
 
 
-def _compute_ids_hash(tag, ids):
-    raw = tag + "|" + "|".join(str(x) for x in ids)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+def _compute_favorites_hash(ids):
+    return _compute_installed_hash(ids)
 
 
 def public_user_stickers_recent(user_id, hash_val=None):
     data = _user_installed_load(user_id)
     recent = data.get("recent", [])
-    new_hash = _compute_ids_hash("recent", recent)
+    sets = []
+    for sid in recent:
+        pack = _sticker_load(sid)
+        if pack:
+            sets.append(_resolve_sticker_set(pack))
+    new_hash = _compute_recent_hash(recent)
     if hash_val and hash_val == new_hash:
         return {"not_modified": True, "hash": new_hash}
-    return {"hash": new_hash, "sets": _sets_payload(recent)}
+    return {"hash": new_hash, "sets": sets}
 
 
 def public_user_stickers_recent_add(user_id, sid):
-    sid = str(sid or "").strip()
-    if not _STICKER_ID_RE.match(sid):
+    if not _STICKER_ID_RE.match(sid or ""):
         return None
-    if _sticker_load(sid) is None:
+    pack = _sticker_load(sid)
+    if not pack:
+        return None
+    if not _user_installed_path(user_id):
         return None
     data = _user_installed_load(user_id)
-    recent = [sid] + [x for x in data.get("recent", []) if x != sid]
-    data["recent"] = recent[:USER_STICKERS_RECENT_CAP]
-    _user_installed_save(user_id, data)
-    return {"ok": True, "count": len(data["recent"])}
+    recent = [x for x in data.get("recent", []) if x != sid]
+    recent = [sid] + recent
+    if len(recent) > 50:
+        recent = recent[:50]
+    _user_installed_save(user_id, {
+        "installed": data.get("installed", []),
+        "counted": data.get("counted", []),
+        "recent": recent,
+        "favorites": data.get("favorites", []),
+        "order": data.get("order", []),
+    })
+    return {"ok": True, "count": len(recent)}
 
 
 def public_user_stickers_favorites(user_id, hash_val=None):
     data = _user_installed_load(user_id)
     favs = data.get("favorites", [])
-    new_hash = _compute_ids_hash("favorites", favs)
+    sets = []
+    for sid in favs:
+        pack = _sticker_load(sid)
+        if pack:
+            sets.append(_resolve_sticker_set(pack))
+    new_hash = _compute_favorites_hash(favs)
     if hash_val and hash_val == new_hash:
         return {"not_modified": True, "hash": new_hash}
-    return {"hash": new_hash, "sets": _sets_payload(favs)}
+    return {"hash": new_hash, "sets": sets}
 
 
 def public_user_stickers_favorite_toggle(user_id, sid):
-    sid = str(sid or "").strip()
-    if not _STICKER_ID_RE.match(sid):
+    if not _STICKER_ID_RE.match(sid or ""):
         return None
-    if _sticker_load(sid) is None:
+    pack = _sticker_load(sid)
+    if not pack:
+        return None
+    if not _user_installed_path(user_id):
         return None
     data = _user_installed_load(user_id)
-    favs = data.get("favorites", [])
+    favs = list(data.get("favorites", []))
     if sid in favs:
         favs = [x for x in favs if x != sid]
-        fav = False
+        state = False
     else:
-        favs = ([sid] + favs)[:USER_STICKERS_FAVORITES_CAP]
-        fav = True
-    data["favorites"] = favs
-    _user_installed_save(user_id, data)
-    return {"favorited": fav, "count": len(favs)}
+        if sid not in favs:
+            favs = [sid] + favs
+        if len(favs) > 50:
+            favs = favs[:50]
+        state = True
+    _user_installed_save(user_id, {
+        "installed": data.get("installed", []),
+        "counted": data.get("counted", []),
+        "recent": data.get("recent", []),
+        "favorites": favs,
+        "order": data.get("order", []),
+    })
+    return {"favorited": state, "count": len(favs)}
 
 
 def public_user_stickers_reorder(user_id, order):
+    if not _user_installed_path(user_id):
+        return None
     if not isinstance(order, list):
         return None
-    clean = []
-    for x in order:
-        s = str(x or "").strip()
-        if _STICKER_ID_RE.match(s) and s not in clean:
-            clean.append(s)
-    clean = clean[:200]
     data = _user_installed_load(user_id)
-    data["order"] = clean
-    _user_installed_save(user_id, data)
-    return {"ok": True, "order": clean}
+    installed_set = set(data.get("installed", []))
+    new_order = []
+    seen = set()
+    for x in order:
+        s = str(x)
+        if not _STICKER_ID_RE.match(s):
+            return None
+        if s not in installed_set:
+            return None
+        if s in seen:
+            continue
+        seen.add(s)
+        new_order.append(s)
+    _user_installed_save(user_id, {
+        "installed": data.get("installed", []),
+        "counted": data.get("counted", []),
+        "recent": data.get("recent", []),
+        "favorites": data.get("favorites", []),
+        "order": new_order,
+    })
+    return {"ok": True, "count": len(new_order)}
+
 
 # --- image captcha (PIL; deterministic slots so humans can read it easily) ---
 _captcha_store = {}
