@@ -55,7 +55,32 @@ public final class Usernames {
     /** "@alice" for any user/bot/room JID, or "" when unusable. */
     @NonNull public static String atName(@NonNull String jid) {
         String lp = localpart(jid);
+        // External email peers store the address XEP-0106-escaped inside the
+        // JID localpart (pradamaruna\40yandex.ru). Decode it for display so
+        // the user never sees a raw \\40 in an @-handle or profile address.
+        // Identity/keys keep the escaped form; only presentation is unescaped.
+        if (lp.indexOf('\\') >= 0) lp = unescapeXep106(lp);
         return lp.isEmpty() ? "" : "@" + lp;
+    }
+
+    /** Decode XEP-0106 hex escapes (\\40 -> @, ...) for presentation only. */
+    @NonNull private static String unescapeXep106(@NonNull String node) {
+        if (node.indexOf('\\') < 0) return node;
+        StringBuilder out = new StringBuilder(node.length());
+        for (int i = 0; i < node.length(); i++) {
+            char ch = node.charAt(i);
+            if (ch == '\\' && i + 2 < node.length()) {
+                try {
+                    int code = Integer.parseInt(node.substring(i + 1, i + 3), 16);
+                    out.append((char) code);
+                    i += 2;
+                    continue;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            out.append(ch);
+        }
+        return out.toString();
     }
 
     @NonNull public static String normalize(@NonNull String candidate) {
