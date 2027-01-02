@@ -5570,14 +5570,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         bmp = mmr.getFrameAtTime(0,
                                 android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                     } finally {
-                        try { mmr.release(); } catch (RuntimeException e) {
+                        try { mmr.release(); } catch (Exception e) {
                             android.util.Log.w("HydraReply", "video thumb release failed", e);
                         }
                     }
                 } else {
                     bmp = decodeBitmapRespectExif(app, src, 160);
                 }
-            } catch (RuntimeException e) {
+            } catch (Exception e) {
                 android.util.Log.w("HydraReply", "reply thumb decode failed", e);
                 bmp = null;
             }
