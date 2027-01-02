@@ -1107,6 +1107,10 @@
     <string name="picker_all_emoji">Все эмодзи</string>
     <string name="picker_backspace">Стереть символ</string>
     <string name="picker_clear_recent">Очистить недавние</string>
+    <string name="picker_catalog">Каталог</string>
+    <string name="picker_collapse">Свернуть панель</string>
+    <string name="picker_empty_state">Здесь пока пусто</string>
+    <string name="picker_results">Результаты</string>
     <string name="sticker_send_failed">Не удалось отправить стикер</string>
     <string name="stickers">Стикеры</string>
     <string name="add_pack_by_link">＋ Добавить набор по ссылке</string>

@@ -133,7 +133,10 @@ from hg_panel.public_api import (  # noqa: F401
     public_bot_avatar, public_bots,
     _assign_default_avatar,
     public_roles, public_rooms, public_sticker_install, public_sticker_list,
-    public_sticker_publish, public_user_stickers_list, public_user_sticker_install,
+    public_sticker_publish, public_user_stickers_favorite_toggle,
+    public_user_stickers_favorites, public_user_stickers_recent,
+    public_user_stickers_recent_add, public_user_stickers_reorder,
+    public_user_stickers_list, public_user_sticker_install,
     public_user_sticker_uninstall, public_users, register_public, room_tags_set,
     verify_captcha,
 )
@@ -679,6 +682,10 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if method == "POST" and (path == "/api/public/stickers"
                                  or re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path)):
+            return True
+        if method == "POST" and re.fullmatch(
+                r"/api/public/users/[a-z0-9@._-]{3,64}/stickers/(?:[a-z0-9]{6,32}/(?:install|uninstall)|recent|favorites/toggle|reorder)",
+                path):
             return True
         if method == "POST" and (path == "/api/public/miniapps/verify"
                                  or re.fullmatch(r"/api/public/miniapps/[a-z0-9_]+/rating", path)
@@ -1461,6 +1468,18 @@ class Handler(BaseHTTPRequestHandler):
                     _qs = urllib.parse.parse_qs(parsed.query)
                     _hash = (_qs.get("hash") or [None])[0]
                     self.send_json(public_user_stickers_list(user_id, _hash))
+                elif rest.startswith("users/") and (rest.endswith("/stickers/recent")
+                                                       or rest.endswith("/stickers/favorites")):
+                    if not _rate_hit("public_user_stickers", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _kind = "recent" if rest.endswith("/stickers/recent") else "favorites"
+                    user_id = urllib.parse.unquote(rest[len("users/"):len(rest) - len("/stickers/" + _kind)])
+                    _qs = urllib.parse.parse_qs(parsed.query)
+                    _hash = (_qs.get("hash") or [None])[0]
+                    if _kind == "recent":
+                        self.send_json(public_user_stickers_recent(user_id, _hash))
+                    else:
+                        self.send_json(public_user_stickers_favorites(user_id, _hash))
                 elif rest.startswith("miniapps/review/"):
                     # Одноразовая ссылка ревьюера: проверяем токен заявки,
                     # ставим короткий cookie для Caddy/JS-гейта и открываем
@@ -2790,6 +2809,38 @@ class Handler(BaseHTTPRequestHandler):
                     _res = public_user_sticker_uninstall(_uid, _sid)
                 if _res is None:
                     return self.send_json({"error": "not_found"}, 404)
+                return self.send_json(_res)
+            _user_stickers_recent_match = re.fullmatch(
+                r"/api/public/users/([a-z0-9@._-]{3,64})/stickers/recent", path)
+            if _user_stickers_recent_match:
+                if not _rate_hit("user_sticker_recent", self.client_ip(), 120, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _uid = urllib.parse.unquote(_user_stickers_recent_match.group(1))
+                _res = public_user_stickers_recent_add(
+                    _uid, str(body.get("sticker_id") or body.get("id") or "").strip())
+                if _res is None:
+                    return self.send_json({"error": "not_found"}, 404)
+                return self.send_json(_res)
+            _user_stickers_fav_match = re.fullmatch(
+                r"/api/public/users/([a-z0-9@._-]{3,64})/stickers/favorites/toggle", path)
+            if _user_stickers_fav_match:
+                if not _rate_hit("user_sticker_favorites", self.client_ip(), 120, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _uid = urllib.parse.unquote(_user_stickers_fav_match.group(1))
+                _res = public_user_stickers_favorite_toggle(
+                    _uid, str(body.get("sticker_id") or body.get("id") or "").strip())
+                if _res is None:
+                    return self.send_json({"error": "not_found"}, 404)
+                return self.send_json(_res)
+            _user_stickers_reorder_match = re.fullmatch(
+                r"/api/public/users/([a-z0-9@._-]{3,64})/stickers/reorder", path)
+            if _user_stickers_reorder_match:
+                if not _rate_hit("user_sticker_reorder", self.client_ip(), 60, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _uid = urllib.parse.unquote(_user_stickers_reorder_match.group(1))
+                _res = public_user_stickers_reorder(_uid, body.get("order"))
+                if _res is None:
+                    return self.send_json({"error": "bad_order"}, 400)
                 return self.send_json(_res)
             _ma_rating_match = re.fullmatch(r"/api/public/miniapps/([a-z0-9_]+)/rating", path)
             if _ma_rating_match:

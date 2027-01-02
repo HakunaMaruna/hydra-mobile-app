@@ -2,23 +2,42 @@ package com.haligali.messenger.ui.stickers
 
 import androidx.compose.ui.platform.ComposeView
 
+/**
+ * Bridge between the Java chat activity and the Compose sticker/emoji panel.
+ *
+ * <p>[contentAtTop] is updated by the panel whenever the visible grid is at
+ * its top edge. The activity reads it in dispatchTouchEvent so a downward
+ * swipe over the grid closes the panel only when the list cannot scroll up
+ * any further (same rule as Telegram's bottom sheet).</p>
+ */
 object ComposePickerBridge {
+    @Volatile
+    private var contentAtTop: Boolean = true
+
+    fun setContentAtTop(value: Boolean) {
+        contentAtTop = value
+    }
+
+    @JvmStatic
+    fun isContentAtTop(): Boolean = contentAtTop
+
     fun setup(
         composeView: ComposeView,
-        userId: String? = null,
+        userId: String?,
         onEmojiSelected: (String) -> Unit,
         onStickerSelected: (StickerItem) -> Unit,
-        onGifSelected: (String) -> Unit,
-        onSearch: (String) -> Unit,
-        onAddPack: (String) -> Unit = {}
+        onCreatePack: () -> Unit,
+        onSharePack: (String) -> Unit,
+        onAddPack: (String) -> Unit
     ) {
+        contentAtTop = true
         composeView.setContent {
             StickerPanelCompose(
                 userId = userId,
                 onEmojiSelected = onEmojiSelected,
                 onStickerSelected = onStickerSelected,
-                onGifSelected = onGifSelected,
-                onSearch = onSearch,
+                onCreatePack = onCreatePack,
+                onSharePack = onSharePack,
                 onAddPack = onAddPack
             )
         }
