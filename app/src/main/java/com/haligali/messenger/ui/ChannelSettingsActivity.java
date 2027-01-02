@@ -535,7 +535,7 @@ public class ChannelSettingsActivity extends BaseActivity {
         // Auto-add # if missing
         if (!input.startsWith("#")) input = "#" + input;
         // Parse using SearchTokens to normalize
-        List<String> parsed = SearchTokens.parseTagInput(input);
+        List<String> parsed = com.haligali.messenger.util.SearchTokens.parseTagInput(input);
         if (parsed.isEmpty()) return;
         String tag = parsed.get(0);
         // Avoid duplicates
@@ -821,7 +821,7 @@ public class ChannelSettingsActivity extends BaseActivity {
                 Toast.makeText(ChannelSettingsActivity.this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
             });
             if (!ok) return;
-            try { com.haligali.messenger.util.RoomTagsSync.sync(ChannelSettingsActivity.this, roomJid, newTags); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.RoomTagsSync.sync(ChannelSettingsActivity.this, roomJid, com.haligali.messenger.util.ChannelSettings.tags(ChannelSettingsActivity.this, roomJid)); } catch (Throwable ignored) {}
         }, "channel-info").start();
     }
 
