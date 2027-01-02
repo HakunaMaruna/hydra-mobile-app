@@ -323,6 +323,7 @@ private sealed class EmojiCell {
     data class Custom(val pack: StickerStore.Pack, val index: Int, val sticker: StickerStore.Sticker) : EmojiCell()
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EmojiTab(
     context: Context,
@@ -438,7 +439,7 @@ private fun buildRecentEmojiItems(context: Context, emojiPacks: List<StickerStor
             val e = key.substring(2)
             if (e.isNotEmpty()) out.add(EmojiCell.Unicode(e))
         } else if (key.startsWith("e\u0001")) {
-            val parts = key.split("\u0001", -1)
+            val parts = key.split("\u0001", limit = -1)
             if (parts.size != 3) continue
             val idx = parts[2].toIntOrNull() ?: continue
             val pack = emojiPacks.find { it.name == parts[1] } ?: continue
@@ -541,6 +542,7 @@ private fun CustomEmojiPackPage(
 private data class PackHeader(val pack: StickerStore.Pack)
 private data class StickerCellData(val pack: StickerStore.Pack, val index: Int, val sticker: StickerStore.Sticker)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StickersTab(
     context: Context,
