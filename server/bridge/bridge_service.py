@@ -361,10 +361,14 @@ class Handler(BaseHTTPRequestHandler):
                     # the active account session is authoritative.
                     clear_login_state(owner, provider)
                     login = None
+                provider_accounts = [
+                    a for a in list_accounts(owner)
+                    if str(a.get("provider") or "").strip().lower() == provider
+                ]
                 return _json(self, 200, {
                     "ok": True,
                     "status": status_summary(owner),
-                    "accounts": [_safe_account(a) for a in list_accounts(owner)],
+                    "accounts": [_safe_account(a) for a in provider_accounts],
                     "active_account": _safe_account(acc),
                     "login_state": {"step": login.get("step"), "expires_at": login.get("expires_at")} if login else None,
                 })

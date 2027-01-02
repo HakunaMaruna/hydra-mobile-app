@@ -46,6 +46,11 @@ class BridgeServiceMockFlowTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(data["ok"])
         self.assertEqual(data["provider"], "matrix")
+        # status must be scoped to the requested provider
+        status, data = self._request("GET", "/status?owner_jid=alice@localhost&provider=telegram")
+        self.assertEqual(status, 200)
+        self.assertIsNone(data["active_account"])
+        self.assertEqual(data["accounts"], [])
         # dialogs
         status, data = self._request("GET", "/dialogs?owner_jid=alice@localhost&provider=matrix&refresh=1")
         self.assertEqual(status, 200)

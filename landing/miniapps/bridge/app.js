@@ -94,7 +94,7 @@
     return '+' + digits.slice(0, 2) + ' ••• •• •• ' + digits.slice(-2);
   }
   function setFeedback(provider, message, tone) {
-    const e = provider === 'telegram' ? $('tgFeedback') : $('mxFeeback');
+    const e = provider === 'telegram' ? $('tgFeedback') : $('mxFeedback');
     if (!e) return;
     e.textContent = message || '';
     if (tone) e.dataset.tone = tone; else delete e.dataset.tone;
@@ -300,33 +300,49 @@
     if (!filtered.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = st.chats.length ? 'Ничего не найдено' : 'Список пуст';
+      empty.textContent = st.chats.length ? 'Ничего не найдено. Измените запрос или фильтр.' : 'Список пуст. Подключите аккаунт, чтобы загрузить чаты.';
       listEl.appendChild(empty);
     } else {
       filtered.forEach(c => {
+        const synced = st.syncedIds.has(c.id);
         const row = document.createElement('label');
-        row.className = 'chat-row' + (st.syncedIds.has(c.id) ? ' is-synced' : '');
+        row.className = 'chat-item' + (synced ? ' is-synced' : '');
         const cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.className = 'chat-check';
         cb.checked = st.selectedIds.has(c.id);
         cb.dataset.id = c.id;
         cb.addEventListener('change', (e) => onChatToggle(provider, e));
-        const info = document.createElement('div');
-        info.className = 'chat-info';
-        const title = document.createElement('div');
-        title.className = 'chat-title';
+        const avatar = document.createElement('span');
+        avatar.className = 'chat-avatar type-' + (c.kind || 'group');
+        avatar.setAttribute('aria-hidden', 'true');
+        const fallback = document.createElement('span');
+        fallback.className = 'chat-avatar-fallback';
+        fallback.textContent = c.avatar || c.title.slice(0, 2).toUpperCase();
+        avatar.appendChild(fallback);
+        const body = document.createElement('div');
+        body.className = 'chat-body';
+        const top = document.createElement('div');
+        top.className = 'chat-top';
+        const title = document.createElement('p');
+        title.className = 'chat-name';
         title.textContent = c.title;
-        const meta = document.createElement('div');
+        const state = document.createElement('span');
+        state.className = 'chat-state' + (synced ? ' is-on' : '');
+        state.textContent = synced ? 'В Hydra' : '';
+        top.appendChild(title);
+        top.appendChild(state);
+        const metaRow = document.createElement('div');
+        metaRow.className = 'chat-meta-row';
+        const meta = document.createElement('p');
         meta.className = 'chat-meta';
         meta.textContent = c.meta || '';
-        info.appendChild(title);
-        info.appendChild(meta);
-        const badge = document.createElement('span');
-        badge.className = 'chat-badge';
-        badge.textContent = c.avatar || c.title.slice(0,2).toUpperCase();
+        metaRow.appendChild(meta);
+        body.appendChild(top);
+        body.appendChild(metaRow);
         row.appendChild(cb);
-        row.appendChild(info);
-        row.appendChild(badge);
+        row.appendChild(avatar);
+        row.appendChild(body);
         listEl.appendChild(row);
       });
     }
