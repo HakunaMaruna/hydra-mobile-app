@@ -77,6 +77,7 @@ fun StickerPanelCompose(
     onCreatePack: () -> Unit = {},
     onSharePack: (String) -> Unit = {},
     onAddPack: (String) -> Unit = {},
+    onRemovePack: (String) -> Unit = {},
     onSearch: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -223,6 +224,7 @@ fun StickerPanelCompose(
                     onStickerSelected = onStickerSelected,
                     onSharePack = onSharePack,
                     onAddPack = onAddPack,
+                    onRemovePack = onRemovePack,
                     onAtTop = onAtTop,
                     modifier = Modifier.fillMaxWidth().weight(1f)
                 )
@@ -558,6 +560,7 @@ private fun StickersTab(
     onStickerSelected: (StickerItem) -> Unit,
     onSharePack: (String) -> Unit,
     onAddPack: (String) -> Unit,
+    onRemovePack: (String) -> Unit,
     onAtTop: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -567,7 +570,7 @@ private fun StickersTab(
     val primaryContainer = colorResource(R.color.hg_primary_container)
 
     val packs = remember(StickerStore.packsVersion) { StickerStore.packs(context) }
-    val regular = remember(packs) { packs.filter { !StickerStore.isEmojiPack(it) } }
+    val regular = remember(packs) { dedupePackSections(packs.filter { !StickerStore.isEmojiPack(it) }) }
 
     var recentIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var favoriteIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -625,6 +628,7 @@ private fun StickersTab(
                     emptyText = context.getString(R.string.picker_empty_state),
                     onStickerSelected = onStickerSelected,
                     onSharePack = onSharePack,
+                    onRemovePack = onRemovePack,
                     onAtTop = onAtTop
                 )
                 section == STICKER_FAVORITES -> MultiPackPage(
@@ -633,6 +637,7 @@ private fun StickersTab(
                     emptyText = context.getString(R.string.picker_empty_state),
                     onStickerSelected = onStickerSelected,
                     onSharePack = onSharePack,
+                    onRemovePack = onRemovePack,
                     onAtTop = onAtTop
                 )
                 section == STICKER_CATALOG -> CatalogPage(
@@ -674,6 +679,7 @@ private fun StickersTab(
                             },
                             onStickerSelected = onStickerSelected,
                             onSharePack = onSharePack,
+                            onRemovePack = onRemovePack,
                             onAtTop = onAtTop
                         )
                     }
@@ -681,6 +687,18 @@ private fun StickersTab(
             }
         }
     }
+}
+
+/** Hide duplicate section names: keep one chip per pack name, preferring an
+ *  installed pack over the built-in one so it can be deleted. */
+private fun dedupePackSections(packs: List<StickerStore.Pack>): List<StickerStore.Pack> {
+    val byName = LinkedHashMap<String, StickerStore.Pack>()
+    for (p in packs) {
+        val key = (p.name ?: "").trim().lowercase()
+        val prev = byName[key]
+        if (prev == null || (prev.builtIn && !p.builtIn)) byName[key] = p
+    }
+    return byName.values.toList()
 }
 
 @Composable
@@ -692,6 +710,7 @@ private fun SinglePackPage(
     onToggleFavorite: () -> Unit,
     onStickerSelected: (StickerItem) -> Unit,
     onSharePack: (String) -> Unit,
+    onRemovePack: (String) -> Unit,
     onAtTop: (Boolean) -> Unit
 ) {
     val gridState = rememberLazyGridState()
@@ -707,8 +726,10 @@ private fun SinglePackPage(
                 pack = pack,
                 isFavorite = isFavorite,
                 showFavorite = showFavorite,
+                canDelete = !pack.builtIn,
                 onToggleFavorite = onToggleFavorite,
-                onShare = { onSharePack(pack.name) }
+                onShare = { onSharePack(pack.name) },
+                onDelete = { onRemovePack(pack.name) }
             )
         }
         items(pack.items.size) { i ->
@@ -732,6 +753,7 @@ private fun MultiPackPage(
     emptyText: String,
     onStickerSelected: (StickerItem) -> Unit,
     onSharePack: (String) -> Unit,
+    onRemovePack: (String) -> Unit,
     onAtTop: (Boolean) -> Unit
 ) {
     if (packs.isEmpty()) {
@@ -752,8 +774,10 @@ private fun MultiPackPage(
                     pack = pack,
                     isFavorite = false,
                     showFavorite = false,
+                    canDelete = !pack.builtIn,
                     onToggleFavorite = {},
-                    onShare = { onSharePack(pack.name) }
+                    onShare = { onSharePack(pack.name) },
+                    onDelete = { onRemovePack(pack.name) }
                 )
             }
             items(pack.items.size) { i ->
@@ -776,8 +800,10 @@ private fun PackHeaderRow(
     pack: StickerStore.Pack,
     isFavorite: Boolean,
     showFavorite: Boolean,
+    canDelete: Boolean,
     onToggleFavorite: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val textColor = colorResource(R.color.hg_text)
     val textSecondary = colorResource(R.color.hg_text_2)
@@ -823,6 +849,18 @@ private fun PackHeaderRow(
                     fontSize = 11.sp,
                     maxLines = 1
                 )
+            }
+            if (canDelete) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { onDelete() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .semantics { contentDescription = "delete" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "✕", color = textSecondary, fontSize = 14.sp)
+                }
             }
         }
         val installsText = if (pack.installs > 0) {
