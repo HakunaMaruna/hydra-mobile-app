@@ -3290,6 +3290,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             // Compose-based picker (Hydra style, Telegram-like logic).
             if (composePickerPanel == null) {
                 composePickerPanel = findViewById(R.id.composePickerPanel);
+                if (composePickerPanel != null) {
+                    // Keep the bottom Emoji/Stickers tabs clear of the gesture/nav bar.
+                    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composePickerPanel, (v, insets) -> {
+                        androidx.core.graphics.Insets nav = insets.getInsets(
+                                androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                        v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), nav.bottom);
+                        return insets;
+                    });
+                    androidx.core.view.ViewCompat.requestApplyInsets(composePickerPanel);
+                }
             }
             if (composePickerPanel != null) {
                 if (pickerOpen) {
