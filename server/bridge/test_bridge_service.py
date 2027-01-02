@@ -89,6 +89,57 @@ class BridgeServiceMockFlowTests(unittest.TestCase):
         conn.close()
         return resp.status, json.loads(raw)
 
+    def test_resolve_space_slug_adopts_bridge_space_and_removes_empty_duplicate(self):
+        import sys
+        import types
+        removed = []
+        spaces = [
+            {"slug": "mx_1_space", "name": "Matrix", "description": "test",
+             "owner": "alice@localhost", "peers": []},
+            {"slug": "mx_2_space", "name": "Matrix",
+             "description": "Импортированные чаты Matrix (мост). Комнаты без E2EE.",
+             "owner": "alice@localhost", "peers": ["hydra-mx-a2-x@conference.localhost"]},
+            {"slug": "designlab_space", "name": "Design Lab", "description": "",
+             "owner": "alice@localhost", "peers": []},
+        ]
+        fake = types.ModuleType("hg_panel.spaces")
+        fake.list_spaces_for = lambda owner: list(spaces)
+        fake.remove_space = lambda owner, slug: (removed.append(slug) or {"slug": slug}, None)
+        fake.upsert_space = lambda owner, body: (body, None, None)
+        fake.set_space_photo = lambda *a, **k: (None, None)
+        pkg = sys.modules.get("hg_panel")
+        saved = sys.modules.get("hg_panel.spaces")
+        if pkg is None:
+            pkg = types.ModuleType("hg_panel")
+            sys.modules["hg_panel"] = pkg
+        sys.modules["hg_panel.spaces"] = fake
+        try:
+            slug = self.svc._resolve_space_slug(
+                "alice@localhost", {"id": 99, "provider": "matrix", "space_slug": "mx_1_space"})
+        finally:
+            if saved is None:
+                sys.modules.pop("hg_panel.spaces", None)
+            else:
+                sys.modules["hg_panel.spaces"] = saved
+        self.assertEqual(slug, "mx_2_space")
+        self.assertEqual(removed, ["mx_1_space"])
+
+    def test_two_matrix_accounts_get_distinct_room_jids(self):
+        aid1 = self.db.create_account("alice@localhost", "matrix", "u1", status="active")
+        aid2 = self.db.create_account("prada@localhost", "matrix", "u2", status="active")
+        key = "!SameRoom:localhost"
+        m1 = self.svc._map_dialogs_to_rooms(
+            {"id": aid1, "provider": "matrix", "space_slug": "mx_1_space"},
+            [{"id": key, "type": "group", "title": "R", "import_enabled": 1}],
+            "mx_1_space", provider="matrix")
+        m2 = self.svc._map_dialogs_to_rooms(
+            {"id": aid2, "provider": "matrix", "space_slug": "mx_2_space"},
+            [{"id": key, "type": "group", "title": "R", "import_enabled": 1}],
+            "mx_2_space", provider="matrix")
+        self.assertNotEqual(m1[0]["room_jid"], m2[0]["room_jid"])
+        self.assertIsNotNone(self.db.get_room_mapping(aid1, key))
+        self.assertIsNotNone(self.db.get_room_mapping(aid2, key))
+
     def test_health_and_status(self):
         status, data = self._request("GET", "/health")
         self.assertEqual(status, 200)

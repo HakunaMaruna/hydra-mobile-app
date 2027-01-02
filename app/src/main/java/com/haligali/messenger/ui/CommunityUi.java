@@ -63,13 +63,16 @@ public final class CommunityUi {
         }
     }
 
-    /** True for the private Telegram bridge space (slug tg_<id>_space). */
+    /** True for private bridge spaces (Telegram/Matrix/WhatsApp, slug <prefix>_<id>_space). */
     public static boolean isBridgeSpace(@Nullable CommunityStore.Community cm) {
         if (cm == null) return false;
         String slug = cm.slug == null ? "" : cm.slug.trim().toLowerCase(Locale.ROOT);
-        if (slug.startsWith("tg_") && slug.endsWith("_space")) return true;
+        boolean providerSlug = (slug.startsWith("tg_") || slug.startsWith("mx_") || slug.startsWith("wa_"))
+                && slug.endsWith("_space");
+        if (providerSlug) return true;
         String desc = cm.description == null ? "" : cm.description.toLowerCase(Locale.ROOT);
-        return desc.contains("telegram") && desc.contains("мост");
+        return desc.contains("мост") && (desc.contains("telegram")
+                || desc.contains("matrix") || desc.contains("whatsapp"));
     }
 
     /** True when the photo file starts with a GIF header. */

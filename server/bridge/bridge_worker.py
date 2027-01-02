@@ -70,6 +70,12 @@ from bridge_db import (
     set_room_title,
 )
 from tg_client import TelegramBridgeClient, TgClientError
+try:
+    from matrix_client import MatrixBridgeClient, MatrixBridgeError, MatrixAuthError
+except Exception:  # pragma: no cover
+    MatrixBridgeClient = None  # type: ignore
+    MatrixBridgeError = Exception  # type: ignore
+    MatrixAuthError = Exception  # type: ignore
 
 
 def log(*args: Any) -> None:
@@ -485,6 +491,52 @@ class TelegramAccount:
             log(f"account {self.id}: telegram read relay failed: {e!r}")
 
 
+class MatrixAccount:
+    """One active Matrix bridge account driven via Client-Server API."""
+
+    def __init__(self, acc: dict[str, Any], relay: "BridgeRelay"):
+        self.acc = acc
+        self.id = int(acc["id"])
+        self.owner_jid = str(acc.get("owner_jid") or "")
+        self.relay = relay
+        self.client: Any = None
+        self.ready = False
+        self.since = ""
+        self.member_names: dict[str, dict[str, str]] = {}
+        self.last_sync = 0.0
+
+    async def start(self) -> bool:
+        if MatrixBridgeClient is None:
+            return False
+        sess = get_session(self.id)
+        if not sess:
+            log(f"account {self.id}: matrix session missing, skipping")
+            return False
+        try:
+            sess_dict = json.loads(decrypt_text(sess["enc_blob"], sess["nonce"]))
+            self.client = MatrixBridgeClient(sess_dict)
+            info = await self.client.get_account_info()
+            if not info.get("ok"):
+                log(f"account {self.id}: matrix not authorized: {info.get('error')}")
+                return False
+            self.ready = True
+            log(f"account {self.id}: Matrix connected ({self.acc.get('external_user_id') or info.get('user_id')})")
+            return True
+        except Exception as e:
+            log(f"account {self.id}: Matrix start failed: {e!r}")
+            await self.stop()
+            return False
+
+    async def stop(self) -> None:
+        self.ready = False
+        self.client = None
+
+    async def send_text(self, ext: str, text: str) -> dict[str, Any]:
+        if not self.ready or self.client is None:
+            return {"ok": False, "error": "not_ready"}
+        return await self.client.send_text(ext, text)
+
+
 class XmppRelay(slixmpp.ClientXMPP):
     """XMPP connection used for MUC joins and relay messages."""
 
@@ -678,9 +730,12 @@ class BridgeRelay:
     def __init__(self):
         self.xmpp: XmppRelay | None = None
         self.accounts: dict[int, TelegramAccount] = {}
+        self.matrix_accounts: dict[int, MatrixAccount] = {}
         self.room_map: dict[str, dict[str, Any]] = {}
         self.mappings_by_account: dict[int, list[dict[str, Any]]] = collections.defaultdict(list)
         self.backfilled: set[tuple[int, str]] = set()
+        self.matrix_backfilled: set[tuple[int, str]] = set()
+        self.matrix_meta_checked: dict[tuple[int, str], float] = {}
         self._reload_lock = asyncio.Lock()
 
     async def safe_reload(self) -> None:
@@ -703,6 +758,9 @@ class BridgeRelay:
             active_telegram_ids = {
                 int(a["id"]) for a in accounts if str(a.get("provider") or "") == "telegram"
             }
+            active_matrix_ids = {
+                int(a["id"]) for a in accounts if str(a.get("provider") or "") == "matrix"
+            }
             # Stop accounts that are no longer active / were disconnected.
             for aid in list(self.accounts):
                 if aid not in active_telegram_ids:
@@ -710,6 +768,14 @@ class BridgeRelay:
                     await self.accounts.pop(aid).stop()
                     for key in [k for k in self.backfilled if k[0] == aid]:
                         self.backfilled.discard(key)
+            for aid in list(self.matrix_accounts):
+                if aid not in active_matrix_ids:
+                    log(f"account {aid}: stopping matrix (not active)")
+                    await self.matrix_accounts.pop(aid).stop()
+                    for key in [k for k in self.matrix_backfilled if k[0] == aid]:
+                        self.matrix_backfilled.discard(key)
+                    for key in [k for k in self.matrix_meta_checked if k[0] == aid]:
+                        self.matrix_meta_checked.pop(key, None)
 
             self.room_map = room_map
             self.mappings_by_account = by_account
@@ -730,6 +796,17 @@ class BridgeRelay:
                 ta = TelegramAccount(acc, self)
                 if await ta.start():
                     self.accounts[aid] = ta
+
+            # Ensure Matrix clients are connected.
+            for acc in accounts:
+                if str(acc.get("provider") or "") != "matrix":
+                    continue
+                aid = int(acc["id"])
+                if aid in self.matrix_accounts:
+                    continue
+                ma = MatrixAccount(acc, self)
+                if await ma.start():
+                    self.matrix_accounts[aid] = ma
 
             # Keep room titles and photos in sync with Telegram (same name/avatar).
             if xmpp is not None and xmpp.ready.is_set():
@@ -763,6 +840,46 @@ class BridgeRelay:
                             await self.backfill(ta, m)
                         except Exception as e:
                             log(f"account {aid}: backfill {ext} failed: {e!r}")
+
+            # Matrix: title/avatar metadata, recent history, then live sync.
+            if xmpp is not None and xmpp.ready.is_set():
+                for aid, ma in list(self.matrix_accounts.items()):
+                    if not ma.ready:
+                        continue
+                    for m in by_account.get(aid, []):
+                        room = str(m.get("room_jid") or "").strip().lower()
+                        if room not in xmpp.joined:
+                            continue
+                        ext = str(m.get("external_chat_id") or "").strip()
+                        key = (aid, ext)
+                        now = time.monotonic()
+                        if now - self.matrix_meta_checked.get(key, 0.0) < 300.0:
+                            continue
+                        try:
+                            await self.sync_matrix_room_metadata(ma, m)
+                        except Exception as e:
+                            log(f"account {aid}: matrix metadata {ext} failed: {e!r}")
+                        # Throttle even failures so a slow/broken vCard store
+                        # cannot stall the whole relay loop.
+                        self.matrix_meta_checked[key] = now
+                    if BACKFILL_LIMIT > 0:
+                        for m in by_account.get(aid, []):
+                            room = str(m.get("room_jid") or "").strip().lower()
+                            if room not in xmpp.joined:
+                                continue
+                            ext = str(m.get("external_chat_id") or "").strip()
+                            key = (aid, ext)
+                            if not ext or key in self.matrix_backfilled:
+                                continue
+                            self.matrix_backfilled.add(key)
+                            try:
+                                await self.backfill_matrix(ma, m)
+                            except Exception as e:
+                                log(f"account {aid}: matrix backfill {ext} failed: {e!r}")
+                    try:
+                        await self.sync_matrix_live(ma)
+                    except Exception as e:
+                        log(f"account {aid}: matrix sync failed: {e!r}")
 
     @staticmethod
     def _entity_title(entity: Any) -> str:
@@ -1107,6 +1224,136 @@ class BridgeRelay:
         if sent:
             log(f"account {ta.id}: backfilled {sent} message(s) into {room}")
 
+    async def sync_matrix_room_metadata(self, ma: MatrixAccount, mapping: dict[str, Any]) -> bool:
+        """Mirror Matrix room title/avatar into the corresponding MUC room."""
+        ext = str(mapping.get("external_chat_id") or "").strip()
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        if not ext or not room or ma.client is None:
+            return False
+        state = await ma.client.get_room_state(ext)
+        if not state.get("ok"):
+            log(f"account {ma.id}: matrix room state failed {ext}: {state.get('error')}")
+            return False
+        if state.get("is_space") or state.get("encrypted"):
+            # Only unencrypted regular rooms are bridged.
+            return True
+        names = state.get("member_names")
+        if isinstance(names, dict):
+            ma.member_names[ext] = {str(k): str(v) for k, v in names.items()}
+        title = str(state.get("title") or "").strip()
+        if title and title != str(mapping.get("title") or ""):
+            try:
+                from bridge_xmpp import ensure_muc_room
+                await asyncio.to_thread(ensure_muc_room, room, ma.owner_jid, title)
+                set_room_title(ma.id, ext, title)
+                mapping["title"] = title
+                log(f"account {ma.id}: matrix room title updated {ext}: {title!r}")
+            except Exception as e:
+                log(f"account {ma.id}: matrix title update failed {ext}: {e!r}")
+        avatar_url = str(state.get("avatar_url") or "").strip()
+        marker = f"mx:{avatar_url}" if avatar_url else "mx:none"
+        if marker == str(mapping.get("avatar_url") or ""):
+            return True
+        data: bytes | None = None
+        if avatar_url:
+            dl = await ma.client.download_mxc(avatar_url, thumbnail=True)
+            if not dl.get("ok") or not dl.get("data"):
+                log(f"account {ma.id}: matrix avatar download failed {ext}: {dl.get('error')}")
+                return False
+            data = dl["data"]
+        log(f"account {ma.id}: matrix room photo {ext} bytes={len(data) if data else 0}")
+        if self.xmpp is not None and await self.xmpp.set_room_vcard_photo(room, data):
+            set_room_avatar(ma.id, ext, marker)
+            mapping["avatar_url"] = marker
+            log(f"account {ma.id}: matrix room photo updated {ext} bytes={len(data) if data else 0}")
+            return True
+        return False
+
+    async def backfill_matrix(self, ma: MatrixAccount, mapping: dict[str, Any]) -> None:
+        ext = str(mapping.get("external_chat_id") or "").strip()
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        if not ext or not room or ma.client is None:
+            return
+        res = await ma.client.get_room_messages(ext, limit=max(1, BACKFILL_LIMIT))
+        if not res.get("ok"):
+            log(f"account {ma.id}: matrix history failed {ext}: {res.get('error')}")
+            return
+        names = ma.member_names.get(ext, {})
+        sent = 0
+        for msg in res.get("messages") or []:
+            event_id = str(msg.get("event_id") or "").strip()
+            body = str(msg.get("body") or "").strip()
+            if not event_id or not body:
+                continue
+            if has_message(ma.id, ext, event_id, "in"):
+                continue
+            sender = str(msg.get("sender") or "")
+            ts = int(msg.get("ts") or 0) or None
+            author = names.get(sender) or sender.split(":", 1)[0].lstrip("@")
+            stanza_id = uuid.uuid4().hex
+            if await self.xmpp.send_room(room, body, stanza_id=stanza_id,
+                                         delay_ts=ts, author_name=author):
+                record_message(ma.id, ext, event_id, "in", xmpp_id=stanza_id,
+                               sender_external=sender, ts=ts)
+                sent += 1
+        if sent:
+            log(f"account {ma.id}: matrix backfilled {sent} message(s) into {room}")
+
+    async def sync_matrix_live(self, ma: MatrixAccount) -> None:
+        now = time.monotonic()
+        if now - ma.last_sync < 2.0:
+            return
+        ma.last_sync = now
+        if ma.client is None:
+            return
+        res = await ma.client.sync_once(ma.since, timeout=0)
+        if not res.get("ok"):
+            log(f"account {ma.id}: matrix sync error: {res.get('error')}")
+            return
+        next_batch = str(res.get("next_batch") or "")
+        if not ma.since:
+            # First sync establishes the cursor; history is handled by backfill.
+            ma.since = next_batch
+            return
+        ma.since = next_batch or ma.since
+        joined = (res.get("rooms") or {}).get("join") or {}
+        mappings = {str(m.get("external_chat_id") or ""): m
+                    for m in self.mappings_by_account.get(ma.id, [])}
+        for room_id, info in joined.items():
+            mapping = mappings.get(str(room_id))
+            if mapping is None or not isinstance(info, dict):
+                continue
+            room = str(mapping.get("room_jid") or "").strip().lower()
+            timeline = info.get("timeline") if isinstance(info.get("timeline"), dict) else {}
+            events = timeline.get("events") if isinstance(timeline.get("events"), list) else []
+            names = ma.member_names.get(str(room_id), {})
+            for ev in events:
+                if not isinstance(ev, dict) or ev.get("type") != "m.room.message":
+                    continue
+                content = ev.get("content") if isinstance(ev.get("content"), dict) else {}
+                msgtype = str(content.get("msgtype") or "")
+                if msgtype not in ("m.text", "m.notice", "m.emote"):
+                    continue
+                rel = content.get("m.relates_to") if isinstance(content.get("m.relates_to"), dict) else {}
+                if rel.get("rel_type") == "m.replace":
+                    continue
+                sender = str(ev.get("sender") or "")
+                if sender == ma.client.user_id:
+                    continue
+                body = str(content.get("body") or "").strip()
+                event_id = str(ev.get("event_id") or "").strip()
+                if not body or not event_id:
+                    continue
+                if has_message(ma.id, str(room_id), event_id, "in"):
+                    continue
+                ts = int(ev.get("origin_server_ts") or 0) // 1000 or None
+                author = names.get(sender) or sender.split(":", 1)[0].lstrip("@")
+                stanza_id = uuid.uuid4().hex
+                if await self.xmpp.send_room(room, body, stanza_id=stanza_id,
+                                             author_name=author):
+                    record_message(ma.id, str(room_id), event_id, "in",
+                                   xmpp_id=stanza_id, sender_external=sender, ts=ts)
+
     async def format_telegram_body(self, msg, mapping: dict[str, Any]) -> str:
         text = (getattr(msg, "message", None) or "").strip()
         if not text:
@@ -1389,11 +1636,27 @@ class BridgeRelay:
             op = "poll"
         elif text.startswith("HGVOTE1:"):
             op = "vote"
+        ma = self.matrix_accounts.get(aid)
+        if ta is None and ma is not None and ma.ready:
+            if is_media or HG_CONTROL_RE.match(text):
+                log(f"XMPP->Matrix ignored unsupported control/media ({room})")
+                return
+            res = await ma.send_text(ext, text)
+            if not res.get("ok"):
+                log(f"XMPP->Matrix failed ({room} -> {ext}): {res.get('error')}")
+                await self._send_bridge_error(room, stanza_id, op, res.get("error") or "send_failed")
+                return
+            try:
+                record_message(aid, ext, str(res.get("event_id") or ""), "out",
+                               xmpp_id=stanza_id)
+            except Exception:
+                pass
+            return
         if ta is None or not ta.ready:
-            log(f"XMPP message for {room} ignored: Telegram account {aid} is not ready")
+            log(f"XMPP message for {room} ignored: account {aid} is not ready")
             if op != "read":
                 try:
-                    await self._send_bridge_error(room, stanza_id, op, "telegram_not_connected")
+                    await self._send_bridge_error(room, stanza_id, op, "bridge_not_connected")
                 except Exception:
                     pass
             return

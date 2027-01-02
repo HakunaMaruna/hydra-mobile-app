@@ -407,13 +407,17 @@ def delete_session(account_id: int) -> None:
 
 # --- room mapping ---
 
-def deterministic_room_jid(provider: str, chat_type: str, chat_id: str, domain: str = "conference.localhost") -> str:
+def deterministic_room_jid(provider: str, chat_type: str, chat_id: str,
+                           domain: str = "conference.localhost",
+                           account_id: int | None = None) -> str:
     """Deterministic room JID for a bridged external chat.
 
-    Examples:
+    Examples (without account_id, legacy format):
       telegram/user/12345 -> hydra-tg-u12345@conference.localhost
       telegram/channel/777 -> hydra-tg-ch777@conference.localhost
-      telegram/chat/888    -> hydra-tg-c888@conference.localhost
+    With account_id the localpart includes the bridge account and a short hash
+    of the original chat id, so the same Matrix room linked to two accounts
+    never collides in bridge_room_map.UNIQUE(room_jid).
     """
     provider = (provider or "").strip().lower()
     chat_type = (chat_type or "").strip().lower()
@@ -428,7 +432,11 @@ def deterministic_room_jid(provider: str, chat_type: str, chat_id: str, domain: 
     safe_id = "".join(ch for ch in chat_id if ch.isalnum() or ch in ("-", "_"))
     if not safe_id:
         safe_id = "unknown"
-    return f"hydra-{pfx}-{tfx}{safe_id}@{domain}"
+    if account_id is None:
+        return f"hydra-{pfx}-{tfx}{safe_id}@{domain}"
+    import hashlib
+    digest = hashlib.sha256(f"{provider}:{chat_type}:{chat_id}".encode("utf-8")).hexdigest()[:10]
+    return f"hydra-{pfx}-a{int(account_id)}-{tfx}{safe_id[:32]}-{digest}@{domain}"
 
 
 def upsert_room_mapping(account_id: int, external_chat_id: str, room_jid: str,
@@ -438,42 +446,48 @@ def upsert_room_mapping(account_id: int, external_chat_id: str, room_jid: str,
     init_db()
     now = _now()
     with _LOCK, contextlib.closing(_connect()) as conn:
-        try:
-            conn.execute(
-                """
-                INSERT INTO bridge_room_map(account_id, external_chat_id, external_chat_type, room_jid, space_slug,
-                                            title, avatar_url, sync_enabled, import_enabled, last_sync_ts, created_at, updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,0,?,?)
-                ON CONFLICT(account_id, external_chat_id) DO UPDATE SET
-                    external_chat_type=excluded.external_chat_type,
-                    room_jid=excluded.room_jid,
-                    space_slug=excluded.space_slug,
-                    title=excluded.title,
-                    avatar_url=CASE WHEN excluded.avatar_url <> '' THEN excluded.avatar_url ELSE bridge_room_map.avatar_url END,
-                    import_enabled=excluded.import_enabled,
-                    updated_at=excluded.updated_at
-                """,
-                (account_id, str(external_chat_id), external_chat_type, room_jid, space_slug,
-                 title, avatar_url, 1, int(import_enabled), now, now),
-            )
-        except Exception:
-            existing = conn.execute(
-                "SELECT id FROM bridge_room_map WHERE room_jid=?", (room_jid,)
-            ).fetchone()
-            if existing:
-                conn.execute(
-                    "UPDATE bridge_room_map SET title=?, import_enabled=?, updated_at=? WHERE id=?",
-                    (title, int(import_enabled), now, int(existing["id"])),
-                )
-                conn.commit()
-                return int(existing["id"])
-            raise
-        row = conn.execute(
-            "SELECT id FROM bridge_room_map WHERE account_id=? AND external_chat_id=?",
+        existing = conn.execute(
+            "SELECT * FROM bridge_room_map WHERE account_id=? AND external_chat_id=?",
             (account_id, str(external_chat_id)),
         ).fetchone()
+        if existing:
+            # Keep the account's existing GID stable: renaming it would orphan
+            # the MUC room and break clients already joined to it.
+            room_jid = str(existing["room_jid"] or room_jid)
+            conn.execute(
+                """
+                UPDATE bridge_room_map SET
+                    external_chat_type=?, space_slug=?, title=?,
+                    avatar_url=CASE WHEN ? <> '' THEN ? ELSE avatar_url END,
+                    import_enabled=?, updated_at=?
+                WHERE id=?
+                """,
+                (external_chat_type, space_slug, title, avatar_url, avatar_url,
+                 int(import_enabled), now, int(existing["id"])),
+            )
+            conn.commit()
+            return int(existing["id"])
+        clash = conn.execute(
+            "SELECT id, account_id FROM bridge_room_map WHERE room_jid=?", (room_jid,)
+        ).fetchone()
+        if clash:
+            # Never mutate another bridge account's mapping. Caller uses
+            # account-scoped deterministic JIDs so this should not happen for
+            # new mappings; surface it instead of silently losing a chat.
+            raise ValueError(
+                f"room_jid_conflict:{room_jid}:account={int(clash['account_id'])}"
+            )
+        cur = conn.execute(
+            """
+            INSERT INTO bridge_room_map(account_id, external_chat_id, external_chat_type, room_jid, space_slug,
+                                        title, avatar_url, sync_enabled, import_enabled, last_sync_ts, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,0,?,?)
+            """,
+            (account_id, str(external_chat_id), external_chat_type, room_jid, space_slug,
+             title, avatar_url, 1, int(import_enabled), now, now),
+        )
         conn.commit()
-        return int(row["id"]) if row else 0
+        return int(cur.lastrowid or 0)
 
 
 def get_room_mapping(account_id: int, external_chat_id: str) -> dict[str, Any] | None:

@@ -1158,9 +1158,10 @@ public final class ChatStore {
     }
 
     /**
-     * Imported Telegram chats (hydra-tg-*@conference.*) are ordinary MUC groups:
-     * they are never broadcast channels, so they must not be read-only or show
-     * comment threads. Coerce every write so stale callers cannot poison them.
+     * Imported bridge chats (hydra-{tg,mx,wa}-*@conference.*) are ordinary MUC
+     * groups: they are never broadcast channels, so they must not be read-only
+     * or show comment threads. Coerce every write so stale callers cannot
+     * poison them.
      */
     public static boolean isBridgePeer(@Nullable String peer) {
         if (peer == null) return false;
@@ -1171,7 +1172,10 @@ public final class ChatStore {
         if (at <= 0 || at >= bare.length() - 1) return false;
         String local = bare.substring(0, at).toLowerCase(java.util.Locale.ROOT);
         String domain = bare.substring(at + 1).toLowerCase(java.util.Locale.ROOT);
-        return local.startsWith("hydra-tg-") && domain.startsWith("conference.");
+        boolean bridgeLocal = local.startsWith("hydra-tg-")
+                || local.startsWith("hydra-mx-")
+                || local.startsWith("hydra-wa-");
+        return bridgeLocal && domain.startsWith("conference.");
     }
 
     public static synchronized void setType(@NonNull String peer, @NonNull com.haligali.messenger.model.ChatType type) {

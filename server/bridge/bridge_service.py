@@ -39,6 +39,7 @@ from bridge_db import (
     get_account_for_owner,
     get_login_state,
     get_or_create_account,
+    get_room_mapping,
     get_session,
     list_accounts,
     list_dialog_cache,
@@ -207,18 +208,97 @@ def _space_slug_for_account(acc: dict[str, Any]) -> str:
     return f"{pfx}_{int(acc.get('id') or 0)}_space"
 
 
+def _space_name_for_provider(provider: str) -> str:
+    return "Matrix" if (provider or "").strip().lower() == "matrix" else "Telegram"
+
+
+def _resolve_space_slug(owner_jid: str, account: dict[str, Any]) -> str:
+    """Pick one canonical private space per owner+provider and drop empty duplicates.
+
+    Reuses the account's saved slug, then an existing owned bridge space for the
+    same provider. This keeps account re-links / stale slugs from creating a
+    second "Matrix"/"Telegram" space. Empty provider-prefixed duplicates owned by
+    the same user are removed after a canonical space is found.
+    """
+    provider = str(account.get("provider") or "telegram").strip().lower()
+    pfx = _provider_prefix(provider)
+    space_name = _space_name_for_provider(provider)
+    fallback = _space_slug_for_account(account)
+    try:
+        if "/opt/haligali-server-admin" not in sys.path:
+            sys.path.insert(0, "/opt/haligali-server-admin")
+        from hg_panel.spaces import list_spaces_for, remove_space  # type: ignore
+        spaces = list_spaces_for(owner_jid) or []
+    except Exception:
+        return fallback
+    owner_lower = (owner_jid or "").strip().lower()
+
+    def owned(s: dict[str, Any]) -> bool:
+        if str(s.get("owner") or "").strip().lower() != owner_lower:
+            return False
+        slug = str(s.get("slug") or "").strip().lower()
+        return slug.startswith(pfx + "_") and slug.endswith("_space")
+
+    def bridge_like(s: dict[str, Any]) -> bool:
+        desc = str(s.get("description") or "").strip().lower()
+        return "мост" in desc
+
+    def slug_of(s: dict[str, Any]) -> str:
+        return str(s.get("slug") or "").strip().lower()
+
+    candidates = [s for s in spaces if owned(s)]
+    saved = str(account.get("space_slug") or "").strip().lower()
+    saved_space = next((s for s in candidates if slug_of(s) == saved), None)
+    with_peers = [s for s in candidates if s.get("peers")]
+    marked = [s for s in candidates if bridge_like(s)]
+    chosen: dict[str, Any] | None = None
+    if saved_space is not None and saved_space.get("peers"):
+        chosen = saved_space
+    if chosen is None and with_peers:
+        chosen = next((s for s in with_peers if bridge_like(s)), with_peers[0])
+    if chosen is None and saved_space is not None and bridge_like(saved_space):
+        chosen = saved_space
+    if chosen is None and marked:
+        chosen = marked[0]
+    if chosen is None and saved_space is not None:
+        chosen = saved_space
+    if chosen is None and candidates:
+        chosen = candidates[0]
+    canonical = slug_of(chosen) if chosen is not None else fallback
+
+    # Remove own empty duplicate provider spaces only (never spaces with
+    # chats, and never unrelated non-provider spaces like Design Lab).
+    for s in candidates:
+        slug = str(s.get("slug") or "").strip().lower()
+        if slug == canonical:
+            continue
+        if s.get("peers"):
+            continue
+        try:
+            remove_space(owner_jid, slug)
+        except Exception:
+            pass
+    return canonical
+
+
 def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]],
                           space_slug: str = "", provider: str | None = None) -> list[dict[str, Any]]:
     provider = (provider or str(acc.get("provider") or "telegram")).strip().lower()
+    aid = int(acc["id"])
     mappings = []
     for d in dialogs:
         chat_id = str(d.get("id") or d.get("external_chat_id") or "").strip()
         if not chat_id:
             continue
         chat_type = str(d.get("type") or d.get("external_chat_type") or "chat")
-        room_jid = deterministic_room_jid(provider, chat_type, chat_id, DOMAIN_MUC)
+        existing = get_room_mapping(aid, chat_id)
+        if existing and existing.get("room_jid"):
+            room_jid = str(existing["room_jid"])
+        else:
+            room_jid = deterministic_room_jid(
+                provider, chat_type, chat_id, DOMAIN_MUC, account_id=aid)
         upsert_room_mapping(
-            account_id=int(acc["id"]),
+            account_id=aid,
             external_chat_id=chat_id,
             external_chat_type=chat_type,
             room_jid=room_jid,
@@ -271,7 +351,7 @@ def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[di
     """
     result = {"space": None, "rooms_created": 0, "errors": []}
     provider = str(account.get("provider") or "telegram").strip().lower()
-    slug = _space_slug_for_account(account)
+    slug = _resolve_space_slug(owner_jid, account)
     enabled_mappings = [m for m in mappings[:200] if m.get("import_enabled", True) and m.get("room_jid")]
 
     # 1) Ensure MUC rooms exist and are configured before adding them to the space.
@@ -314,10 +394,9 @@ def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[di
         else:
             result["space"] = sp
             set_account_space(int(account["id"]), slug)
-            if provider == "telegram":
-                photo_err = _sync_space_photo(owner_jid, slug, account)
-                if photo_err:
-                    result["errors"].append(photo_err)
+            photo_err = _sync_space_photo(owner_jid, slug, account)
+            if photo_err:
+                result["errors"].append(photo_err)
     except Exception as e:
         result["errors"].append(f"space:{e}")
     return result
@@ -732,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
                     "space": side.get("space"),
                     "rooms_created": side.get("rooms_created", 0),
                     "side_errors": side.get("errors", []),
-                    "note": "Sync: selected dialogs mapped to MUC rooms and private Telegram space; relay worker mirrors messages both ways.",
+                    "note": f"Sync: selected dialogs mapped to MUC rooms and private {space_slug}; relay worker mirrors messages both ways.",
                 })
 
             if parsed.path in ("/dialogs/join", "/dialogs/create"):
