@@ -583,9 +583,16 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         for (com.haligali.messenger.util.ChatFolder f : folders) {
             boolean in = f.includesExplicitly(c.peer);
             TextView row = new TextView(this);
-            row.setText((in ? "✓  " : "") + (f.icon.isEmpty() ? "" : f.icon + " ") + f.name);
+            String rowLabel = (in ? "✓  " : "") + f.name;
+            if (FolderIcons.isVector(f.icon)) {
+                row.setText(FolderIcons.labelWithIcon(this, f.icon, rowLabel,
+                        getResources().getColor(R.color.text_primary)));
+            } else {
+                row.setText((in ? "✓  " : "") + (f.icon.isEmpty() ? "" : f.icon + "  ") + f.name);
+            }
             row.setTextSize(15f);
             row.setTextColor(getResources().getColor(R.color.text_primary));
+            row.setContentDescription(rowLabel);
             row.setPadding(dp(12), dp(12), dp(12), dp(12));
             row.setBackgroundResource(R.drawable.tab_ripple);
             row.setOnClickListener(v -> {
