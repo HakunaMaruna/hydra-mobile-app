@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:minHeight="64dp"
+        android:background="@android:color/transparent" android:paddingTop="8dp" android:paddingBottom="8dp">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle"
+            android:contentDescription="@string/back" android:padding="13dp"
+            android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
+        <TextView android:id="@+id/statsTitle" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/room_stats_title" android:textColor="@color/text_primary"
+            android:textAppearance="@style/TextAppearance.HG.H2"/>
+    </LinearLayout>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ProgressBar android:id="@+id/statsLoading" android:layout_width="36dp" android:layout_height="36dp"
+            android:layout_gravity="center" android:indeterminateTint="@color/hg_accent"/>
+
+        <ScrollView android:id="@+id/statsContent" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:clipToPadding="false" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
+                android:paddingBottom="24dp">
+
+                <TextView android:id="@+id/statsRoomName" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                    android:textColor="@color/text_primary"
+                    android:textAppearance="@style/TextAppearance.HG.H1"/>
+                <TextView android:id="@+id/statsSubtitle" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                    android:textColor="@color/text_secondary"
+                    android:textAppearance="@style/TextAppearance.HG.Body"/>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp" android:orientation="vertical"
+                    android:background="@drawable/bg_card" android:padding="18dp">
+                    <TextView android:id="@+id/statsAudienceLabel" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:text="@string/room_stats_subscribers"
+                        android:textColor="@color/text_secondary"
+                        android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                    <TextView android:id="@+id/statsAudienceValue" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                        android:textColor="@color/text_primary" android:textSize="34sp"
+                        android:textStyle="bold"/>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:orientation="vertical"
+                        android:background="@drawable/bg_card" android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/room_stats_posts" android:textColor="@color/text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        <TextView android:id="@+id/statsPosts" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:textColor="@color/text_primary" android:textSize="24sp"
+                            android:textStyle="bold"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:layout_marginStart="12dp"
+                        android:orientation="vertical" android:background="@drawable/bg_card"
+                        android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/room_stats_views" android:textColor="@color/text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        <TextView android:id="@+id/statsViews" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:textColor="@color/text_primary" android:textSize="24sp"
+                            android:textStyle="bold"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:orientation="vertical"
+                        android:background="@drawable/bg_card" android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/room_stats_avg_views" android:textColor="@color/text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        <TextView android:id="@+id/statsAvgViews" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:textColor="@color/text_primary" android:textSize="24sp"
+                            android:textStyle="bold"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:layout_marginStart="12dp"
+                        android:orientation="vertical" android:background="@drawable/bg_card"
+                        android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/room_stats_reactions" android:textColor="@color/text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        <TextView android:id="@+id/statsReactions" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:textColor="@color/text_primary" android:textSize="24sp"
+                            android:textStyle="bold"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:orientation="vertical"
+                        android:background="@drawable/bg_card" android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/room_stats_comments" android:textColor="@color/text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        <TextView android:id="@+id/statsComments" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:textColor="@color/text_primary" android:textSize="24sp"
+                            android:textStyle="bold"/>
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:layout_marginStart="12dp"
+                        android:orientation="vertical" android:background="@drawable/bg_card"
+                        android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/room_stats_media" android:textColor="@color/text_secondary"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                        <TextView android:id="@+id/statsMedia" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                            android:textColor="@color/text_primary" android:textSize="24sp"
+                            android:textStyle="bold"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" android:orientation="vertical"
+                    android:background="@drawable/bg_card" android:padding="16dp">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/room_stats_activity" android:textColor="@color/text_primary"
+                        android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
+                    <TextView android:id="@+id/statsActivityEmpty" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                        android:text="@string/room_stats_activity_empty"
+                        android:textColor="@color/text_secondary"
+                        android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                        android:visibility="gone"/>
+                    <LinearLayout android:id="@+id/statsWeekBars" android:layout_width="match_parent"
+                        android:layout_height="140dp" android:layout_marginTop="12dp"
+                        android:orientation="horizontal" android:gravity="bottom"/>
+                    <LinearLayout android:id="@+id/statsWeekLabels" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                        android:orientation="horizontal"/>
+                </LinearLayout>
+
+                <TextView android:id="@+id/statsNote" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="14dp"
+                    android:gravity="center" android:text="@string/room_stats_note"
+                    android:textColor="@color/text_tertiary"
+                    android:textAppearance="@style/TextAppearance.HG.Caption"/>
+            </LinearLayout>
+        </ScrollView>
+
+        <TextView android:id="@+id/statsEmpty" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_gravity="center"
+            android:padding="32dp" android:gravity="center"
+            android:text="@string/room_stats_empty" android:textColor="@color/text_secondary"
+            android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
+    </FrameLayout>
+</LinearLayout>

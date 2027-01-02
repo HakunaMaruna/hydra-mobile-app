@@ -80,6 +80,7 @@ public class RoomProfileActivity extends BaseActivity {
     private TextView membersRowTitle;
     private TextView membersRowSubtitle;
     private View settingsRow;
+    private View statsRow;
     private TextView settingsRowTitle;
     private LinearLayout mediaTabs;
     private LinearLayout mediaContainer;
@@ -122,6 +123,7 @@ public class RoomProfileActivity extends BaseActivity {
         membersRowTitle = findViewById(R.id.membersRowTitle);
         membersRowSubtitle = findViewById(R.id.membersRowSubtitle);
         settingsRow = findViewById(R.id.settingsRow);
+        statsRow = findViewById(R.id.statsRow);
         settingsRowTitle = findViewById(R.id.settingsRowTitle);
         mediaTabs = findViewById(R.id.mediaTabs);
         mediaContainer = findViewById(R.id.mediaContainer);
@@ -143,6 +145,13 @@ public class RoomProfileActivity extends BaseActivity {
             startActivity(i);
         });
         settingsRow.setOnClickListener(v -> openSettings());
+        statsRow.setOnClickListener(v -> {
+            Intent i = new Intent(this, ChannelStatsActivity.class);
+            i.putExtra(ChannelStatsActivity.EXTRA_JID, roomJid);
+            i.putExtra(ChannelStatsActivity.EXTRA_TITLE, title);
+            i.putExtra(ChannelStatsActivity.EXTRA_MEMBER_COUNT, memberCount);
+            startActivity(i);
+        });
 
         membersRowTitle.setText(isGroup ? R.string.group_members_title : R.string.room_members_title_subscribers);
         settingsRowTitle.setText(isGroup ? R.string.group_settings_title : R.string.channel_settings_title);
@@ -261,6 +270,7 @@ public class RoomProfileActivity extends BaseActivity {
                 View edit = findViewById(R.id.editButton);
                 if (edit != null) edit.setVisibility(admin ? View.VISIBLE : View.GONE);
                 settingsRow.setVisibility(admin ? View.VISIBLE : View.GONE);
+                statsRow.setVisibility(admin ? View.VISIBLE : View.GONE);
                 membersRow.setVisibility(isGroup || admin ? View.VISIBLE : View.GONE);
                 bindTypeInfo();
                 bindMembersSubtitle();

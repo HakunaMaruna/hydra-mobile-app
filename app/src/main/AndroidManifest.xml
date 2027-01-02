@@ -311,6 +311,7 @@
         <activity android:name=".ui.ChannelSettingsActivity" android:exported="false" android:label="@string/channel_settings_title" />
         <activity android:name=".ui.RoomMembersActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.RoomProfileActivity" android:exported="false"/>
+        <activity android:name=".ui.ChannelStatsActivity" android:exported="false" android:label="@string/room_stats_title"/>
         <activity android:name=".ui.GroupPermissionsActivity" android:exported="false"/>
         <activity android:name=".ui.RemovedUsersActivity" android:exported="false"/>
 

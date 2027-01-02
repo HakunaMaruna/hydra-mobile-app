@@ -138,6 +138,25 @@
                 <View android:layout_width="match_parent" android:layout_height="1dp"
                     android:background="@color/divider" android:layout_marginStart="38dp"/>
 
+                <LinearLayout android:id="@+id/statsRow" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="horizontal"
+                    android:gravity="center_vertical" android:minHeight="60dp"
+                    android:clickable="true" android:focusable="true"
+                    android:background="?attr/selectableItemBackground" android:visibility="gone">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                        android:src="@drawable/ic_eye" android:tint="@color/text_secondary"
+                        android:contentDescription="@null"/>
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:layout_marginStart="14dp"
+                        android:text="@string/room_profile_statistics"
+                        android:textColor="@color/text_primary"
+                        android:textAppearance="@style/TextAppearance.HG.Body"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:background="@color/divider" android:layout_marginStart="38dp"/>
+
                 <LinearLayout android:id="@+id/settingsRow" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:orientation="horizontal"
                     android:gravity="center_vertical" android:minHeight="60dp"
