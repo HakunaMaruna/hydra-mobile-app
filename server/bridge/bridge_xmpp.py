@@ -31,6 +31,31 @@ def ensure_muc_room(room_jid: str, owner_jid: str, title: str = "") -> dict[str,
         name, service = room_jid.split("@", 1)
     else:
         name, service = room_jid, MUC_SERVICE
+    # Fast path: delegate whole setup to msc helper in one SSH call.
+    import base64 as _b64, json as _json, subprocess as _sp
+    payload = _json.dumps({
+        "room_jid": room_jid,
+        "owner_jid": owner_jid,
+        "title": title,
+        "bot_jid": BOT_JID,
+        "domain": DOMAIN,
+        "muc_service": MUC_SERVICE,
+    })
+    b64 = _b64.b64encode(payload.encode("utf-8")).decode("ascii")
+    helper = "/opt/haligali-server-admin/hg_panel/bridge_room_helper.py"
+    remote = ("tmp=$(mktemp /tmp/br.XXXXXX); printf %s " + b64 +
+              " | base64 -d > $tmp; sudo -n python3 " + helper +
+              " < $tmp; rc=$?; rm -f $tmp; exit $rc")
+    try:
+        proc = _sp.run(
+            ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "msc", remote],
+            capture_output=True, text=True, timeout=30,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return {"ok": True, "code": 0, "out": "helper"}
+    except Exception:
+        pass
+    # Fallback: individual ejabberdctl calls.
     # create_room Name Service Host; existing room is fine (idempotent sync).
     res = _run(["create_room", name, service, DOMAIN])
     out_low = str(res.get("out") or "").lower()

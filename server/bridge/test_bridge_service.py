@@ -12,6 +12,7 @@ def _reset_modules(tmp_db: str):
     os.environ["HG_BRIDGE_DB"] = tmp_db
     os.environ["HG_BRIDGE_KEY"] = "test-secret-key"
     os.environ["BRIDGE_TG_MOCK"] = "1"
+    os.environ["BRIDGE_MX_MOCK"] = "1"
     # reload db
     import bridge_db as db
     db._READY = False
@@ -32,6 +33,37 @@ class BridgeServiceMockFlowTests(unittest.TestCase):
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
+
+    def test_matrix_mock_flow(self):
+        # start
+        status, data = self._request("POST", "/link/start", {
+            "owner_jid": "alice@localhost",
+            "provider": "matrix",
+            "homeserver": "https://matrix.org",
+            "username": "alice",
+            "password": "secret",
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["provider"], "matrix")
+        # dialogs
+        status, data = self._request("GET", "/dialogs?owner_jid=alice@localhost&provider=matrix&refresh=1")
+        self.assertEqual(status, 200)
+        dialogs = data["dialogs"]
+        self.assertTrue(any(d["external_chat_type"] != "space" for d in dialogs))
+        self.assertFalse(any(d["external_chat_type"] == "space" for d in dialogs))
+        ids = [d["external_chat_id"] for d in dialogs if d["external_chat_type"] != "space"][:2]
+        # sync
+        status, data = self._request("POST", "/sync", {
+            "owner_jid": "alice@localhost",
+            "provider": "matrix",
+            "chat_ids": ids,
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["mappings_count"], len(ids))
+        # space may be None in local test env (no hg_panel); ensure no crash
+        self.assertTrue(data.get("space") is None or isinstance(data.get("space"), dict))
 
     def tearDown(self):
         self.server.shutdown()
