@@ -453,7 +453,10 @@ private fun buildRecentEmojiItems(context: Context, emojiPacks: List<StickerStor
         }
     }
     if (out.isEmpty()) {
-        for (e in DEFAULT_FREQUENT_EMOJI) out.add(EmojiCell.Unicode(e))
+        val paint = android.graphics.Paint()
+        for (e in DEFAULT_FREQUENT_EMOJI) {
+            if (paint.hasGlyph(e)) out.add(EmojiCell.Unicode(e))
+        }
     }
     return out
 }
