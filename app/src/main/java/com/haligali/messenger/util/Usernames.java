@@ -60,7 +60,12 @@ public final class Usernames {
         // the user never sees a raw \\40 in an @-handle or profile address.
         // Identity/keys keep the escaped form; only presentation is unescaped.
         if (lp.indexOf('\\') >= 0) lp = unescapeXep106(lp);
-        return lp.isEmpty() ? "" : "@" + lp;
+        if (lp.isEmpty()) return "";
+        String _s = jid == null ? "" : jid.trim().toLowerCase(java.util.Locale.ROOT);
+        int _at = _s.indexOf('@');
+        String _dom = _at >= 0 ? _s.substring(_at + 1) : "";
+        if (_dom.startsWith("email.")) return lp;
+        return "@" + lp;
     }
 
     /** Decode XEP-0106 hex escapes (\\40 -> @, ...) for presentation only. */
