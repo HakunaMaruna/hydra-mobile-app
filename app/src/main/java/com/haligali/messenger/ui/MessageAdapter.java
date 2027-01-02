@@ -3113,6 +3113,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             int end = spans.get(i)[1];
             String cacheKey = ref + "#" + idx;
             android.graphics.Bitmap bmp = EMOJI_BMP_CACHE.get(cacheKey);
+            if (bmp == null) {
+                bmp = tryLoadCachedEmojiBitmap(ctx, ref, idx);
+                if (bmp != null) EMOJI_BMP_CACHE.put(cacheKey, bmp);
+            }
             if (bmp != null) {
                 sb.replace(start, end, "\uFFFC");
                 int sizePx = dp2(ctx, 20);
@@ -3129,6 +3133,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         }
         return sb;
+    }
+
+    /** Try to decode an already-cached emoji bitmap from disk without network (main thread safe-ish). */
+    private android.graphics.Bitmap tryLoadCachedEmojiBitmap(Context ctx, String ref, int idx) {
+        try {
+            com.haligali.messenger.util.StickerStore.Sticker st =
+                    com.haligali.messenger.util.StickerStore.resolveEmojiItem(ctx, ref, idx);
+            if (st == null || st.url == null || st.key == null || st.key.isEmpty()) return null;
+            String safe = "emoji".replaceAll("[^a-zA-Z0-9._-]", "_");
+            java.io.File out = new java.io.File(new java.io.File(ctx.getCacheDir(), "media"),
+                    Math.abs(st.url.hashCode()) + "_" + safe);
+            if (!out.exists() || out.length() <= 0) return null;
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(out.getAbsolutePath(), opts);
+            int target = 100;
+            int sample = 1;
+            while (opts.outWidth / sample > target * 2 || opts.outHeight / sample > target * 2) sample *= 2;
+            opts.inSampleSize = sample;
+            opts.inJustDecodeBounds = false;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(out.getAbsolutePath(), opts);
+            if (bmp != null && (bmp.getWidth() != target || bmp.getHeight() != target)) {
+                bmp = android.graphics.Bitmap.createScaledBitmap(bmp, target, target, true);
+            }
+            return bmp;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private void scheduleEmojiLoad(Context ctx, String ref, int idx, String cacheKey, Msg msg) {
