@@ -4314,7 +4314,22 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 }
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
             }));
-            themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_send_chat), false, v -> xmpp.sendMessage(peer, finalLink)));
+            // Send through MessageSender: OMEMO encryption can block on a
+            // network round-trip, so it must not run on the UI thread.
+            themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_send_chat), false, v ->
+                    sender.sendText(finalLink, null, null, new MessageSender.Callback() {
+                        @Override public void onSent(boolean ok) {}
+                        @Override public void onError(String msg) {
+                            if (isFinishing() || isDestroyed()) return;
+                            Toast.makeText(ChatKitChatActivity.this, msg, Toast.LENGTH_LONG).show();
+                        }
+                        @Override public void showToast(int resId) {
+                            Toast.makeText(ChatKitChatActivity.this, resId, Toast.LENGTH_SHORT).show();
+                        }
+                        @Override public void showToast(String text) {
+                            Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
+                        }
+                    })));
             themed.dialog.show();
         }
 
