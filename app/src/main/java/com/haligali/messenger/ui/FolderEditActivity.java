@@ -268,43 +268,40 @@ public class FolderEditActivity extends BaseActivity {
     }
 
     /** Multi-select picker for explicit include/exclude chat lists. */
+    private static final int REQ_PICK_INCLUDE = 41;
+    private static final int REQ_PICK_EXCLUDE = 42;
+
+    /** Opens the full-screen chat picker (search + app-style round checkboxes). */
     private void pickChats(boolean include) {
-        List<Conversation> convs = new ArrayList<>();
-        List<String> titles = new ArrayList<>();
-        for (Conversation c : ChatStore.conversations()) {
-            if (c == null || c.peer == null) continue;
-            if (ChatStore.isFavoritesPeer(c.peer)) continue;
-            if ("events".equals(com.haligali.messenger.util.Usernames.localpart(c.peer))) continue;
-            convs.add(c);
-            titles.add(c.title != null && !c.title.isEmpty() ? c.title : c.peer);
-        }
         List<String> selected = include ? includeChats : excludeChats;
-        boolean[] checked = new boolean[convs.size()];
-        for (int i = 0; i < convs.size(); i++) {
-            checked[i] = selected.contains(ChatFolder.normPeer(convs.get(i).peer));
+        Intent i = FolderChatPickerActivity.intent(this,
+                getString(include ? R.string.folder_include_chats : R.string.folder_exclude_chats),
+                selected);
+        startActivityForResult(i, include ? REQ_PICK_INCLUDE : REQ_PICK_EXCLUDE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null) return;
+        if (requestCode != REQ_PICK_INCLUDE && requestCode != REQ_PICK_EXCLUDE) return;
+        ArrayList<String> picked = data.getStringArrayListExtra(FolderChatPickerActivity.EXTRA_RESULT);
+        if (picked == null) picked = new ArrayList<>();
+        List<String> now = new ArrayList<>();
+        for (String p : picked) {
+            String n = ChatFolder.normPeer(p);
+            if (ChatFolder.isValidPeer(n) && !now.contains(n)) now.add(n);
         }
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(include ? R.string.folder_include_chats : R.string.folder_exclude_chats)
-                .setMultiChoiceItems(titles.toArray(new String[0]), checked,
-                        (d, which, isChecked) -> checked[which] = isChecked)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.folder_save, (d, w) -> {
-                    List<String> now = new ArrayList<>();
-                    for (int i = 0; i < convs.size(); i++) {
-                        if (checked[i]) now.add(ChatFolder.normPeer(convs.get(i).peer));
-                    }
-                    if (include) {
-                        includeChats.clear();
-                        includeChats.addAll(now);
-                        excludeChats.removeAll(now);
-                    } else {
-                        excludeChats.clear();
-                        excludeChats.addAll(now);
-                        includeChats.removeAll(now);
-                    }
-                    renderCounts();
-                })
-                .show();
+        if (requestCode == REQ_PICK_INCLUDE) {
+            includeChats.clear();
+            includeChats.addAll(now);
+            excludeChats.removeAll(now);
+        } else {
+            excludeChats.clear();
+            excludeChats.addAll(now);
+            includeChats.removeAll(now);
+        }
+        renderCounts();
     }
 
     private void save() {

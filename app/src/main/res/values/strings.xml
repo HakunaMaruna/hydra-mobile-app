@@ -2270,4 +2270,7 @@ Fingerprint: %2$s</string>
     <string name="folder_color_item">Цвет %1$d</string>
     <string name="folder_sync_conflict">Папки изменены на другом устройстве — изменения объединены</string>
     <string name="folder_tab_selected">выбрано</string>
+    <string name="folder_chat_picker_search">Поиск чатов</string>
+    <string name="folder_chat_picker_empty">Ничего не найдено</string>
+    <string name="folder_chat_picker_save_n">Сохранить (%1$d)</string>
 </resources>
