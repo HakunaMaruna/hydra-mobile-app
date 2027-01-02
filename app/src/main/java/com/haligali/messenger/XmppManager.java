@@ -6669,7 +6669,11 @@ public class XmppManager {
         // protocol: sending a private type=chat stanza to the room address is
         // rejected by the server with `not-acceptable`. Rooms never show
         // per-member typing anyway, so just skip them.
-        if (isConferenceJid(bare(toBareJid))) return;
+        String peer = bare(toBareJid);
+        if (isConferenceJid(peer)) return;
+        // Email gateway peers are plain SMTP mailboxes; chat states are not
+        // meaningful for email and must not be converted into outbound mail.
+        if (isEmailPeer(peer)) return;
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         // Typing privacy (device-local): "composing" is simply never sent.
@@ -6889,6 +6893,10 @@ public class XmppManager {
         // room instead, so the author of the post gets green read ticks.
         // Bridged rooms have their own receipt path (sendBridgeReadReceipt).
         String roomTarget = bare(toBareJid);
+        // Email gateway peers are plain SMTP mailboxes (no XMPP read receipts).
+        // Sending markers to them makes no sense and the gateway may convert
+        // unknown/empty message stanzas into outbound emails.
+        if (isEmailPeer(roomTarget)) return;
         if (isConferenceJid(roomTarget)) {
             if (ctx != null && ChatStore.isBridgePeer(roomTarget)) return;
             try {

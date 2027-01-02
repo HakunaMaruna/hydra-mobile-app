@@ -6161,6 +6161,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             // Mark last incoming as displayed when opening chat.
             new Thread(() -> {
                 try {
+                    // Email gateway peers are SMTP mailboxes: no XMPP read receipts.
+                    // Sending displayed markers to them is converted by the gateway
+                    // into outbound mail (open-chat must stay read-only).
+                    if (XmppManager.isEmailPeer(peer)) return;
                     String last = com.haligali.messenger.data.ChatStore.lastIncomingMessageId(peer);
                     if (last != null) {
                         if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {

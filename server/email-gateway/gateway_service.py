@@ -137,6 +137,28 @@ class EmailComponent(slixmpp.componentxmpp.ComponentXMPP):
             log("outbound dispatch error", repr(e))
 
 
+# XMPP protocol/control stanzas that must never be converted into outbound
+# emails (read receipts, chat states, key/control messages, etc.). Real user
+# messages are plain text or HGMEDIA1 media descriptors.
+_INTERNAL_CONTROL_PREFIXES = (
+    "HGCLEAR1:", "HGDEL1:", "HGREACT1:", "HGREPOST1:", "HGVOTE1:",
+    "HGVIEW1:", "HGEDIT1:", "HGCALL1", "HGCHANCFG1:", "HGOMEMOCFG1:",
+    "HGREAD1:", "HGBERR1:", "HGKEY1:",
+)
+
+
+def _is_non_email_control_body(body):
+    """True for stanzas that carry no user-authored email content."""
+    if body is None:
+        return True
+    text = str(body)
+    if text.startswith("HGMEDIA1:"):
+        return False
+    if not text.strip():
+        return True
+    return text.startswith(_INTERNAL_CONTROL_PREFIXES)
+
+
 def _process_outbound(to_jid, from_jid, body):
     try:
         # Only handle messages addressed to our virtual peers.
@@ -160,6 +182,12 @@ def _process_outbound(to_jid, from_jid, body):
             return
         hydra_user = sender_bare.split("@", 1)[0]
         if not _LOCALPART_RE.fullmatch(hydra_user):
+            return
+        # Never turn XMPP service/control stanzas (displayed markers, chat states,
+        # read receipts, key/control messages) into outbound SMTP mail. Opening a
+        # chat must be read-only; only explicit user messages may send email.
+        if _is_non_email_control_body(body):
+            log("ignore non-email stanza to", external_email, "from", sender_bare)
             return
         attachments = []
         if body.startswith("HGMEDIA1:"):
