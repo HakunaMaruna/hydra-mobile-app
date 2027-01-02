@@ -114,12 +114,20 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:orientation="vertical"
                 android:background="@drawable/bg_card" android:padding="16dp">
-                <EditText android:id="@+id/channelTags" android:layout_width="match_parent"
+                <androidx.appcompat.widget.ChipGroup
+                    android:id="@+id/chipTags"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_input" android:padding="12dp"
-                    android:hint="@string/channel_tags_hint" android:textColorHint="@color/text_secondary"
+                    android:orientation="horizontal"
+                    android:singleLine="true"
+                    android:layout_marginBottom="8dp"/>
+                <EditText android:id="@+id/newTagInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_input" android:padding="8dp"
+                    android:hint="@string/channel_new_tag_hint" android:textColorHint="@color/text_secondary"
                     android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
-                    android:inputType="text" android:maxLines="2"/>
+                    android:inputType="text"/>
             </LinearLayout>
 
             <!-- Group: Access -->

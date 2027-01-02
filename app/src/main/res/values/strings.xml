@@ -426,6 +426,7 @@
     <string name="channel_description">Описание канала</string>
     <string name="channel_tags_label">Теги канала</string>
     <string name="channel_tags_hint">#новости, #музыка</string>
+<string name="channel_new_tag_hint">#новый тег</string>
     <string name="group_tags_label">Теги группы</string>
     <string name="channel_description_hint">О чём этот канал</string>
     <string name="channel_save">Сохранить</string>

@@ -19,6 +19,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.appcompat.widget.Chip;
+import androidx.appcompat.widget.ChipGroup;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
@@ -64,6 +66,8 @@ public class ChannelSettingsActivity extends BaseActivity {
     private TextView channelAddressValue;
     private EditText descriptionField;
     private EditText tagsField;
+    private ChipGroup chipTags;
+    private EditText newTagInput;
     private SwitchCompat omemoSwitch;
     private TextView memberCount;
 
@@ -164,7 +168,8 @@ public class ChannelSettingsActivity extends BaseActivity {
             changePhoto.setClipToOutline(true);
         }
         descriptionField = findViewById(R.id.channelDescription);
-        tagsField = findViewById(R.id.channelTags);
+        chipTags = findViewById(R.id.chipTags);
+        newTagInput = findViewById(R.id.newTagInput);
         omemoSwitch = findViewById(R.id.omemoSwitch);
         memberCount = findViewById(R.id.memberCount);
 
@@ -201,11 +206,12 @@ public class ChannelSettingsActivity extends BaseActivity {
 
         descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
         descriptionField.setEnabled(false);
-        if (tagsField != null) {
-            tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(
-                    ChannelSettings.tags(this, roomJid)));
-            tagsField.setEnabled(false);
-        }
+
+        // Load and display tags as chips
+        chipTags = findViewById(R.id.chipTags);
+        newTagInput = findViewById(R.id.newTagInput);
+        loadTagsAsChips();
+
         if (channelSaveButton != null) {
             channelSaveButton.setEnabled(false);
             channelSaveButton.setOnClickListener(v -> saveDescription());
@@ -471,6 +477,79 @@ public class ChannelSettingsActivity extends BaseActivity {
         }
     }
 
+    /** Load saved tags from SharedPreferences and display as chips. */
+    private void loadTagsAsChips() {
+        List<String> savedTags = ChannelSettings.tags(this, roomJid);
+        if (savedTags != null && !savedTags.isEmpty()) {
+            for (String tag : savedTags) {
+                addTagChip(tag);
+            }
+        }
+        // Set up new tag input
+        newTagInput.setOnKeyListener((v, keyCode, event) -> {
+            if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+                    addTagFromInput();
+                    return true;
+                }
+            }
+            return false;
+        });
+        newTagInput.setOnEditorActionListener((textView, actionId, keyEvent) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                addTagFromInput();
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /** Add a tag as a chip display. */
+    private void addTagChip(String tag) {
+        if (tag == null || tag.isEmpty()) return;
+        Chip chip = new Chip(this);
+        chip.setText(tag);
+        chip.setCloseIconEnabled(true);
+        chip.setOnCloseIconClickListener(v -> {
+            chipTags.removeView(chip);
+            ChannelSettings.setTags(this, roomJid, removeTagFromList(ChannelSettings.tags(this, roomJid), tag));
+        });
+        chipTags.addView(chip);
+    }
+
+    /** Remove a tag from the list and return the remaining tags. */
+    private static List<String> removeTagFromList(List<String> tags, String tagToRemove) {
+        List<String> result = new ArrayList<>();
+        for (String tag : tags) {
+            if (!tag.equals(tagToRemove)) result.add(tag);
+        }
+        return result;
+    }
+
+    /** Parse the input field, add # if missing, and add as a chip. */
+    private void addTagFromInput() {
+        String input = newTagInput.getText().toString().trim();
+        if (input.isEmpty()) return;
+        // Auto-add # if missing
+        if (!input.startsWith("#")) input = "#" + input;
+        // Parse using SearchTokens to normalize
+        List<String> parsed = SearchTokens.parseTagInput(input);
+        if (parsed.isEmpty()) return;
+        String tag = parsed.get(0);
+        // Avoid duplicates
+        List<String> existing = ChannelSettings.tags(this, roomJid);
+        if (existing.contains(tag)) {
+            newTagInput.setText("");
+            return;
+        }
+        // Add the tag
+        addTagChip(tag);
+        List<String> newTags = new ArrayList<>(existing);
+        newTags.add(tag);
+        ChannelSettings.setTags(this, roomJid, newTags);
+        newTagInput.setText("");
+    }
+
     private void bindAvatar() {
         // setImage handles animated GIFs first, then static bitmaps; relying
         // on BitmapFactory alone could show the initial letter for a valid GIF.
@@ -710,9 +789,8 @@ public class ChannelSettingsActivity extends BaseActivity {
         final java.util.List<String> previousTags = ChannelSettings.tags(this, roomJid);
         title = safeName;
         ChannelSettings.setDescription(this, roomJid, safeDesc);
-        final java.util.List<String> newTags = com.haligali.messenger.util.SearchTokens.parseTagInput(
-                tagsField == null || tagsField.getText() == null ? "" : tagsField.getText().toString());
-        ChannelSettings.setTags(this, roomJid, newTags);
+        // Tags are already saved via addTagFromInput() chips;
+        // just use the current saved tags for the server update
         try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
         com.haligali.messenger.ui.SuccessCheckView.show(this);
         new Thread(() -> {
@@ -730,7 +808,14 @@ public class ChannelSettingsActivity extends BaseActivity {
                 if (channelNameField != null) channelNameField.setEnabled(false);
                 nameEditing = false;
                 if (editNameBtn != null && roomOwner) editNameBtn.setVisibility(View.VISIBLE);
-                if (tagsField != null) tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(newTags));
+                // Refresh tags as chips
+                if (chipTags != null) {
+                    chipTags.removeAllViews();
+                    List<String> savedTags = ChannelSettings.tags(this, roomJid);
+                    for (String tag : savedTags) {
+                        addTagChip(tag);
+                    }
+                }
                 Toast.makeText(ChannelSettingsActivity.this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
             });
             if (!ok) return;
@@ -748,8 +833,12 @@ public class ChannelSettingsActivity extends BaseActivity {
         }
         ChannelSettings.setDescription(this, roomJid, previousDesc == null ? "" : previousDesc);
         if (previousTags != null) ChannelSettings.setTags(this, roomJid, previousTags);
-        if (tagsField != null) tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(
-                ChannelSettings.tags(this, roomJid)));
+        if (chipTags != null) {
+            chipTags.removeAllViews();
+            for (String tag : ChannelSettings.tags(this, roomJid)) {
+                addTagChip(tag);
+            }
+        }
         if (descriptionField != null) descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
         savingInfo = false;
         if (channelSaveButton != null) channelSaveButton.setEnabled(managerRole);
@@ -938,7 +1027,7 @@ public class ChannelSettingsActivity extends BaseActivity {
                 if (editNameBtn != null) editNameBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
                 if (editAddressBtn != null) editAddressBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
                 if (descriptionField != null) descriptionField.setEnabled(owner);
-                if (tagsField != null) tagsField.setEnabled(owner);
+                if (newTagInput != null) newTagInput.setEnabled(owner);
                 if (channelSaveBar != null) channelSaveBar.setVisibility(owner ? View.VISIBLE : View.GONE);
                 if (channelSaveButton != null) channelSaveButton.setEnabled(owner && !savingInfo);
                 roomOwner = owner;
