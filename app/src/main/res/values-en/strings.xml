@@ -2062,6 +2062,8 @@ cache</string>
     <string name="media_audio_item">Audio track</string>
     <string name="media_file_item">File</string>
     <string name="media_copy_link">Link copied</string>
+    <string name="media_empty_hint">Media will appear here automatically</string>
+    <string name="media_load_more">Show more</string>
 
     <!-- Mute picker -->
     <string name="mute_dialog_title">Notifications</string>

@@ -2153,6 +2153,8 @@ Fingerprint: %2$s</string>
     <string name="media_audio_item">Аудиозапись</string>
     <string name="media_file_item">Файл</string>
     <string name="media_copy_link">Ссылка скопирована</string>
+    <string name="media_empty_hint">Материалы появятся здесь автоматически</string>
+    <string name="media_load_more">Показать ещё</string>
 
     <!-- Mute picker -->
     <string name="mute_dialog_title">Уведомления</string>

@@ -176,12 +176,12 @@
             </LinearLayout>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="20dp" android:text="@string/room_profile_media_title"
-                android:textColor="@color/hg_primary_text"
-                android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
+                android:layout_marginTop="24dp" android:text="@string/room_profile_media_title"
+                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.HG.Title"/>
 
             <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:scrollbars="none">
+                android:layout_marginTop="12dp" android:scrollbars="none" android:clipToPadding="false">
                 <LinearLayout android:id="@+id/mediaTabs" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:orientation="horizontal"/>
             </HorizontalScrollView>
@@ -189,10 +189,28 @@
             <LinearLayout android:id="@+id/mediaContainer" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="12dp"
                 android:orientation="vertical"/>
-            <TextView android:id="@+id/mediaEmpty" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:gravity="center" android:padding="24dp"
-                android:textColor="@color/text_secondary"
-                android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
+            <LinearLayout android:id="@+id/mediaEmpty" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical"
+                android:gravity="center_horizontal" android:paddingTop="24dp"
+                android:paddingBottom="24dp" android:visibility="gone">
+                <FrameLayout android:layout_width="64dp" android:layout_height="64dp"
+                    android:background="@drawable/bg_icon_circle">
+                    <ImageView android:id="@+id/mediaEmptyIcon"
+                        android:layout_width="28dp" android:layout_height="28dp"
+                        android:layout_gravity="center" android:scaleType="centerInside"
+                        android:tint="@color/text_tertiary" android:contentDescription="@null"/>
+                </FrameLayout>
+                <TextView android:id="@+id/mediaEmptyTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp" android:gravity="center"
+                    android:textColor="@color/text_primary"
+                    android:textAppearance="@style/TextAppearance.HG.Title"/>
+                <TextView android:id="@+id/mediaEmptyHint"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="center"
+                    android:text="@string/media_empty_hint" android:textColor="@color/text_secondary"
+                    android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>
