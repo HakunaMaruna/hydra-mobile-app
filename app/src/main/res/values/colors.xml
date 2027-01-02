@@ -194,6 +194,12 @@
     <color name="tag_bot">#2F6B54</color>
     <color name="hg_tag_miniapp_bg">#2F6FED</color>
 
+    <!-- Swipe action backgrounds shown BEHIND the chat row: archive (warm brown),
+         unarchive (neutral grey), mark read (blue). -->
+    <color name="hg_swipe_archive">#7A5E3D</color>
+    <color name="hg_swipe_unarchive">#63656A</color>
+    <color name="hg_swipe_read">#1976D2</color>
+
     <!-- Chats list (reference dark-neutral redesign) -->
     <color name="chats_bg">#F7F7F8</color>
     <color name="chats_text_primary">#111113</color>

@@ -1012,6 +1012,7 @@
     <string name="menu_settings">Настройки</string>
     <string name="muted_chat">Без звука</string>
     <string name="chat_mark_read">Отметить прочитанным</string>
+    <string name="swipe_mark_read">Прочитано</string>
     <string name="chat_pin">Закрепить чат</string>
     <string name="chat_folder">В папку</string>
     <string name="chat_folder_in">Папка: %1$s</string>

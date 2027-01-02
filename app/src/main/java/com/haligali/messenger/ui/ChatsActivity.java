@@ -9,8 +9,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
@@ -51,12 +54,22 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private String typeFilter = "all";
     /** Optional custom folder filter, combined with the type filter (null = all folders). */
     private String folderFilter = null;
-    // Horizontal swipe on chat rows: left = archive, right = mute/unmute.
+    // Horizontal swipe on chat rows: left = archive/unarchive, right = mark as read.
+    // Thresholds mirror Telegram's gesture feel: a clear drag or a quick fling commits,
+    // a short drag snaps back. Only swipeContent moves; the action background stays put.
+    private static final float SWIPE_COMMIT_FRACTION = 0.28f;
+    private static final float SWIPE_MAX_FRACTION = 0.85f;
+    private static final int SWIPE_FLING_DP = 650;
     private float swipeStartX, swipeStartY;
     private int swipeDownPos = ListView.INVALID_POSITION;
     private View swipeRow;
+    private View swipeContent;
     private boolean swiping;
     private boolean swipeLeft;
+    private boolean swipeThresholdHaptic;
+    private float swipeThresholdPx;
+    private float swipeMaxDx;
+    private VelocityTracker swipeVelocity;
     private long swipeFinishedAt;
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
@@ -239,24 +252,32 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     /**
      * Telegram-style horizontal swipe on chat rows without replacing the ListView:
-     * swipe left to archive/restore, swipe right to mute/unmute. A vertical drag
-     * still scrolls the list normally because we only claim the touch once the
-     * horizontal delta clearly dominates.
+     * swipe left to archive/restore, swipe right to mark the chat as read.
+     * The gesture starts immediately on a horizontal drag (no long-press gating);
+     * a vertical drag still scrolls the list because we only claim the touch once
+     * the horizontal delta clearly dominates.
      */
     private void setupSwipeGestures() {
         final float slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        final float minFlingPx = dp(SWIPE_FLING_DP);
         list.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) {
                 resetVisibleSwipeRows();
+                recycleSwipeVelocity();
                 swipeStartX = event.getX();
                 swipeStartY = event.getY();
                 swipeDownPos = list.pointToPosition((int) event.getX(), (int) event.getY());
                 swipeRow = null;
+                swipeContent = null;
                 swiping = false;
+                swipeThresholdHaptic = false;
+                swipeVelocity = VelocityTracker.obtain();
+                swipeVelocity.addMovement(event);
                 return false;
             }
             if (action == android.view.MotionEvent.ACTION_MOVE) {
+                if (swipeVelocity != null) swipeVelocity.addMovement(event);
                 float dx = event.getX() - swipeStartX;
                 float dy = event.getY() - swipeStartY;
                 if (!swiping) {
@@ -265,38 +286,78 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     Conversation c = adapter.conversationAt(swipeDownPos);
                     if (c == null || com.haligali.messenger.data.RoomStatusStore.isDeleted(c.peer)) return false;
                     View row = list.getChildAt(swipeDownPos - list.getFirstVisiblePosition());
-                    if (row == null || row.findViewById(R.id.swipeBg) == null) return false;
+                    if (row == null) return false;
+                    View content = row.findViewById(R.id.swipeContent);
+                    if (content == null || row.findViewById(R.id.swipeBg) == null) return false;
                     cancelVisibleSwipeAnimations();
-                    // The ListView's pending long-press callback was armed on DOWN;
-                    // since we consume MOVE/UP here, its onTouchEvent never cancels it.
+                    // The ListView armed its long-press callback on DOWN. Swipe must
+                    // begin at once and must not wait for or trigger that menu.
+                    list.cancelLongPress();
                     list.cancelPendingInputEvents();
+                    list.setPressed(false);
+                    row.setPressed(false);
+                    content.setPressed(false);
                     swipeRow = row;
+                    swipeContent = content;
                     swipeLeft = dx < 0;
+                    swipeThresholdPx = row.getWidth() * SWIPE_COMMIT_FRACTION;
+                    swipeMaxDx = row.getWidth() * SWIPE_MAX_FRACTION;
                     swiping = true;
-                    applySwipeAppearance(row, c, swipeLeft);
+                    swipeThresholdHaptic = false;
+                    prepareSwipeAppearance(row, c, swipeLeft);
+                    com.haligali.messenger.util.UiHaptics.tap(row);
                 }
-                float maxDx = swipeRow.getWidth() * 0.78f;
-                swipeRow.setTranslationX(Math.max(-maxDx, Math.min(maxDx, dx)));
+                // Lock the direction once the gesture starts; dragging back past the
+                // origin simply returns the row to rest instead of flipping sides.
+                float signed = swipeLeft ? Math.min(0f, dx) : Math.max(0f, dx);
+                signed = Math.max(-swipeMaxDx, Math.min(swipeMaxDx, signed));
+                swipeContent.setTranslationX(signed);
+                updateSwipeProgress(row, Math.abs(signed));
                 return true;
             }
             if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
-                if (!swiping) return false;
+                if (!swiping) {
+                    recycleSwipeVelocity();
+                    return false;
+                }
                 swiping = false;
                 swipeFinishedAt = System.currentTimeMillis();
                 View row = swipeRow;
+                View content = swipeContent;
                 swipeRow = null;
-                if (row == null) return true;
-                float dx = row.getTranslationX();
+                swipeContent = null;
+                float velocityX = 0f;
+                if (swipeVelocity != null) {
+                    swipeVelocity.addMovement(event);
+                    swipeVelocity.computeCurrentVelocity(1000);
+                    velocityX = swipeVelocity.getXVelocity();
+                    recycleSwipeVelocity();
+                }
+                if (row == null || content == null) return true;
+                float dx = content.getTranslationX();
+                float width = row.getWidth();
+                boolean fling = Math.abs(velocityX) >= minFlingPx
+                        && ((swipeLeft && velocityX < 0f) || (!swipeLeft && velocityX > 0f));
                 boolean commit = action == android.view.MotionEvent.ACTION_UP
-                        && Math.abs(dx) > row.getWidth() * 0.35f;
-                if (commit) {
-                    int position = swipeDownPos;
-                    Conversation c = adapter.conversationAt(position);
-                    row.animate().translationX(swipeLeft ? -row.getWidth() : row.getWidth())
-                            .setDuration(160).withEndAction(() -> resetSwipeRow(row)).start();
-                    if (c != null) performSwipeAction(c, swipeLeft);
+                        && (Math.abs(dx) >= swipeThresholdPx || fling);
+                int position = swipeDownPos;
+                Conversation c = adapter.conversationAt(position);
+                // Right swipe only makes sense when there is something to mark read.
+                if (commit && !swipeLeft && (c == null || ChatStore.unreadCount(c.peer) <= 0)) commit = false;
+                if (commit && c != null) {
+                    if (!swipeThresholdHaptic) {
+                        swipeThresholdHaptic = true;
+                        com.haligali.messenger.util.UiHaptics.confirm(row);
+                    }
+                    content.animate().translationX(swipeLeft ? -width : width)
+                            .setDuration(150)
+                            .setInterpolator(new AccelerateInterpolator(1.5f))
+                            .withEndAction(() -> resetSwipeRow(row)).start();
+                    performSwipeAction(c, swipeLeft);
                 } else {
-                    row.animate().translationX(0f).setDuration(160)
+                    content.animate().translationX(0f)
+                            .setDuration(200)
+                            .setInterpolator(new DecelerateInterpolator(1.5f))
                             .withEndAction(() -> resetSwipeRow(row)).start();
                 }
                 return true;
@@ -305,33 +366,68 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         });
     }
 
-    private void applySwipeAppearance(View row, Conversation c, boolean left) {
+    private void prepareSwipeAppearance(View row, Conversation c, boolean left) {
         View bg = row.findViewById(R.id.swipeBg);
+        View indicator = row.findViewById(R.id.swipeIndicator);
         ImageView icon = row.findViewById(R.id.swipeIcon);
-        if (bg == null || icon == null) return;
-        int color;
+        TextView label = row.findViewById(R.id.swipeLabel);
+        if (bg == null || indicator == null || icon == null || label == null) return;
+        int colorRes;
+        int iconRes;
+        int labelRes;
         if (left) {
             boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
-            color = archived ? R.color.hg_text_2 : R.color.hg_tag_chat_text;
-            icon.setImageResource(R.drawable.ic_archive);
+            colorRes = archived ? R.color.hg_swipe_unarchive : R.color.hg_swipe_archive;
+            iconRes = R.drawable.ic_archive;
+            labelRes = archived ? R.string.chat_unarchive : R.string.chat_archive;
         } else {
-            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, c.peer);
-            color = muted ? R.color.hg_primary : R.color.hg_text_2;
-            icon.setImageResource(muted ? R.drawable.ic_volume_on : R.drawable.ic_volume_off);
+            colorRes = R.color.hg_swipe_read;
+            iconRes = R.drawable.ic_check;
+            labelRes = R.string.swipe_mark_read;
         }
-        bg.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, color));
+        bg.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, colorRes));
         bg.setVisibility(View.VISIBLE);
-        icon.setVisibility(View.VISIBLE);
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) icon.getLayoutParams();
-        lp.gravity = left ? android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL
-                : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL;
-        lp.setMarginStart(left ? 0 : dp(28));
-        lp.setMarginEnd(left ? dp(28) : 0);
-        icon.setLayoutParams(lp);
+        indicator.setVisibility(View.VISIBLE);
+        indicator.setAlpha(0.55f);
+        icon.setImageResource(iconRes);
+        icon.setScaleX(0.82f);
+        icon.setScaleY(0.82f);
+        label.setText(labelRes);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) indicator.getLayoutParams();
+        lp.gravity = (left ? android.view.Gravity.END : android.view.Gravity.START)
+                | android.view.Gravity.CENTER_VERTICAL;
+        int margin = dp(16);
+        lp.setMarginStart(left ? 0 : margin);
+        lp.setMarginEnd(left ? margin : 0);
+        indicator.setLayoutParams(lp);
+    }
+
+    private void updateSwipeProgress(View row, float absDx) {
+        View indicator = row.findViewById(R.id.swipeIndicator);
+        if (indicator == null) return;
+        float threshold = swipeThresholdPx > 0f ? swipeThresholdPx : row.getWidth() * SWIPE_COMMIT_FRACTION;
+        float progress = threshold > 0f ? Math.min(1f, absDx / threshold) : 0f;
+        indicator.setAlpha(0.55f + 0.45f * progress);
+        ImageView icon = row.findViewById(R.id.swipeIcon);
+        if (icon != null) {
+            float scale = 0.82f + 0.18f * progress;
+            icon.setScaleX(scale);
+            icon.setScaleY(scale);
+        }
+        if (progress >= 1f && !swipeThresholdHaptic) {
+            swipeThresholdHaptic = true;
+            com.haligali.messenger.util.UiHaptics.confirm(row);
+        }
+    }
+
+    private void recycleSwipeVelocity() {
+        if (swipeVelocity != null) {
+            try { swipeVelocity.recycle(); } catch (RuntimeException ignored) {}
+            swipeVelocity = null;
+        }
     }
 
     private void performSwipeAction(Conversation c, boolean left) {
-        com.haligali.messenger.util.UiHaptics.tap(list);
         if (left) {
             boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
             com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, !archived);
@@ -340,9 +436,11 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 refresh();
             });
         } else {
-            boolean muted = com.haligali.messenger.util.MuteStore.toggle(this, c.peer);
+            if (ChatStore.unreadCount(c.peer) <= 0) return;
+            ChatStore.markRead(c.peer);
+            try { com.haligali.messenger.util.Notifier.clear(this, c.peer); } catch (Throwable ignored) {}
             ui.post(() -> {
-                Toast.makeText(this, muted ? R.string.chat_muted : R.string.chat_unmuted, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.swipe_mark_read, Toast.LENGTH_SHORT).show();
                 refresh();
             });
         }
@@ -351,20 +449,39 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private void resetSwipeRow(View row) {
         if (row == null) return;
         row.setTranslationX(0f);
+        View content = row.findViewById(R.id.swipeContent);
+        if (content != null) {
+            content.setTranslationX(0f);
+            content.setPressed(false);
+        }
         View bg = row.findViewById(R.id.swipeBg);
         if (bg != null) bg.setVisibility(View.GONE);
+        View indicator = row.findViewById(R.id.swipeIndicator);
+        if (indicator != null) {
+            indicator.setVisibility(View.GONE);
+            indicator.setAlpha(1f);
+        }
         ImageView icon = row.findViewById(R.id.swipeIcon);
-        if (icon != null) icon.setVisibility(View.GONE);
+        if (icon != null) {
+            icon.setScaleX(1f);
+            icon.setScaleY(1f);
+        }
     }
 
     private void resetVisibleSwipeRows() {
+        cancelVisibleSwipeAnimations();
         for (int i = 0; i < list.getChildCount(); i++) resetSwipeRow(list.getChildAt(i));
     }
 
     private void cancelVisibleSwipeAnimations() {
-        for (int i = 0; i < list.getChildCount(); i++) {
-            list.getChildAt(i).animate().cancel();
-        }
+        for (int i = 0; i < list.getChildCount(); i++) cancelSwipeAnimation(list.getChildAt(i));
+    }
+
+    private void cancelSwipeAnimation(View row) {
+        if (row == null) return;
+        View content = row.findViewById(R.id.swipeContent);
+        if (content != null) content.animate().cancel();
+        else row.animate().cancel();
     }
 
     private void showChatMenu(View anchor, Conversation c) {
@@ -1826,6 +1943,11 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             if (row instanceof String) return headerView((String) row, convertView, parent);
             if (convertView == null)
                 convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_chat, parent, false);
+            // A recycled row must never keep a previous swipe offset/background.
+            if (swipeRow != convertView) {
+                cancelSwipeAnimation(convertView);
+                resetSwipeRow(convertView);
+            }
             Conversation c = (Conversation) row;
             TextView avatar = convertView.findViewById(R.id.avatar);
             ImageView avatarPhoto = convertView.findViewById(R.id.avatarPhoto);

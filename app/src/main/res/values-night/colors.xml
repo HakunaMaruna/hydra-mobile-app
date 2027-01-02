@@ -103,6 +103,11 @@
     <color name="hg_composer_island_stroke">#8028282B</color>
     <color name="hg_composer_input_bg">#E61B1B1E</color>
 
+    <!-- Swipe action backgrounds (theme-aware, readable white icon/label). -->
+    <color name="hg_swipe_archive">#8B6B45</color>
+    <color name="hg_swipe_unarchive">#787A80</color>
+    <color name="hg_swipe_read">#1E74D0</color>
+
     <!-- Chats list (reference dark-neutral redesign) -->
     <color name="chats_bg">#111111</color>
     <color name="chats_text_primary">#F3F3F4</color>
