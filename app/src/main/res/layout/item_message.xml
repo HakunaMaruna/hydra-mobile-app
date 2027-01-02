@@ -87,34 +87,39 @@
                 android:contentDescription="@string/wall_source_telegram"/>
         </LinearLayout>
 
-        <!-- Quote card. The 3dp accent stripe is drawn by the plate background
-             (bg_reply_quote_in/out), so no extra bar view is needed: the stripe
-             can never detach from the plate or the rounded corners.
-             The card sits on the bubble's 8dp gutter and spans the full content
-             width; its text column starts 12dp in (3dp stripe + 9dp gap) and
-             therefore lands on the same 20dp line as the message text
-             (8dp gutter + 12dp body padding). -->
+        <!-- Compact Telegram-style quote card. The 3dp accent stripe is drawn
+             by the plate background (bg_reply_quote_in/out) and the card wraps
+             its content (max 2 text lines + optional 40dp square media tile),
+             so a one-word reply no longer stretches the quote across the whole
+             bubble. -->
         <LinearLayout
             android:id="@+id/replyBlock"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingStart="0dp" android:paddingEnd="12dp"
-            android:paddingTop="7dp" android:paddingBottom="7dp"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="5dp" android:paddingBottom="5dp"
             android:visibility="gone"
             android:layout_marginStart="0dp" android:layout_marginEnd="0dp"
             android:layout_marginTop="8dp" android:layout_marginBottom="0dp"
             android:background="@drawable/bg_reply_quote">
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1"
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="0dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Label"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
-                <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:maxLines="4" android:ellipsize="end"
+                <TextView android:id="@+id/replyPreview" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:maxLines="2" android:ellipsize="end"
                     android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                     android:lineSpacingExtra="1dp"/>
             </LinearLayout>
+            <com.haligali.messenger.ui.RoundImageView
+                android:id="@+id/replyThumb"
+                android:layout_width="40dp" android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no"
+                android:visibility="gone"/>
         </LinearLayout>
 
         <com.haligali.messenger.ui.RoundedFrameLayout

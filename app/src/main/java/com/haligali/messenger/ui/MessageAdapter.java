@@ -34,6 +34,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.util.ReplyQuote;
 import com.haligali.messenger.util.Usernames;
 import com.haligali.messenger.util.VoicePlayer;
 
@@ -167,6 +168,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // scrolling stutter and the list look like it kept reloading.
     private static final android.util.LruCache<String, android.graphics.Bitmap> IMG_CACHE =
             new android.util.LruCache<String, android.graphics.Bitmap>(24) {
+                @Override protected int sizeOf(String key, android.graphics.Bitmap value) { return 1; }
+            };
+    // Tiny 160px previews for the 40dp square inside reply quote cards.
+    private static final android.util.LruCache<String, android.graphics.Bitmap> REPLY_IMG_CACHE =
+            new android.util.LruCache<String, android.graphics.Bitmap>(16) {
                 @Override protected int sizeOf(String key, android.graphics.Bitmap value) { return 1; }
             };
     /** Corner radius of a chat photo, in dp. */
@@ -1166,8 +1172,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // A recycled row must not keep a height from an earlier message.
         lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
-        // Quote replies widen the bubble to a readable minimum; clear it so a
-        // recycled holder (e.g. now an article/photo bubble) does not inherit it.
+        // A quote no longer forces a minimum bubble width: the compact card and
+        // the reply text decide the bubble width together.
         h.bubble.setMinimumWidth(0);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
                 ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
@@ -1349,92 +1355,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         // Reply preview (XEP-0461-style local quote)
-        boolean hasReply = showsQuote(m);
-        // A reply bubble must stay wide enough for the quote card: with
-        // WRAP_CONTENT a one-word reply shrunk the bubble to that word and the
-        // match_parent quote wrapped into a squashed narrow column. Reset to 0
-        // for recycled holders that show no quote.
-        h.bubble.setMinimumWidth(hasReply
-                ? Math.min(maxBubbleW, dp(h, 200)) : 0);
-        if (hasReply && h.replyBlock != null) {
-            h.replyBlock.setVisibility(View.VISIBLE);
-            // Restore the layout-default quote margins/width (voice replies
-            // inset the quote card with their own margins/padding).
-            if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                // Inset quote card (Telegram-style): the card floats inside the
-                // bubble with the bubble's own 8dp gutter, 8dp above and 2dp
-                // below; its text lands on the same 20dp line as the body
-                // (8dp gutter + 12dp card padding = 8dp gutter + 12dp body).
-                mlp.setMargins(0, dp(h, 8), 0, dp(h, 2));
-                mlp.setMarginStart(0);
-                mlp.setMarginEnd(0);
-                h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
-                h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
-                h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
-                h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 5));
-                // A quote card always spans the bubble content width. With
-                // WRAP_CONTENT a short quote collapsed to a narrow plate that
-                // ended mid-bubble and looked misaligned next to the text.
-                mlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                h.replyBlock.setLayoutParams(mlp);
-            }
-            // The quote needs to read as a separate card inside the bubble, and to
-            // stay visible on the darker outgoing colour too.
-            // The 3dp accent stripe is part of this plate, so it always spans
-            // the card height and follows its rounded corners: no separate bar
-            // view to re-measure and no way for the stripe to detach.
-            h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
-            if (h.replyAuthor != null) {
-                // Both are the quoted author name inside a bubble: dark brand text on the
-                // green outgoing plate, and a readable green (not the raw accent) on the
-                // white incoming one.
-                h.replyAuthor.setTextColor(ContextCompat.getColor(ctx,
-                        out ? R.color.hg_bubble_out_text : R.color.hg_primary_text));
-            }
-            if (h.replyPreview != null) {
-                h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
-                        out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
-            }
-            String author = null;
-            final String qTarget = quoteTargetId(m);
-            String preview = (m.quoteToId != null && !m.quoteToId.isEmpty() && m.quotePreview != null)
-                    ? m.quotePreview : m.replyPreview;
-            // Prefer the real original message: old stored previews may be truncated.
-            if (qTarget != null) {
-                try {
-                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, qTarget);
-                    if (ref != null) preview = fullReplyPreview(ref, m.peer);
-                } catch (Throwable ignored) {}
-            }
-            if (preview != null) {
-                int sep = preview.indexOf('\u241F');
-                if (sep < 0) sep = preview.indexOf('\u001F');
-                if (sep >= 0) {
-                    author = preview.substring(0, sep);
-                    preview = preview.substring(sep + 1);
-                }
-            }
-            if (author == null || author.trim().isEmpty()) {
-                // Best effort: if we know it's a reply but no author metadata, don't guess wrong.
-                author = ctx.getString(R.string.msg_reply_quote);
-            }
-            if (preview == null || preview.trim().isEmpty() || isDecryptPlaceholderText(preview)) {
-                preview = ctx.getString(R.string.msg_reply_message);
-            }
-            if (h.replyAuthor != null) {
-                h.replyAuthor.setVisibility(View.VISIBLE);
-                h.replyAuthor.setText(author);
-            }
-            // Four lines: a quoted message is often longer than two lines and
-            // the end of the quote has to stay readable.
-            h.replyPreview.setMaxLines(4);
-            h.replyPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            h.replyPreview.setText(formatPreview(preview));
-            h.replyBlock.setOnClickListener(v -> {
-                if (selectionMode) { toggleSelection(m); return; }
-                if (actionListener != null && qTarget != null) actionListener.onReplyJump(qTarget);
-            });
+        if (showsQuote(m) && h.replyBlock != null) {
+            bindReplyBlock(h, m, maxBubbleW, out);
         }
 
         String kind = m.mediaKind;
@@ -1618,7 +1540,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // a caption — the card's own bottom margin above the frame.
             int gapBelowQuote = mediaOnly ? 8 : 0;
             setChildMarginsDp(h, h.replyBlock, 0, 8, 0, gapBelowQuote);
-            setCardMatchParent(h.replyBlock);
+            setCardWrapContent(h.replyBlock);
             if (voiceKind && h.voiceRow != null
                     && h.voiceRow.getVisibility() == View.VISIBLE) {
                 setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
@@ -1948,7 +1870,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (h.replyBlock != null) {
             setChildMarginsDp(h, h.replyBlock, 12, 10, 12, 4);
-            setCardMatchParent(h.replyBlock);
+            setCardWrapContent(h.replyBlock);
         }
 
         boolean voice = "voice".equals(m.mediaKind) || "audio".equals(m.mediaKind);
@@ -5158,6 +5080,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         v.setLayoutParams(lp);
     }
 
+    /** Let a card (the reply quote) size itself to its content, aligned to START. */
+    private static void setCardWrapContent(View v) {
+        if (v == null) return;
+        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return;
+        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        if (lp instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) lp).gravity = Gravity.START;
+        }
+        v.setLayoutParams(lp);
+    }
+
     /** Clip a view (and its children) to a rounded rectangle. Applied to both
      *  the media frame and the image itself: some OEM renderers ignore
      *  clipToOutline inherited through a software-layered bubble, and the
@@ -5298,12 +5232,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply && h.replyBlock != null) {
             h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
-            ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
-            rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            h.replyBlock.setLayoutParams(rlp);
-            // 8dp bubble gutter + 12dp card padding (3dp stripe + 9dp gap)
-            // puts quote text on the 20dp message line.
-            h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
+            setCardWrapContent(h.replyBlock);
         }
         // One inset player model for quoted and standalone voice/audio alike:
         // tail side carries 8dp extra (tail + 8dp visible gutter) so the card
@@ -5402,28 +5331,260 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return spans;
     }
 
-    private static String fullReplyPreview(Msg ref, String peer) {
-        if (ref == null) return null;
-        String author = com.haligali.messenger.XmppManager.replyAuthorName(ref, peer);
-        String text;
-        if (ref.deletedForAll) {
-            text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
-        } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
-            String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
-            if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
-                    && !isDecryptPlaceholderText(ref.text)
-                    && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
-                    && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
-                text = label + ": " + RichText.toPlain(ref.text).replace("\n", " ");
-            } else {
-                text = (label != null && !label.isEmpty()) ? label : com.haligali.messenger.util.Str.get(R.string.msg_reply_media);
+    /**
+     * Binds the compact Telegram-style quote card above a message: author +
+     * at most two lines of text (or media summary) and a 40dp square media
+     * thumbnail when the original message has one. The card wraps its content
+     * so a one-word reply no longer stretches across the bubble.
+     */
+    private void bindReplyBlock(H h, Msg m, int maxBubbleW, boolean out) {
+        Context ctx = h.itemView.getContext();
+        h.replyBlock.setVisibility(View.VISIBLE);
+        if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
+            mlp.setMargins(0, dp(h, 8), 0, dp(h, 2));
+            mlp.setMarginStart(0);
+            mlp.setMarginEnd(0);
+            mlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (mlp instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) mlp).gravity = Gravity.START;
             }
-        } else if (ref.text != null && !ref.text.isEmpty() && !isDecryptPlaceholderText(ref.text)) {
-            text = RichText.toPlain(ref.text).replace("\n", " ");
-        } else {
-            text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
+            h.replyBlock.setLayoutParams(mlp);
         }
-        return author + "\u241F" + text;
+        h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+        h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+        h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 5));
+        // The 3dp accent stripe is part of the plate background, so it always
+        // spans the compact card's actual height.
+        h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
+        if (h.replyAuthor != null) {
+            h.replyAuthor.setTextColor(ContextCompat.getColor(ctx,
+                    out ? R.color.hg_bubble_out_text : R.color.hg_primary_text));
+        }
+        if (h.replyPreview != null) {
+            h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
+                    out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+        }
+
+        final String qTarget = quoteTargetId(m);
+        String stored = (m.quoteToId != null && !m.quoteToId.isEmpty() && m.quotePreview != null)
+                ? m.quotePreview : m.replyPreview;
+        String storedAuthor = null;
+        String storedPreview = stored;
+        if (storedPreview != null) {
+            int sep = storedPreview.indexOf('\u241F');
+            if (sep < 0) sep = storedPreview.indexOf('\u001F');
+            if (sep >= 0) {
+                storedAuthor = storedPreview.substring(0, sep);
+                storedPreview = storedPreview.substring(sep + 1);
+            }
+        }
+        Msg ref = null;
+        if (qTarget != null) {
+            try {
+                ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, qTarget);
+            } catch (Throwable ignored) {}
+        }
+        ReplyQuote.Kind kind = ref != null ? ReplyQuote.kindOf(ref) : ReplyQuote.Kind.TEXT;
+        String author = ref != null
+                ? com.haligali.messenger.XmppManager.replyAuthorName(ref, m.peer)
+                : storedAuthor;
+        if (author == null || author.trim().isEmpty()) {
+            author = ctx.getString(R.string.msg_reply_quote);
+        }
+
+        String preview;
+        if (ref != null) {
+            if (kind == ReplyQuote.Kind.DELETED) {
+                preview = ctx.getString(R.string.msg_deleted);
+            } else {
+                String label = replyLabel(ctx, kind);
+                String caption = realReplyCaption(ref, kind);
+                preview = ReplyQuote.previewText(kind, caption, ref.fileName, label, ref.durationMs,
+                        ctx.getString(R.string.msg_deleted));
+                if (preview == null && kind == ReplyQuote.Kind.TEXT) {
+                    preview = ctx.getString(R.string.msg_reply_message);
+                }
+            }
+        } else {
+            preview = storedPreview;
+            if (preview == null || preview.trim().isEmpty() || isDecryptPlaceholderText(preview)) {
+                preview = ctx.getString(R.string.msg_reply_message);
+            }
+        }
+
+        boolean hasThumb = bindReplyThumb(h, m, ref, kind, out);
+        h.replyBlock.setPadding(dp(h, 12), dp(h, 5), dp(h, hasThumb ? 6 : 12), dp(h, 5));
+
+        // Bubble max width minus bubble gutters and the card's own paddings.
+        int textMax = Math.max(dp(h, 120), maxBubbleW - dp(h, hasThumb ? 90 : 48));
+        if (h.replyAuthor != null) {
+            h.replyAuthor.setMaxWidth(textMax);
+            h.replyAuthor.setVisibility(View.VISIBLE);
+            h.replyAuthor.setText(author);
+        }
+        if (h.replyPreview != null) {
+            h.replyPreview.setMaxWidth(textMax);
+            h.replyPreview.setMaxLines(2);
+            h.replyPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (preview == null || preview.trim().isEmpty()) {
+                // Media without a caption: only author + square thumbnail.
+                h.replyPreview.setVisibility(View.GONE);
+                h.replyPreview.setText("");
+            } else {
+                h.replyPreview.setVisibility(View.VISIBLE);
+                h.replyPreview.setText(formatPreview(preview));
+            }
+        }
+        h.replyBlock.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+            if (actionListener != null && qTarget != null) actionListener.onReplyJump(qTarget);
+        });
+    }
+
+    private static String replyLabel(Context ctx, ReplyQuote.Kind kind) {
+        switch (kind) {
+            case IMAGE: return ctx.getString(R.string.msg_reply_photo);
+            case VIDEO: return ctx.getString(R.string.msg_reply_video);
+            case STICKER: return ctx.getString(R.string.att_sticker);
+            case VOICE: return ctx.getString(R.string.msg_reply_voice);
+            case AUDIO: return ctx.getString(R.string.att_audio);
+            case FILE: return ctx.getString(R.string.msg_reply_file);
+            case DELETED: return ctx.getString(R.string.msg_deleted);
+            default: return ctx.getString(R.string.msg_reply_media);
+        }
+    }
+
+    /** Real caption text of a media message, rejecting synthetic display labels. */
+    @Nullable
+    private static String realReplyCaption(Msg ref, ReplyQuote.Kind kind) {
+        if (ref == null || ref.text == null) return null;
+        if (isDecryptPlaceholderText(ref.text)) return null;
+        String plain = RichText.toPlain(ref.text).replace("\n", " ").trim();
+        if (plain.isEmpty()) return null;
+        if (kind == ReplyQuote.Kind.TEXT) return plain;
+        String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
+        if (plain.equals(label)) return null;
+        if (plain.startsWith("📷") || plain.startsWith("🎬") || plain.startsWith("🎤")
+                || plain.startsWith("🎵") || plain.startsWith("📎")) return null;
+        return plain;
+    }
+
+    private boolean bindReplyThumb(H h, Msg owner, Msg ref, ReplyQuote.Kind kind, boolean out) {
+        final RoundImageView thumb = h.replyThumb;
+        if (thumb == null) return false;
+        thumb.animate().cancel();
+        thumb.setTag(null);
+        thumb.setVisibility(View.GONE);
+        thumb.setImageDrawable(null);
+        thumb.clearColorFilter();
+        thumb.setBackground(null);
+        thumb.setPadding(0, 0, 0, 0);
+        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumb.setCornerRadiusPx(dp(h, 8));
+        if (!ReplyQuote.hasSquare(kind) || ref == null) return false;
+        Context ctx = h.itemView.getContext();
+        thumb.setVisibility(View.VISIBLE);
+        switch (kind) {
+            case IMAGE:
+            case STICKER: {
+                boolean sticker = kind == ReplyQuote.Kind.STICKER;
+                String src = mediaSource(ref);
+                if (src != null && isLocalReadable(ctx, src)) {
+                    String key = "reply:" + src;
+                    thumb.setTag(key);
+                    android.graphics.Bitmap cached = REPLY_IMG_CACHE.get(key);
+                    if (cached != null && !cached.isRecycled()) {
+                        applyReplyThumbBitmap(thumb, cached, sticker);
+                    } else {
+                        showReplyThumbIcon(h, thumb, R.drawable.ic_image, out);
+                        loadReplyThumbAsync(h, owner, src, key, sticker, false);
+                    }
+                } else {
+                    showReplyThumbIcon(h, thumb, R.drawable.ic_image, out);
+                }
+                return true;
+            }
+            case VIDEO: {
+                Uri uri = resolveVideoUri(ctx, ref);
+                if (uri != null) {
+                    String key = "replyvideo:" + uri;
+                    thumb.setTag(key);
+                    android.graphics.Bitmap cached = REPLY_IMG_CACHE.get(key);
+                    if (cached != null && !cached.isRecycled()) {
+                        applyReplyThumbBitmap(thumb, cached, false);
+                    } else {
+                        showReplyThumbIcon(h, thumb, R.drawable.ic_video, out);
+                        loadReplyThumbAsync(h, owner, uri.toString(), key, false, true);
+                    }
+                } else {
+                    showReplyThumbIcon(h, thumb, R.drawable.ic_video, out);
+                }
+                return true;
+            }
+            case VOICE:
+                showReplyThumbIcon(h, thumb, R.drawable.ic_mic, out);
+                return true;
+            case AUDIO:
+                showReplyThumbIcon(h, thumb, R.drawable.ic_play, out);
+                return true;
+            case FILE:
+                showReplyThumbIcon(h, thumb, R.drawable.ic_attach, out);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static void showReplyThumbIcon(H h, RoundImageView thumb, int iconRes, boolean out) {
+        Context ctx = thumb.getContext();
+        thumb.setImageResource(iconRes);
+        thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        thumb.setBackgroundResource(R.drawable.bg_reply_thumb_plate);
+        int p = dp(h, 9);
+        thumb.setPadding(p, p, p, p);
+        thumb.setColorFilter(ContextCompat.getColor(ctx,
+                out ? R.color.hg_bubble_out_text : R.color.hg_primary_text));
+    }
+
+    private static void applyReplyThumbBitmap(RoundImageView thumb, android.graphics.Bitmap bmp, boolean sticker) {
+        thumb.setBackground(null);
+        thumb.clearColorFilter();
+        thumb.setPadding(0, 0, 0, 0);
+        thumb.setScaleType(sticker ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+        thumb.setImageBitmap(bmp);
+    }
+
+    private void loadReplyThumbAsync(final H h, final Msg owner, final String src,
+                                     final String cacheKey, final boolean sticker, final boolean video) {
+        final Context app = h.itemView.getContext().getApplicationContext();
+        new Thread(() -> {
+            android.graphics.Bitmap bmp = null;
+            try {
+                if (video) {
+                    android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                    try {
+                        mmr.setDataSource(app, Uri.parse(src));
+                        bmp = mmr.getFrameAtTime(0,
+                                android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    } finally {
+                        try { mmr.release(); } catch (Throwable ignored) {}
+                    }
+                } else {
+                    bmp = decodeBitmapRespectExif(app, src, 160);
+                }
+            } catch (Throwable ignored) {
+                bmp = null;
+            }
+            final android.graphics.Bitmap out = bmp;
+            if (out == null) return;
+            h.itemView.post(() -> {
+                if (h.currentMsg != owner || h.replyThumb == null) return;
+                if (!cacheKey.equals(h.replyThumb.getTag())) return;
+                REPLY_IMG_CACHE.put(cacheKey, out);
+                applyReplyThumbBitmap(h.replyThumb, out, sticker);
+            });
+        }, "reply-thumb").start();
     }
 
     private void open(H h, Msg m) {
@@ -5848,6 +6009,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final BotPreviewViewHolder botPreviewHolder;
         final SpacePreviewViewHolder spacePreviewHolder;
         final android.widget.LinearLayout replyBlock;
+        final RoundImageView replyThumb;
         final View authorRow;
         final android.widget.ImageView authorAvatar;
         final TextView authorName;
@@ -5906,6 +6068,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             dateSeparator = v.findViewById(R.id.dateSeparator);
             unreadSeparator = v.findViewById(R.id.unreadSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
+            replyThumb = v.findViewById(R.id.replyThumb);
             authorRow = v.findViewById(R.id.authorRow);
             authorAvatar = v.findViewById(R.id.authorAvatar);
             authorName = v.findViewById(R.id.authorName);

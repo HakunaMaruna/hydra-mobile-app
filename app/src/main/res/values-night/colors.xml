@@ -63,6 +63,7 @@
     <color name="hg_quote_in">#2A3E44</color>
     <color name="hg_quote_out">#2BFFFFFF</color>
     <color name="hg_quote_out_stroke">#80FFFFFF</color>
+    <color name="hg_reply_thumb_bg">#26FFFFFF</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#F2FFFFFF</color>
     <color name="hg_tick_on_primary_dim">#E6FFFFFF</color>

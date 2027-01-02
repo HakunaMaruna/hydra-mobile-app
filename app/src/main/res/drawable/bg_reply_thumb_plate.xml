@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Neutral rounded tile behind the icon placeholder of a reply quote
+     thumbnail (voice/audio/file or a photo that is not decoded yet). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/hg_reply_thumb_bg"/>
+    <corners android:radius="8dp"/>
+</shape>
