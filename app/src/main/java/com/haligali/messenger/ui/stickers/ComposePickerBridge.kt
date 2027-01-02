@@ -1,6 +1,7 @@
 package com.haligali.messenger.ui.stickers
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -22,6 +23,8 @@ object ComposePickerBridge {
         recentVersion++
     }
 
+    private var openCounter: Int = 0
+
     @Volatile
     private var contentAtTop: Boolean = true
 
@@ -42,15 +45,20 @@ object ComposePickerBridge {
         onAddPack: (String) -> Unit
     ) {
         contentAtTop = true
+        // Fresh state on every bind: each open starts on the Emoji tab with
+        // an empty search instead of the previous search/tab.
+        val token = ++openCounter
         composeView.setContent {
-            StickerPanelCompose(
-                userId = userId,
-                onEmojiSelected = onEmojiSelected,
-                onStickerSelected = onStickerSelected,
-                onCreatePack = onCreatePack,
-                onSharePack = onSharePack,
-                onAddPack = onAddPack
-            )
+            key(token) {
+                StickerPanelCompose(
+                    userId = userId,
+                    onEmojiSelected = onEmojiSelected,
+                    onStickerSelected = onStickerSelected,
+                    onCreatePack = onCreatePack,
+                    onSharePack = onSharePack,
+                    onAddPack = onAddPack
+                )
+            }
         }
     }
 }
