@@ -312,7 +312,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 float signed = swipeLeft ? Math.min(0f, dx) : Math.max(0f, dx);
                 signed = Math.max(-swipeMaxDx, Math.min(swipeMaxDx, signed));
                 swipeContent.setTranslationX(signed);
-                updateSwipeProgress(row, Math.abs(signed));
+                updateSwipeProgress(swipeRow, Math.abs(signed));
                 return true;
             }
             if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
