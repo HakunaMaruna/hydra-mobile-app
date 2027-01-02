@@ -509,7 +509,9 @@ public final class ConnectionManager {
                         try {
                             com.haligali.messenger.util.DiagLog.i("ROSTER",
                                     "versioningSupported=" + roster.isRosterVersioningSupported());
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("ROSTER", "versioning check failed: " + t);
+                        }
                     }
                     java.util.Set<org.jivesoftware.smack.roster.RosterEntry> entries = roster.getEntries();
                     if (entries == null || entries.isEmpty()) continue;
@@ -603,7 +605,9 @@ public final class ConnectionManager {
                     });
             com.haligali.messenger.util.OmemoSupport.get().setMucReceiver(
                     xmpp::handleChannelOmemoReceived);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("OMEMO", "muc receiver setup failed: " + t);
+        }
     }
 
     // ---------------- connection state ----------------
@@ -615,7 +619,9 @@ public final class ConnectionManager {
             xmpp.conn = null;
         }
         if (old != null) {
-            try { old.disconnect(); } catch (Throwable ignored) {}
+            try { old.disconnect(); } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "old connection disconnect failed: " + t);
+            }
         }
     }
 
@@ -680,7 +686,9 @@ public final class ConnectionManager {
             xmpp.conn = null;
         }
         if (old != null) {
-            try { old.disconnect(); } catch (Throwable ignored) {}
+            try { old.disconnect(); } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "old connection disconnect failed: " + t);
+            }
         }
     }
 
@@ -706,7 +714,9 @@ public final class ConnectionManager {
                     com.haligali.messenger.util.DiagLog.w("XMPP",
                             "watchdog: connection down, reconnecting");
                     ensureConnected();
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("XMPP", "watchdog reconnect failed: " + t);
+                }
             }, 15, 15, java.util.concurrent.TimeUnit.SECONDS);
             watchdog = svc;
         }
@@ -1149,7 +1159,9 @@ public final class ConnectionManager {
         try {
             // announce our public key to the server-less world lazily per-peer; nothing global here.
             registeredSelfKey = true;
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("OMEMO", "register self key failed: " + t);
+        }
     }
 
     // ---------------- saved account ----------------
