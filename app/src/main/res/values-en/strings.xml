@@ -433,6 +433,10 @@
     <string name="picker_all_emoji">All emoji</string>
     <string name="picker_backspace">Delete character</string>
     <string name="picker_clear_recent">Clear recent</string>
+    <string name="picker_catalog">Catalog</string>
+    <string name="picker_collapse">Collapse panel</string>
+    <string name="picker_empty_state">Nothing here yet</string>
+    <string name="picker_results">Results</string>
     <string name="sticker_send_failed">Could not send the sticker</string>
     <string name="new_group">New group</string>
     <string name="group_name_hint">Group name</string>

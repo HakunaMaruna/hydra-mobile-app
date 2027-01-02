@@ -336,7 +336,82 @@ public final class StickerStore {
             }
             prefs(ctx).edit().putString("packs", keep.toString()).apply();
             packsVersion++;
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "removePack failed: " + t);
+        }
+    }
+
+    /** Remove an installed pack by its server id (used after an uninstall). */
+    public static void removePackById(@NonNull Context ctx, @Nullable String id) {
+        if (id == null || id.trim().isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
+            JSONArray keep = new JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                if (id.trim().equals(o.optString("id", ""))) continue;
+                keep.put(o);
+            }
+            prefs(ctx).edit().putString("packs", keep.toString()).apply();
+            packsVersion++;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "removePackById failed: " + t);
+        }
+    }
+
+    /** Custom-emoji pack: explicit emoji type or every item is a plain glyph. */
+    public static boolean isEmojiPack(@Nullable Pack p) {
+        if (p == null) return false;
+        if ("emoji".equals(p.type)) return true;
+        if (p.items == null || p.items.isEmpty()) return false;
+        for (Sticker s : p.items) {
+            if (s != null && !isEmojiGlyphSticker(s)) return false;
+        }
+        return true;
+    }
+
+    /** A sticker that is just a unicode emoji glyph (no media). */
+    public static boolean isEmojiGlyphSticker(@Nullable Sticker s) {
+        return s != null && "emoji".equals(s.type) && s.url == null && s.value != null;
+    }
+
+    /**
+     * Resolve a sticker's local file for the Compose panel: decrypts encrypted
+     * media (url + key) with the shared MediaStore path, or caches a plain
+     * http(s) URL. Returns null on failure. Call from a background thread.
+     */
+    @Nullable public static java.io.File cacheStickerFile(@Nullable Context ctx, @Nullable String url,
+                                                           @Nullable String key, @Nullable String name) {
+        if (ctx == null || url == null || url.trim().isEmpty()) return null;
+        try {
+            if (key != null && !key.trim().isEmpty()) {
+                return com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                        ctx, url, key, (name == null || name.isEmpty()) ? "sticker" : name);
+            }
+            java.io.File dir = new java.io.File(ctx.getCacheDir(), "sticker-cache");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            String safe = (name == null || name.trim().isEmpty() ? "img" : name)
+                    .replaceAll("[^A-Za-z0-9._-]", "_");
+            java.io.File out = new java.io.File(dir,
+                    Math.abs((url + "|" + safe).hashCode()) + "_" + safe);
+            if (out.exists() && out.length() > 0) return out;
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                    com.haligali.messenger.util.MediaStore.normalizeDownloadUrl(url)).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(10000);
+            try (java.io.InputStream in = c.getInputStream();
+                 java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+            }
+            return out.length() > 0 ? out : null;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "cacheStickerFile failed: " + t);
+            return null;
+        }
     }
 
     /** Serialize a pack into a JSON manifest. */
@@ -723,6 +798,19 @@ public final class StickerStore {
                 Pack p = fetchPack(id);
                 if (p != null && addPack(ctx, p)) changed = true;
             }
+            // Heal one-way state: a pack published earlier on this device may
+            // have an id that is not yet in the user's server installed list.
+            // Register it instead of dropping the user's own pack.
+            java.util.List<Pack> localPacks = packs(ctx);
+            for (Pack lp : localPacks) {
+                if (lp == null || lp.builtIn) continue;
+                if (lp.id == null || lp.id.trim().isEmpty()) continue;
+                if (serverIds.contains(lp.id.trim())) continue;
+                if (reportUserInstall(ctx, userId.trim(), lp.id.trim())) {
+                    serverIds.add(lp.id.trim());
+                    changed = true;
+                }
+            }
             if (newHash != null && !newHash.trim().isEmpty()) setInstalledHash(ctx, newHash);
             if (changed) { packsVersion++; setCachedCatalog(null); }
             com.haligali.messenger.util.DiagLog.i("STICKER", "sync done changed=" + changed);
@@ -748,6 +836,24 @@ public final class StickerStore {
             return r.optBoolean("installed", false) || r.has("count");
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "reportUserInstall failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * Report an uninstall to the server for a specific user, so other devices
+     * do not re-install the pack on the next sync.
+     */
+    public static boolean reportUserUninstall(@NonNull Context ctx, @Nullable String userId, @Nullable String packId) {
+        if (userId == null || userId.trim().isEmpty() || packId == null || packId.trim().isEmpty()) return false;
+        try {
+            JSONObject body = new JSONObject();
+            String text = Http.post(USER_STICKERS_BASE + "/" + android.net.Uri.encode(userId.trim(), "@")
+                    + "/stickers/" + android.net.Uri.encode(packId.trim()) + "/uninstall", body);
+            JSONObject r = new JSONObject(text);
+            return r.optBoolean("uninstalled", false) || r.has("count");
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "reportUserUninstall failed: " + t);
             return false;
         }
     }

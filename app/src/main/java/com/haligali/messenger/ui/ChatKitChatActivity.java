@@ -3059,6 +3059,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                         .setMessage(p.name)
                                         .setPositiveButton(R.string.clear, (dd, ww) -> {
                                             com.haligali.messenger.util.StickerStore.removePack(this, p.name);
+                                            if (p.id != null && !p.id.trim().isEmpty()) {
+                                                final String pid = p.id.trim();
+                                                final String xmppUid = xmpp != null ? xmpp.ownBareJid() : null;
+                                                final String uid = (xmppUid != null && !xmppUid.trim().isEmpty())
+                                                        ? xmppUid : com.haligali.messenger.util.StickerStore.getStoredUserId(this);
+                                                if (uid != null && !uid.trim().isEmpty()) {
+                                                    new Thread(() -> com.haligali.messenger.util.StickerStore.reportUserUninstall(
+                                                            ChatKitChatActivity.this, uid, pid), "user-uninstall").start();
+                                                }
+                                            }
                                             if (pickerRender != null) pickerRender.run();
                                         })
                                         .setNegativeButton(android.R.string.cancel, null)
@@ -3190,28 +3200,96 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             return lp != null && lp.height > 0 ? lp.height : dp(320);
         }
 
+        private int composePanelHeightPx() {
+            if (composePickerPanel == null) return dp(416);
+            if (composePickerPanel.getHeight() > 0) return composePickerPanel.getHeight();
+            android.view.ViewGroup.LayoutParams lp = composePickerPanel.getLayoutParams();
+            return lp != null && lp.height > 0 ? lp.height : dp(416);
+        }
+
+        private void hideKeyboard() {
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null && input != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+            } catch (Throwable t) { android.util.Log.w("ChatKit", "ime hide failed", t); }
+        }
+
+        private void startStickerSync() {
+            long now = System.currentTimeMillis();
+            if (now - lastStickerSyncMs <= 5 * 60 * 1000L || xmpp == null) return;
+            lastStickerSyncMs = now;
+            final String uid = xmpp.ownBareJid();
+            final android.content.Context ctx = this;
+            new Thread(() -> {
+                try {
+                    boolean changed = com.haligali.messenger.util.StickerStore.syncInstalledSets(ctx, uid);
+                    if (changed) {
+                        runOnUiThread(() -> {
+                            if (!pickerOpen) return;
+                            if (composePickerPanel != null && composePickerPanel.getVisibility() == View.VISIBLE) {
+                                bindComposePicker();
+                            }
+                            if (pickerRender != null) pickerRender.run();
+                        });
+                    }
+                } catch (Throwable t) { android.util.Log.w("ChatKit", "sync failed", t); }
+            }, "sticker-sync").start();
+        }
+
+        /** Bind the Compose panel: fresh pack list + callbacks into this chat. */
+        private void bindComposePicker() {
+            if (composePickerPanel == null) return;
+            final String userId = (xmpp != null ? xmpp.ownBareJid()
+                    : com.haligali.messenger.util.StickerStore.getStoredUserId(ChatKitChatActivity.this));
+            com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
+                composePickerPanel,
+                userId,
+                (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
+                (sticker) -> { sendStickerByPack(sticker.getPackName(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
+                () -> { hideEmojiPicker(); showPackAddCreateChooser(); return kotlin.Unit.INSTANCE; },
+                (packName) -> { sharePackByName(packName); return kotlin.Unit.INSTANCE; },
+                (packId) -> { installPackFromPanel(packId); return kotlin.Unit.INSTANCE; }
+            );
+        }
+
+        private void sharePackByName(String packName) {
+            try {
+                com.haligali.messenger.util.StickerStore.Pack p =
+                        com.haligali.messenger.util.StickerStore.findPackByName(this, packName);
+                if (p != null) offerSharePack(p);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("STICKER", "share pack failed: " + t);
+            }
+        }
+
+        private void installPackFromPanel(final String packId) {
+            final android.content.Context c = this;
+            final String userId = (xmpp != null ? xmpp.ownBareJid()
+                    : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
+            new Thread(() -> {
+                String name = null;
+                try {
+                    name = com.haligali.messenger.util.StickerStore.installPackById(c, packId, userId);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("STICKER", "installPackById failed: " + t);
+                }
+                final String installedName = name;
+                runOnUiThread(() -> {
+                    if (installedName != null) {
+                        Toast.makeText(c, R.string.sticker_pack_installed, Toast.LENGTH_SHORT).show();
+                        if (pickerOpen) bindComposePicker();
+                    } else {
+                        Toast.makeText(c, R.string.pack_failed, Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }, "add-pack").start();
+        }
+
         private void showEmojiPicker() {
-            // Compose-based picker (Phase 2 redesign).
+            // Compose-based picker (Hydra style, Telegram-like logic).
             if (composePickerPanel == null) {
                 composePickerPanel = findViewById(R.id.composePickerPanel);
-                if (composePickerPanel != null) {
-                    com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
-                        composePickerPanel,
-                        (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(ChatKitChatActivity.this)),
-                        (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
-                        (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
-                        (gif) -> { return kotlin.Unit.INSTANCE; },
-                        (q) -> { return kotlin.Unit.INSTANCE; },
-                        (packId) -> {
-                            final android.content.Context c = ChatKitChatActivity.this;
-                            final String userId = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
-                            new Thread(() -> {
-                                try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, userId); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
-                            }, "add-pack").start();
-                            return kotlin.Unit.INSTANCE;
-                        }
-                    );
-                }
             }
             if (composePickerPanel != null) {
                 if (pickerOpen) {
@@ -3219,43 +3297,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     return;
                 }
                 pickerOpen = true;
-                // Multi-device sync: pull installed sets from server (throttled 5 min).
-                long now = System.currentTimeMillis();
-                if (now - lastStickerSyncMs > 5 * 60 * 1000L && xmpp != null) {
-                    lastStickerSyncMs = now;
-                    final String uid = xmpp.ownBareJid();
-                    final android.content.Context ctx = this;
-                    new Thread(() -> {
-                        try {
-                            boolean changed = com.haligali.messenger.util.StickerStore.syncInstalledSets(ctx, uid);
-                            if (changed) {
-                                runOnUiThread(() -> {
-                                    if (composePickerPanel != null) {
-                                        com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.setup(
-                                            composePickerPanel,
-                                            (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(ChatKitChatActivity.this)),
-                                            (emoji) -> { insertEmoji(emoji); return kotlin.Unit.INSTANCE; },
-                                            (sticker) -> { sendStickerByPack(sticker.getPackId(), sticker.getIndex()); return kotlin.Unit.INSTANCE; },
-                                            (gif) -> { return kotlin.Unit.INSTANCE; },
-                                            (q) -> { return kotlin.Unit.INSTANCE; },
-                                            (packId) -> {
-                                                final android.content.Context c = ChatKitChatActivity.this;
-                                                final String userId2 = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(c));
-                                                new Thread(() -> {
-                                                    try { com.haligali.messenger.util.StickerStore.installPackById(c, packId, userId2); } catch (Throwable t) { android.util.Log.w("ChatKit", "add pack failed", t); }
-                                                }, "add-pack").start();
-                                                return kotlin.Unit.INSTANCE;
-                                            }
-                                        );
-                                    }
-                                });
-                            }
-                        } catch (Throwable t) { android.util.Log.w("ChatKit", "sync failed", t); }
-                    }, "sticker-sync").start();
-                }
+                composePickerPanel.animate().cancel();
+                // Rebind on every open so packs added outside the panel
+                // (link install, create dialog, sync) are always visible.
+                bindComposePicker();
+                startStickerSync();
                 composePickerPanel.setVisibility(View.VISIBLE);
-                composePickerPanel.setAlpha(0f);
-                composePickerPanel.animate().alpha(1f).setDuration(220).start();
+                composePickerPanel.setTranslationY(composePanelHeightPx());
+                composePickerPanel.animate().translationY(0f).setDuration(220)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
                 try {
                     android.view.inputmethod.InputMethodManager imm =
                             (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -3271,23 +3321,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
             pickerOpen = true;
             pickerPanel.animate().cancel();
-            // Multi-device sync: pull installed sets from server (throttled 5 min).
-            long now = System.currentTimeMillis();
-            if (now - lastStickerSyncMs > 5 * 60 * 1000L && xmpp != null) {
-                lastStickerSyncMs = now;
-                final String uid = xmpp.ownBareJid();
-                final android.content.Context ctx = this;
-                new Thread(() -> {
-                    try {
-                        boolean changed = com.haligali.messenger.util.StickerStore.syncInstalledSets(ctx, uid);
-                        if (changed) {
-                            runOnUiThread(() -> {
-                                if (pickerRender != null) pickerRender.run();
-                            });
-                        }
-                    } catch (Throwable ignored) {}
-                }, "sticker-sync").start();
-            }
+            startStickerSync();
             if (pickerRender != null) pickerRender.run();
             pickerPanel.setVisibility(View.VISIBLE);
             pickerPanel.setTranslationY(pickerPanelHeightPx());
@@ -3303,9 +3337,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private void hideEmojiPicker() {
             if (composePickerPanel != null && composePickerPanel.getVisibility() == View.VISIBLE) {
                 pickerOpen = false;
-                composePickerPanel.animate().alpha(0f).setDuration(180).withEndAction(() -> {
-                    if (!pickerOpen) composePickerPanel.setVisibility(View.GONE);
-                }).start();
+                composePickerPanel.animate().cancel();
+                composePickerPanel.animate().translationY(composePanelHeightPx()).setDuration(180)
+                        .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                        .withEndAction(() -> {
+                            if (!pickerOpen && composePickerPanel != null) {
+                                composePickerPanel.setVisibility(View.GONE);
+                                composePickerPanel.setTranslationY(0f);
+                            }
+                        }).start();
                 return;
             }
             if (pickerPanel == null) {
@@ -3872,13 +3912,22 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 com.haligali.messenger.util.StickerStore.Pack pk = com.haligali.messenger.util.StickerStore.findPackByName(this, packName);
                 if (pk == null || pk.items == null || index < 0 || index >= pk.items.size()) return;
                 sendSticker(pk.items.get(index));
-                hideEmojiPicker();
+                // Keep the panel open while it is the Compose sheet (Telegram
+                // behavior: send several stickers in a row); the legacy XML
+                // panel still closes on pick.
+                boolean composeVisible = composePickerPanel != null
+                        && composePickerPanel.getVisibility() == View.VISIBLE;
+                if (!composeVisible) hideEmojiPicker();
                 // Report usage to server (recent) for multi-device sync.
                 if (pk.id != null && !pk.id.trim().isEmpty()) {
                     final String pid = pk.id.trim();
                     final String uid = (xmpp != null ? xmpp.ownBareJid() : com.haligali.messenger.util.StickerStore.getStoredUserId(this));
                     new Thread(() -> {
-                        try { com.haligali.messenger.util.StickerStore.addRecentPack(uid, pid); } catch (Throwable t) { android.util.Log.w("ChatKit", "addRecent failed", t); }
+                        try {
+                            com.haligali.messenger.util.StickerStore.addRecentPack(uid, pid);
+                            // Let the still-open panel refresh its "Recent" tab.
+                            runOnUiThread(() -> com.haligali.messenger.ui.stickers.ComposePickerBridge.INSTANCE.bumpRecent());
+                        } catch (Throwable t) { android.util.Log.w("ChatKit", "addRecent failed", t); }
                     }, "recent-report").start();
                 }
             } catch (Throwable t) { android.util.Log.w("ChatKit", "sendStickerByPack failed", t); }
@@ -4160,6 +4209,21 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (online) {
                     com.haligali.messenger.util.StickerStore.updatePackMeta(this,
                             pack.name, id, pack.description, pack.installs);
+                    // Newly created packs get their id only after publishing;
+                    // register the install for this user now so the server
+                    // sync list stays in step with the device.
+                    final String xmppUid = xmpp != null ? xmpp.ownBareJid() : null;
+                    final String uid = (xmppUid != null && !xmppUid.trim().isEmpty())
+                            ? xmppUid : com.haligali.messenger.util.StickerStore.getStoredUserId(this);
+                    if (uid != null && !uid.trim().isEmpty()) {
+                        final String pid = id.trim();
+                        final android.content.Context ctx = this;
+                        new Thread(() -> {
+                            boolean ok = com.haligali.messenger.util.StickerStore.reportUserInstall(ctx, uid, pid);
+                            com.haligali.messenger.util.DiagLog.i("STICKER",
+                                    "reportUserInstall after publish uid=" + uid + " pid=" + pid + " ok=" + ok);
+                        }, "user-install-publish").start();
+                    }
                 }
                 final String finalLink = link;
                 ui.post(() -> {
@@ -4254,7 +4318,22 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 }
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
             }));
-            themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_send_chat), false, v -> xmpp.sendMessage(peer, finalLink)));
+            // Send through MessageSender: OMEMO encryption can block on a
+            // network round-trip, so it must not run on the UI thread.
+            themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_send_chat), false, v ->
+                    sender.sendText(finalLink, null, null, new MessageSender.Callback() {
+                        @Override public void onSent(boolean ok) {}
+                        @Override public void onError(String msg) {
+                            if (isFinishing() || isDestroyed()) return;
+                            Toast.makeText(ChatKitChatActivity.this, msg, Toast.LENGTH_LONG).show();
+                        }
+                        @Override public void showToast(int resId) {
+                            Toast.makeText(ChatKitChatActivity.this, resId, Toast.LENGTH_SHORT).show();
+                        }
+                        @Override public void showToast(String text) {
+                            Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
+                        }
+                    })));
             themed.dialog.show();
         }
 
@@ -6065,9 +6144,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         @Override
         public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
-            if (!pickerOpen || pickerPanel == null) {
+            final View activePanel = (composePickerPanel != null
+                    && composePickerPanel.getVisibility() == View.VISIBLE)
+                    ? composePickerPanel
+                    : (pickerPanel != null && pickerPanel.getVisibility() == View.VISIBLE
+                            ? pickerPanel : null);
+            if (!pickerOpen || activePanel == null) {
                 return super.dispatchTouchEvent(ev);
             }
+            final boolean isCompose = activePanel == composePickerPanel;
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN: {
                     pickerDragging = false;
@@ -6075,16 +6160,26 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     pickerDragStartY = ev.getRawY();
                     pickerDragStartTime = ev.getEventTime();
                     int[] lp = new int[2];
-                    pickerPanel.getLocationInWindow(lp);
+                    activePanel.getLocationInWindow(lp);
                     float x = ev.getRawX(), y = ev.getRawY();
-                    pickerDragCandidate = x >= lp[0] && x <= lp[0] + pickerPanel.getWidth()
-                            && y >= lp[1] && y <= lp[1] + pickerPanel.getHeight();
+                    boolean inside = x >= lp[0] && x <= lp[0] + activePanel.getWidth()
+                            && y >= lp[1] && y <= lp[1] + activePanel.getHeight();
                     pickerDragOverGrid = false;
-                    if (pickerDragCandidate && pickerGridView != null && pickerGridView.getVisibility() == View.VISIBLE) {
-                        int[] gp = new int[2];
-                        pickerGridView.getLocationInWindow(gp);
-                        pickerDragOverGrid = x >= gp[0] && x <= gp[0] + pickerGridView.getWidth()
-                                && y >= gp[1] && y <= gp[1] + pickerGridView.getHeight();
+                    if (isCompose) {
+                        // Compose: drag from the handle/search/tabs zone always,
+                        // or from the grid only when it is scrolled to the top
+                        // (same rule as Telegram's bottom sheet).
+                        boolean topZone = inside && y <= lp[1] + dp(116);
+                        pickerDragCandidate = inside && (topZone
+                                || com.haligali.messenger.ui.stickers.ComposePickerBridge.isContentAtTop());
+                    } else {
+                        pickerDragCandidate = inside;
+                        if (pickerDragCandidate && pickerGridView != null && pickerGridView.getVisibility() == View.VISIBLE) {
+                            int[] gp = new int[2];
+                            pickerGridView.getLocationInWindow(gp);
+                            pickerDragOverGrid = x >= gp[0] && x <= gp[0] + pickerGridView.getWidth()
+                                    && y >= gp[1] && y <= gp[1] + pickerGridView.getHeight();
+                        }
                     }
                     break;
                 }
@@ -6094,11 +6189,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     float dy = ev.getRawY() - pickerDragStartY;
                     if (!pickerDragging) {
                         if (dy > dp(10) && dy > Math.abs(dx) * 1.2f) {
-                            boolean gridBlocks = pickerDragOverGrid && pickerGridView != null
+                            boolean gridBlocks = !isCompose && pickerDragOverGrid && pickerGridView != null
                                     && pickerGridView.canScrollVertically(-1);
                             if (!gridBlocks) {
                                 pickerDragging = true;
-                                pickerPanel.animate().cancel();
+                                activePanel.animate().cancel();
                                 android.view.MotionEvent cancel = android.view.MotionEvent.obtain(ev);
                                 cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
                                 super.dispatchTouchEvent(cancel);
@@ -6107,7 +6202,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         }
                     }
                     if (pickerDragging) {
-                        pickerPanel.setTranslationY(Math.max(0f, dy));
+                        activePanel.setTranslationY(Math.max(0f, dy));
                         return true;
                     }
                     break;
@@ -6117,14 +6212,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (pickerDragging) {
                         pickerDragging = false;
                         pickerDragCandidate = false;
-                        float ty = Math.max(0f, ev.getRawY() - pickerDragStartY);
+                        float ty = ev.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                                ? Math.max(0f, ev.getRawY() - pickerDragStartY)
+                                : Math.max(0f, activePanel.getTranslationY());
                         long dur = Math.max(1L, ev.getEventTime() - pickerDragStartTime);
-                        float threshold = Math.max(dp(80), pickerPanelHeightPx() * 0.25f);
+                        float threshold = Math.max(dp(80), activePanel.getHeight() * 0.25f);
                         boolean fling = ty > dp(28) && dur < 250;
                         if (ty > threshold || fling) {
                             hideEmojiPicker();
                         } else {
-                            pickerPanel.animate().translationY(0f).setDuration(160)
+                            activePanel.animate().translationY(0f).setDuration(160)
                                     .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
                         }
                         return true;
