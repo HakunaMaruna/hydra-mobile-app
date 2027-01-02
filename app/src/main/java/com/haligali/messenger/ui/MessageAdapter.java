@@ -368,8 +368,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (qid == null || qid.isEmpty()) return "";
         if (m.peer == null) return qid;
         Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, qid);
-        if (ref == null) return qid;
-        return qid + "|" + (ref.deletedForAll ? "1" : "0") + "|" + ref.mediaKind
+        boolean deleted = ref != null ? ref.deletedForAll
+                : com.haligali.messenger.data.ChatStore.isDeletedId(qid);
+        if (ref == null) return qid + "|" + (deleted ? "1" : "0");
+        return qid + "|" + (deleted ? "1" : "0") + "|" + ref.mediaKind
                 + "|" + ref.fileName + "|" + ref.durationMs + "|" + ref.mediaLocalPath
                 + "|" + ref.imageUri + "|" + ref.mediaUrl + "|" + ref.author + "|" + ref.text;
     }
@@ -5425,7 +5427,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 android.util.Log.w("HydraReply", "quote target lookup failed", e);
             }
         }
-        ReplyQuote.Kind kind = ref != null ? ReplyQuote.kindOf(ref) : ReplyQuote.Kind.TEXT;
+        boolean deletedFallback = ref == null && qTarget != null
+                && com.haligali.messenger.data.ChatStore.isDeletedId(qTarget);
+        ReplyQuote.Kind kind = ref != null ? ReplyQuote.kindOf(ref)
+                : (deletedFallback ? ReplyQuote.Kind.DELETED : ReplyQuote.Kind.TEXT);
         String author = ref != null
                 ? com.haligali.messenger.XmppManager.replyAuthorName(ref, m.peer)
                 : storedAuthor;
@@ -5434,7 +5439,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         String preview;
-        if (ref != null) {
+        if (deletedFallback) {
+            preview = ctx.getString(R.string.msg_deleted);
+        } else if (ref != null) {
             if (kind == ReplyQuote.Kind.DELETED) {
                 preview = ctx.getString(R.string.msg_deleted);
             } else {
