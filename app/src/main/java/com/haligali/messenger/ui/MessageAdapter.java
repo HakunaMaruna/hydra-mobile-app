@@ -5383,7 +5383,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (qTarget != null) {
             try {
                 ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, qTarget);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException e) {
+                android.util.Log.w("HydraReply", "quote target lookup failed", e);
+            }
         }
         ReplyQuote.Kind kind = ref != null ? ReplyQuote.kindOf(ref) : ReplyQuote.Kind.TEXT;
         String author = ref != null
@@ -5568,12 +5570,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         bmp = mmr.getFrameAtTime(0,
                                 android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                     } finally {
-                        try { mmr.release(); } catch (Throwable ignored) {}
+                        try { mmr.release(); } catch (RuntimeException e) {
+                            android.util.Log.w("HydraReply", "video thumb release failed", e);
+                        }
                     }
                 } else {
                     bmp = decodeBitmapRespectExif(app, src, 160);
                 }
-            } catch (Throwable ignored) {
+            } catch (RuntimeException e) {
+                android.util.Log.w("HydraReply", "reply thumb decode failed", e);
                 bmp = null;
             }
             final android.graphics.Bitmap out = bmp;
