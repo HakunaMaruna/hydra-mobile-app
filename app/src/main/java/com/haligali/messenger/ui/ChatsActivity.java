@@ -1359,42 +1359,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         }
     }
 
-    private void bindOwnStatus() {
-        android.widget.TextView status = findViewById(R.id.chatsStatus);
-        android.view.View chatsTitle = findViewById(R.id.chatsHeaderTitle);
-        if (status == null) return;
-        String st = com.haligali.messenger.util.ProfilePrefs.status(this);
-        String trimmed = (st == null) ? "" : st.trim();
-        if (trimmed.isEmpty()) {
-            // No status: restore the centered "Чаты" title and hide the bubble.
-            if (chatsTitle != null) chatsTitle.setVisibility(View.VISIBLE);
-            if (status.getVisibility() == View.VISIBLE) {
-                status.animate().alpha(0f).setDuration(160).withEndAction(() -> {
-                    status.setText("");
-                    status.setVisibility(View.GONE);
-                    status.setAlpha(1f);
-                }).start();
-            } else {
-                status.setText("");
-                status.setVisibility(View.GONE);
-            }
-            return;
-        }
-        // Status present: give the bubble the whole center area (hide "Чаты").
-        if (chatsTitle != null) chatsTitle.setVisibility(View.GONE);
-        boolean wasVisible = status.getVisibility() == View.VISIBLE;
-        status.setText(trimmed);
-        status.setOnClickListener(v -> startActivity(
-                new Intent(this, ProfileSettingsActivity.class)));
-        if (!wasVisible) {
-            status.setAlpha(0f);
-            status.setVisibility(View.VISIBLE);
-            status.animate().alpha(1f).setDuration(200).start();
-        }
-    }
 
     private void refresh() {
-        bindOwnStatus();
         renderFolderTabs();
         renderInvites();
         List<Conversation> convs = ChatStore.conversations();

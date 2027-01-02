@@ -39,19 +39,6 @@
                     android:scaleType="centerInside"
                     android:clipToOutline="true"
                     android:contentDescription="@string/tab_profile"/>
-
-                <TextView android:id="@+id/chatsStatus"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:maxWidth="112dp"
-                    android:background="@drawable/bg_chats_status_bubble"
-                    android:paddingStart="8dp" android:paddingEnd="8dp"
-                    android:paddingTop="4dp" android:paddingBottom="4dp"
-                    android:textColor="@color/chats_status_bubble_text"
-                    android:textAppearance="@style/TextAppearance.HG.Caption"
-                    android:maxLines="3" android:ellipsize="end" android:maxLength="40"
-                    android:lineSpacingExtra="2dp"
-                    android:visibility="gone"/>
             </LinearLayout>
 
             <LinearLayout
