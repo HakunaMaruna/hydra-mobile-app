@@ -20,23 +20,30 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Syncs personal chat folders with the panel server ({@code /api/me/folders})
- * using the signed-in account's Basic credentials. Same pattern as
- * {@link PinnedSync}: the local store stays usable offline; a pull/push pass
- * runs on login and when the chats screen resumes.
+ * Syncs personal chat folders, archive and favorites with the panel server
+ * ({@code /api/me/folders}) using the signed-in account's Basic credentials.
+ * Same pattern as {@link PinnedSync}: the local store stays usable offline; a
+ * pull/push pass runs on login and when the chats screen resumes.
+ *
+ * Payload: {@code {rev, folders, deleted, archive, favorites}}. Deleted folder
+ * ids are kept as server-side tombstones so a stale device cannot resurrect a
+ * folder that another device deleted.
  *
  * Concurrency:
  *  - revision conflict (409): the pending local edit is rebased onto the fresh
- *    server snapshot (local folders win by id, server-only folders are kept)
- *    and pushed once more with the new base revision;
+ *    server snapshot (local folders win by id, server-only folders are kept,
+ *    server tombstones and local pending deletions remove folders) and pushed
+ *    once more with the new base revision;
  *  - a local edit made while a push is in flight bumps the store stamp, so the
  *    in-flight response never overwrites it — the store stays dirty and the
  *    next pass sends the newer snapshot.
@@ -90,35 +97,40 @@ public final class FoldersSync {
             List<ChatFolder> local = FoldersStore.list(app);
             List<ChatFolder> remoteFolders = parseFolders(remote.optJSONArray("folders"));
             if (remoteRev != localRev || (local.isEmpty() && !remoteFolders.isEmpty())) {
-                FoldersStore.applyServer(app, remoteFolders, remoteRev);
+                applySnapshot(app, remote);
             }
             return;
         }
 
         // Dirty path: push local snapshot based on the last known revision.
         List<ChatFolder> local = FoldersStore.list(app);
+        List<String> pendingDeleted = FoldersStore.pendingDeleted(app);
+        List<String> archive = ChatFolders.archivedPeers(app);
+        JSONArray favorites = ChatFolders.favoritesJson(app);
         long stampBefore = FoldersStore.stamp(app);
         int baseRev = FoldersStore.rev(app);
-        JSONObject resp = post(creds, baseRev, local);
+        JSONObject resp = post(creds, baseRev, local, pendingDeleted, archive, favorites);
         if (resp == null) return; // transport failure: keep dirty for retry
 
         String error = resp.optString("error", "");
         if ("conflict".equals(error)) {
             // Another device moved the revision. Rebase: fresh server list as the
-            // base, overlay the newest local folders by id, then push once.
+            // base, drop tombstoned ids, overlay the newest local folders by id.
             List<ChatFolder> serverFolders = parseFolders(resp.optJSONArray("folders"));
             int serverRev = resp.optInt("rev", 0);
-            List<ChatFolder> merged = merge(serverFolders, FoldersStore.list(app));
+            Set<String> serverDeleted = new HashSet<>(parseStringList(resp.optJSONArray("deleted")));
+            List<ChatFolder> merged = merge(serverFolders, FoldersStore.list(app), pendingDeleted, serverDeleted);
             FoldersStore.applyRebased(app, merged, serverRev);
             FoldersStore.markConflict(app);
-            JSONObject retry = post(creds, serverRev, merged);
+            long stampAfterRebase = FoldersStore.stamp(app);
+            JSONObject retry = post(creds, serverRev, merged, pendingDeleted, archive, favorites);
             if (retry == null) return; // still dirty with merged snapshot; next pass retries
             String retryError = retry.optString("error", "");
             if (!retryError.isEmpty()) {
                 DiagLog.w("FOLDERS", "rebase push rejected: " + retryError);
                 return;
             }
-            if (FoldersStore.stamp(app) == stampBefore) {
+            if (FoldersStore.stamp(app) == stampAfterRebase) {
                 applySnapshot(app, retry);
             } else {
                 // A newer local edit landed meanwhile: keep it, advance base rev.
@@ -143,21 +155,36 @@ public final class FoldersSync {
         applySnapshot(app, resp);
     }
 
-    /** Merge: server order as the base, local folders override matching ids, local-only ones appended. */
+    /**
+     * Merge: server order as the base, tombstones/pending deletions remove ids,
+     * local folders override matching ids, local-only ones are appended.
+     */
     @NonNull
-    private static List<ChatFolder> merge(@NonNull List<ChatFolder> server, @NonNull List<ChatFolder> local) {
+    private static List<ChatFolder> merge(@NonNull List<ChatFolder> server, @NonNull List<ChatFolder> local,
+                                          @NonNull List<String> pendingDeleted, @NonNull Set<String> serverDeleted) {
+        Set<String> removed = new HashSet<>(pendingDeleted);
         Map<String, ChatFolder> byId = new LinkedHashMap<>();
-        for (ChatFolder f : server) byId.put(f.id, f);
-        for (ChatFolder f : local) byId.put(f.id, f);
+        for (ChatFolder f : server) {
+            if (removed.contains(f.id) || serverDeleted.contains(f.id)) continue;
+            byId.put(f.id, f);
+        }
+        for (ChatFolder f : local) {
+            if (removed.contains(f.id) || serverDeleted.contains(f.id)) continue;
+            byId.put(f.id, f);
+        }
         List<ChatFolder> out = new ArrayList<>(byId.values());
         if (out.size() > ChatFolder.MAX_FOLDERS) out = new ArrayList<>(out.subList(0, ChatFolder.MAX_FOLDERS));
         return out;
     }
 
-    private static void applySnapshot(Context app, JSONObject resp) {
-        List<ChatFolder> folders = parseFolders(resp.optJSONArray("folders"));
-        int rev = resp.optInt("rev", FoldersStore.rev(app));
+    /** Applies a server snapshot (folders, archive, favorites) and clears pending deletions. */
+    private static void applySnapshot(Context app, JSONObject snapshot) {
+        List<ChatFolder> folders = parseFolders(snapshot.optJSONArray("folders"));
+        int rev = snapshot.optInt("rev", FoldersStore.rev(app));
         FoldersStore.applyServer(app, folders, rev);
+        ChatFolders.replaceArchived(app, parseStringList(snapshot.optJSONArray("archive")));
+        JSONArray favs = snapshot.optJSONArray("favorites");
+        ChatFolders.replaceFavorites(app, favs == null ? new JSONArray() : favs);
     }
 
     private static List<ChatFolder> parseFolders(@Nullable JSONArray arr) {
@@ -166,6 +193,16 @@ public final class FoldersSync {
         for (int i = 0; i < arr.length() && out.size() < ChatFolder.MAX_FOLDERS; i++) {
             ChatFolder f = ChatFolder.fromJson(arr.optJSONObject(i));
             if (f != null) out.add(f);
+        }
+        return out;
+    }
+
+    private static List<String> parseStringList(@Nullable JSONArray arr) {
+        List<String> out = new ArrayList<>();
+        if (arr == null) return out;
+        for (int i = 0; i < arr.length() && out.size() < 1000; i++) {
+            String v = arr.optString(i, "");
+            if (!v.isEmpty() && !out.contains(v)) out.add(v);
         }
         return out;
     }
@@ -218,7 +255,8 @@ public final class FoldersSync {
     }
 
     @Nullable
-    private static JSONObject post(String[] creds, int baseRev, List<ChatFolder> folders) {
+    private static JSONObject post(String[] creds, int baseRev, List<ChatFolder> folders,
+                                   List<String> deleted, List<String> archive, JSONArray favorites) {
         HttpURLConnection conn = null;
         try {
             conn = open("POST", creds);
@@ -226,7 +264,13 @@ public final class FoldersSync {
             conn.setRequestProperty("Content-Type", "application/json");
             JSONArray arr = new JSONArray();
             for (ChatFolder f : folders) arr.put(f.toJson());
-            String body = new JSONObject().put("rev", baseRev).put("folders", arr).toString();
+            String body = new JSONObject()
+                    .put("rev", baseRev)
+                    .put("folders", arr)
+                    .put("deleted", new JSONArray(deleted))
+                    .put("archive", new JSONArray(archive))
+                    .put("favorites", favorites)
+                    .toString();
             try (OutputStream out = conn.getOutputStream()) {
                 out.write(body.getBytes(StandardCharsets.UTF_8));
             }

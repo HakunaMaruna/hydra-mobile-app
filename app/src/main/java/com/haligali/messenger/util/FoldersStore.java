@@ -30,6 +30,7 @@ public final class FoldersStore {
     private static final String K_MIGRATED = "migrated_v1";
     private static final String K_STAMP = "local_stamp";
     private static final String K_CONFLICT = "conflict_pending";
+    private static final String K_DELETED = "deleted_ids";
 
     /** Built-in tab id for the archive. Never stored as a user folder. */
     public static final String ARCHIVE_ID = "__archive__";
@@ -71,9 +72,18 @@ public final class FoldersStore {
             // A corrupt legacy store must not block the new folder system.
             DiagLog.w("FOLDERS", "legacy migration failed: " + e);
         }
+        boolean hasLocalData = !migrated.isEmpty();
+        if (!hasLocalData) {
+            try {
+                hasLocalData = !ChatFolders.archivedPeers(ctx).isEmpty()
+                        || !ChatFolders.favoriteIds(ctx).isEmpty();
+            } catch (RuntimeException e) {
+                DiagLog.w("FOLDERS", "legacy archive/favorites check failed: " + e);
+            }
+        }
         p.edit().putString(K_LIST, toJson(migrated)).putBoolean(K_MIGRATED, true)
-                // Migrated local folders must be uploaded so other devices get them.
-                .putBoolean(K_DIRTY, !migrated.isEmpty()).apply();
+                // Migrated local folders/archive/favorites must be uploaded so other devices get them.
+                .putBoolean(K_DIRTY, hasLocalData).apply();
     }
 
     @Nullable
@@ -148,8 +158,38 @@ public final class FoldersStore {
         for (int i = all.size() - 1; i >= 0; i--) {
             if (all.get(i).id.equals(id)) { all.remove(i); changed = true; }
         }
-        if (changed) saveAll(ctx, all);
+        if (changed) {
+            addPendingDeleted(ctx, id);
+            saveAll(ctx, all);
+        }
         if (id.equals(activeId(ctx))) setActive(ctx, null);
+    }
+
+    /** Ids deleted locally since the last successful sync (tombstones sent to the server). */
+    @NonNull
+    public static List<String> pendingDeleted(@NonNull Context ctx) {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(ctx).getString(K_DELETED, "[]"));
+            for (int i = 0; i < a.length() && out.size() < 100; i++) {
+                String id = a.optString(i, "");
+                if (!id.isEmpty() && !out.contains(id)) out.add(id);
+            }
+        } catch (org.json.JSONException e) {
+            DiagLog.w("FOLDERS", "pending deleted parse failed: " + e);
+        }
+        return out;
+    }
+
+    private static void addPendingDeleted(@NonNull Context ctx, @NonNull String id) {
+        List<String> cur = pendingDeleted(ctx);
+        if (!cur.contains(id)) cur.add(id);
+        while (cur.size() > 100) cur.remove(0);
+        sp(ctx).edit().putString(K_DELETED, new JSONArray(cur).toString()).apply();
+    }
+
+    public static void clearPendingDeleted(@NonNull Context ctx) {
+        sp(ctx).edit().putString(K_DELETED, "[]").apply();
     }
 
     /** Moves a folder one position up (-1) or down (+1). Returns true when moved. */
@@ -231,7 +271,7 @@ public final class FoldersStore {
         // Mark migrated first so apply never triggers a legacy re-import.
         list(ctx);
         sp(ctx).edit().putString(K_LIST, toJson(folders)).putInt(K_REV, Math.max(0, rev))
-                .putBoolean(K_DIRTY, false).apply();
+                .putBoolean(K_DIRTY, false).putString(K_DELETED, "[]").apply();
         String active = activeId(ctx);
         if (active != null) {
             boolean found = false;

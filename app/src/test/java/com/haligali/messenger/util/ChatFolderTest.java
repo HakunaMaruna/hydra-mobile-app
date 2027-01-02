@@ -179,4 +179,14 @@ public class ChatFolderTest {
         assertTrue(FoldersStore.parse("broken").isEmpty());
         assertTrue(FoldersStore.parse(null).isEmpty());
     }
+
+    @Test public void vectorIconRoundtripsWithinServerLengthLimit() {
+        ChatFolder f = new ChatFolder("v", "Вектор", "vec:channel", "#20A56A",
+                Collections.singletonList("channel"), false, false, null, null);
+        org.junit.Assert.assertTrue(f.icon.length() <= 16);
+        ChatFolder back = ChatFolder.fromJson(f.toJson());
+        assertNotNull(back);
+        assertEquals("vec:channel", back.icon);
+        assertEquals(Collections.singletonList("channel"), back.includeTypes);
+    }
 }

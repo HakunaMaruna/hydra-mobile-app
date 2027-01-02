@@ -9,6 +9,8 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -140,24 +142,56 @@ public class FolderEditActivity extends BaseActivity {
 
     private void renderIcons() {
         iconRow.removeAllViews();
-        for (String opt : ICONS) {
+        renderVectorIcons();
+        renderEmojiIcons();
+    }
+
+    /** Vector options first: monochrome drawables stored as {@code "vec:<key>"}. */
+    private void renderVectorIcons() {
+        CharSequence[] names = getResources().getTextArray(R.array.folder_vector_icon_names);
+        for (int i = 0; i < FolderIcons.VECTOR_KEYS.length; i++) {
+            final String key = FolderIcons.VECTOR_KEYS[i];
+            final String value = FolderIcons.VECTOR_PREFIX + key;
+            boolean sel = value.equals(icon);
+            FrameLayout cell = new FrameLayout(this);
+            cell.setBackground(iconCellBg(sel));
+            ImageView glyph = new ImageView(this);
+            glyph.setImageResource(FolderIcons.resForKey(key));
+            glyph.setImageTintList(ColorStateList.valueOf(
+                    getResources().getColor(sel ? R.color.hg_primary : R.color.text_primary)));
+            cell.addView(glyph, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            if (i < names.length) cell.setContentDescription(names[i]);
+            cell.setOnClickListener(v -> { icon = value; renderIcons(); updatePreview(); });
+            addIconCell(cell);
+        }
+    }
+
+    private void renderEmojiIcons() {
+        for (final String opt : ICONS) {
             TextView tv = new TextView(this);
             tv.setText(opt.isEmpty() ? "—" : opt);
             tv.setTextSize(opt.isEmpty() ? 14f : 20f);
             tv.setGravity(Gravity.CENTER);
             tv.setContentDescription(opt.isEmpty() ? getString(R.string.folder_no_icon) : opt);
-            boolean sel = opt.equals(icon);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(getResources().getColor(sel ? R.color.hg_primary_container : R.color.hg_surface_2));
-            if (sel) bg.setStroke(dp(2), getResources().getColor(R.color.hg_primary));
-            tv.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(42), dp(42));
-            lp.setMarginEnd(dp(8));
-            tv.setLayoutParams(lp);
+            tv.setBackground(iconCellBg(opt.equals(icon)));
             tv.setOnClickListener(v -> { icon = opt; renderIcons(); updatePreview(); });
-            iconRow.addView(tv);
+            addIconCell(tv);
         }
+    }
+
+    /** 42dp round option background; the selected option gets the primary stroke. */
+    private GradientDrawable iconCellBg(boolean selected) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(getResources().getColor(selected ? R.color.hg_primary_container : R.color.hg_surface_2));
+        if (selected) bg.setStroke(dp(2), getResources().getColor(R.color.hg_primary));
+        return bg;
+    }
+
+    private void addIconCell(View cell) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        lp.setMarginEnd(dp(8));
+        iconRow.addView(cell, lp);
     }
 
     private void renderColors() {
@@ -223,13 +257,14 @@ public class FolderEditActivity extends BaseActivity {
     private void updatePreview() {
         String name = nameInput.getText().toString().trim();
         if (name.isEmpty()) name = getString(R.string.folder_name_label);
-        String label = icon.isEmpty() ? name : icon + " " + name;
-        preview.setText(label);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
-        bg.setColor(parseColor(color));
-        preview.setBackground(bg);
-        preview.setTextColor(contrastColor(parseColor(color)));
+        int bg = parseColor(color);
+        int fg = contrastColor(bg);
+        preview.setText(FolderIcons.labelWithIcon(this, icon, name, fg));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(18));
+        shape.setColor(bg);
+        preview.setBackground(shape);
+        preview.setTextColor(fg);
     }
 
     /** Multi-select picker for explicit include/exclude chat lists. */

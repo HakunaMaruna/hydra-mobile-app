@@ -11,6 +11,12 @@ POST must send ``rev`` (the revision the edit was based on); the server
 accepts when it matches the stored revision and increments it, otherwise
 returns ``conflict`` together with the current server snapshot. The client
 rebases its pending local edit on the fresh snapshot and retries.
+
+The same snapshot also carries account-level "archive" (peer list), "favorites"
+(chat bookmarks) and folder "deleted" tombstones (so another device removes a
+folder that was deleted while it was offline). All three are optional on POST:
+omitting a field keeps whatever the server already stores, an empty array
+clears it.
 """
 import json
 import os
@@ -25,6 +31,13 @@ MAX_ICON_LEN = 16
 MAX_CHATS_PER_LIST = 100
 MAX_PEER_LEN = 200
 MAX_ID_LEN = 32
+MAX_DELETED_IDS = 100
+TOMBSTONE_TTL_REVS = 200
+MAX_ARCHIVE = 1000
+MAX_FAVORITES = 1000
+MAX_FAVORITE_ID_LEN = 128
+MAX_FAVORITE_TITLE_LEN = 200
+MAX_FAVORITE_PREVIEW_LEN = 300
 
 ALLOWED_TYPES = ("direct", "group", "channel", "bot")
 DEFAULT_COLOR = "#20A56A"
@@ -65,26 +78,35 @@ def _clean_text(value, max_len):
     return v
 
 
-def _clean_peers(raw):
+def _clean_peers(raw, max_items=MAX_CHATS_PER_LIST,
+                 errs=("bad_chats", "bad_chat", "too_many_chats")):
+    """Validate a peer list. ``raw is None`` yields an empty list.
+
+    ``errs`` is ``(not_a_list, bad_item, too_many)`` so the same logic can
+    back both folder chat rules and the account archive list.
+    """
     if raw is None:
         return [], None
     if not isinstance(raw, list):
-        return None, "bad_chats"
-    if len(raw) > MAX_CHATS_PER_LIST * 4:
+        return None, errs[0]
+    if len(raw) > max_items * 4:
         # Reject oversized payloads before any per-item work (cheap DoS guard).
-        return None, "too_many_chats"
+        return None, errs[2]
     seen = set()
     out = []
     for item in raw:
         p = _valid_peer(item)
         if not p:
-            return None, "bad_chat"
+            return None, errs[1]
         if p not in seen:
             seen.add(p)
             out.append(p)
-            if len(out) > MAX_CHATS_PER_LIST:
-                return None, "too_many_chats"
+            if len(out) > max_items:
+                return None, errs[2]
     return out, None
+
+
+ARCHIVE_ERRORS = ("bad_archive", "bad_archive_peer", "too_many_archive")
 
 
 def _clean_flag(raw):
@@ -176,6 +198,104 @@ def normalize_folders(raw_folders):
     return out, None
 
 
+def _clean_deleted(raw):
+    """Validate an explicit tombstone list. Returns (ids, error)."""
+    if raw is None:
+        return [], None
+    if not isinstance(raw, list):
+        return None, "bad_deleted"
+    if len(raw) > MAX_DELETED_IDS * 4:
+        return None, "too_many_deleted"
+    seen = set()
+    out = []
+    for item in raw:
+        fid = item.strip().lower() if isinstance(item, str) else ""
+        if not _ID_RE.match(fid):
+            return None, "bad_deleted_id"
+        if fid not in seen:
+            seen.add(fid)
+            out.append(fid)
+            if len(out) > MAX_DELETED_IDS:
+                return None, "too_many_deleted"
+    return out, None
+
+
+def _clean_optional_text(value, max_len):
+    """Printable single-line text that may be empty. Returns (text, ok)."""
+    if value is None:
+        return "", True
+    if not isinstance(value, str):
+        return "", False
+    v = value.strip()
+    if len(v) > max_len or any(ord(ch) < 32 or ord(ch) == 127 for ch in v):
+        return "", False
+    return v, True
+
+
+def _clean_favorite(raw):
+    """Return (favorite_dict, error)."""
+    if not isinstance(raw, dict):
+        return None, "bad_favorite"
+    fid = _clean_text(raw.get("id"), MAX_FAVORITE_ID_LEN)
+    if not fid:
+        return None, "bad_favorite"
+    peer = _valid_peer(raw.get("peer"))
+    if not peer:
+        return None, "bad_favorite"
+    title, ok = _clean_optional_text(raw.get("title"), MAX_FAVORITE_TITLE_LEN)
+    if not ok:
+        return None, "bad_favorite"
+    preview, ok = _clean_optional_text(raw.get("preview"), MAX_FAVORITE_PREVIEW_LEN)
+    if not ok:
+        return None, "bad_favorite"
+    ts_raw = raw.get("ts")
+    if ts_raw is None:
+        ts = 0
+    elif isinstance(ts_raw, bool) or not isinstance(ts_raw, int) or ts_raw < 0:
+        return None, "bad_favorite"
+    else:
+        ts = ts_raw
+    return {"id": fid, "peer": peer, "title": title, "preview": preview, "ts": ts}, None
+
+
+def _clean_favorites(raw):
+    """Validate favorites. ``raw is None`` returns (None, None) = keep stored."""
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list):
+        return None, "bad_favorites"
+    if len(raw) > MAX_FAVORITES * 4:
+        return None, "too_many_favorites"
+    seen = set()
+    out = []
+    for item in raw:
+        fav, err = _clean_favorite(item)
+        if err:
+            return None, err
+        if fav["id"] in seen:
+            continue
+        seen.add(fav["id"])
+        out.append(fav)
+        if len(out) > MAX_FAVORITES:
+            return None, "too_many_favorites"
+    return out, None
+
+
+def _stored_tombstones(raw):
+    """Read the stored {folderId: revDeleted} map, dropping garbage entries."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for key, value in raw.items():
+        fid = key.strip().lower() if isinstance(key, str) else ""
+        if not _ID_RE.match(fid):
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            continue
+        out[fid] = value
+    return out
+
+
 def _load():
     try:
         with open(FOLDERS_FILE, "r", encoding="utf-8") as f:
@@ -203,10 +323,18 @@ def _save_unlocked(data):
     os.replace(tmp, FOLDERS_FILE)
 
 
-def _account_snapshot(data, owner):
+def _empty_snapshot():
+    return {"folders": [], "rev": 0, "deleted": [], "archive": [], "favorites": []}
+
+
+def _account_state(data, owner):
+    """Internal per-account view: folders, rev, tombstones dict, archive, favorites.
+
+    Entries written before deleted/archive/favorites existed simply read as empty.
+    """
     raw = data.get(owner)
     if not isinstance(raw, dict):
-        return {"folders": [], "rev": 0}
+        return {"folders": [], "rev": 0, "tombstones": {}, "archive": [], "favorites": []}
     folders, err = normalize_folders(raw.get("folders") if isinstance(raw.get("folders"), list) else [])
     if err:
         folders = []
@@ -214,28 +342,65 @@ def _account_snapshot(data, owner):
         rev = int(raw.get("rev") or 0)
     except Exception:
         rev = 0
-    return {"folders": folders, "rev": max(0, rev)}
+    raw_archive = raw.get("archive")
+    archive, err = _clean_peers(
+        raw_archive if isinstance(raw_archive, list) else None, MAX_ARCHIVE, ARCHIVE_ERRORS)
+    if err:
+        archive = []
+    raw_favorites = raw.get("favorites")
+    favorites, err = _clean_favorites(raw_favorites if isinstance(raw_favorites, list) else None)
+    if err or favorites is None:
+        favorites = []
+    return {
+        "folders": folders,
+        "rev": max(0, rev),
+        "tombstones": _stored_tombstones(raw.get("deleted")),
+        "archive": archive,
+        "favorites": favorites,
+    }
+
+
+def _public_snapshot(state):
+    tombstones = state["tombstones"]
+    return {
+        "folders": state["folders"],
+        "rev": state["rev"],
+        "deleted": sorted(tombstones, key=lambda fid: (tombstones[fid], fid)),
+        "archive": state["archive"],
+        "favorites": state["favorites"],
+    }
 
 
 def get_folders(owner_bare):
-    """Return ``{"folders": [...], "rev": N}`` for one account."""
+    """Return the account snapshot: folders, rev, deleted, archive, favorites."""
     owner = _valid_owner(owner_bare)
     if not owner:
-        return {"folders": [], "rev": 0}
+        return _empty_snapshot()
     with _LOCK:
-        return _account_snapshot(_load(), owner)
+        return _public_snapshot(_account_state(_load(), owner))
 
 
-def save_folders(owner_bare, raw_folders, base_rev=None):
-    """Replace the account's ordered folder list.
+def save_folders(owner_bare, raw_folders, base_rev=None, deleted=None, archive=None, favorites=None):
+    """Replace the account's folder list and optionally archive/favorites.
 
     Returns ``(snapshot, error)``. ``error == "conflict"`` means the stored
     revision is newer than ``base_rev``; snapshot then holds server state.
+    ``deleted``/``archive``/``favorites`` left as ``None`` keep the stored value.
     """
     owner = _valid_owner(owner_bare)
     if not owner:
         return None, "bad_owner"
     folders, err = normalize_folders(raw_folders)
+    if err:
+        return None, err
+    deleted_ids, err = _clean_deleted(deleted)
+    if err:
+        return None, err
+    archive_peers, err = (None, None) if archive is None else _clean_peers(
+        archive, MAX_ARCHIVE, ARCHIVE_ERRORS)
+    if err:
+        return None, err
+    favorite_items, err = _clean_favorites(favorites)
     if err:
         return None, err
     import fcntl
@@ -244,7 +409,7 @@ def save_folders(owner_bare, raw_folders, base_rev=None):
         with open(FOLDERS_FILE + ".lock", "a+") as lock_f:
             fcntl.flock(lock_f, fcntl.LOCK_EX)
             data = _load()
-            current = _account_snapshot(data, owner)
+            current = _account_state(data, owner)
             if base_rev is None:
                 return None, "bad_rev"
             try:
@@ -252,11 +417,28 @@ def save_folders(owner_bare, raw_folders, base_rev=None):
             except Exception:
                 return None, "bad_rev"
             if base != current["rev"]:
-                return current, "conflict"
+                return _public_snapshot(current), "conflict"
             new_rev = current["rev"] + 1
+            removed = set(deleted_ids)
+            # A tombstoned id never survives in the same push; a folder the
+            # client does send is an explicit re-creation and clears its tombstone.
+            kept = [f for f in folders if f["id"] not in removed]
+            tombstones = dict(current["tombstones"])
+            for fid in deleted_ids:
+                tombstones[fid] = new_rev
+            for folder in kept:
+                tombstones.pop(folder["id"], None)
+            cutoff = new_rev - TOMBSTONE_TTL_REVS
+            tombstones = {k: v for k, v in tombstones.items() if v >= cutoff}
             # Keep the account entry even with an empty folder list so the
             # revision counter never resets (otherwise the next push would be
             # rejected as stale and the client would drop its new folder).
-            data[owner] = {"rev": new_rev, "folders": folders}
+            data[owner] = {
+                "rev": new_rev,
+                "folders": kept,
+                "deleted": tombstones,
+                "archive": current["archive"] if archive_peers is None else archive_peers,
+                "favorites": current["favorites"] if favorite_items is None else favorite_items,
+            }
             _save_unlocked(data)
-            return {"folders": folders, "rev": new_rev}, None
+            return _public_snapshot(_account_state(data, owner)), None

@@ -2738,13 +2738,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 _b = body if isinstance(body, dict) else {}
-                _snap, _err = folders_api.save_folders(_me, _b.get("folders"), _b.get("rev"))
+                _snap, _err = folders_api.save_folders(
+                    _me, _b.get("folders"), _b.get("rev"),
+                    deleted=_b.get("deleted"), archive=_b.get("archive"),
+                    favorites=_b.get("favorites"))
                 if _err == "conflict":
-                    return self.send_json({"error": "conflict", "folders": _snap.get("folders", []),
-                                           "rev": _snap.get("rev", 0)}, 409)
+                    return self.send_json(dict(_snap, error="conflict"), 409)
                 if _err:
                     return self.send_json({"error": _err}, 400)
-                return self.send_json({"ok": True, "folders": _snap["folders"], "rev": _snap["rev"]})
+                return self.send_json(dict(_snap, ok=True))
             if path == "/api/me/rooms/tags":
                 if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)

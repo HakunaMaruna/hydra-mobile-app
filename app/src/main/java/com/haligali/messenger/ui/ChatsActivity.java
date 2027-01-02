@@ -1239,8 +1239,21 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private TextView makeFolderTab(String icon, String label, int unread, boolean selected, int color,
                                    View.OnClickListener onClick, View.OnLongClickListener onLong) {
         TextView tv = new TextView(this);
+        int textColor = selected ? contrastColor(color) : getResources().getColor(R.color.hg_primary_text);
         android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder();
-        if (icon != null && !icon.isEmpty()) ssb.append(icon).append("  ");
+        if (FolderIcons.isVector(icon)) {
+            // Vector folder icon rendered inline as a tinted ImageSpan.
+            android.graphics.drawable.Drawable d = FolderIcons.drawable(this, icon, dp(16), textColor);
+            if (d != null) {
+                int st = ssb.length();
+                ssb.append(" ");
+                ssb.setSpan(new android.text.style.ImageSpan(d, android.text.style.ImageSpan.ALIGN_CENTER),
+                        st, st + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                ssb.append("  ");
+            }
+        } else if (icon != null && !icon.isEmpty()) {
+            ssb.append(icon).append("  ");
+        }
         ssb.append(label);
         if (unread > 0) {
             int st = ssb.length();
@@ -1265,11 +1278,11 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         bg.setCornerRadius(dp(18));
         if (selected) {
             bg.setColor(color);
-            tv.setTextColor(contrastColor(color));
+            tv.setTextColor(textColor);
         } else {
             bg.setColor(getResources().getColor(R.color.hg_surface_2));
             bg.setStroke(dp(1), color);
-            tv.setTextColor(getResources().getColor(R.color.hg_primary_text));
+            tv.setTextColor(textColor);
         }
         android.content.res.ColorStateList rippleColor =
                 android.content.res.ColorStateList.valueOf(getResources().getColor(R.color.hg_ripple));

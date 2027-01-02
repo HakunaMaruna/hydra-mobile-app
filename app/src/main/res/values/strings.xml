@@ -2234,6 +2234,21 @@ Fingerprint: %2$s</string>
     <string name="folder_limit_reached">Достигнут лимит папок (%1$d)</string>
     <string name="folder_saved">Папка сохранена</string>
     <string name="folder_no_icon">Без иконки</string>
+    <!-- Index-aligned with FolderIcons.VECTOR_KEYS (accessibility labels). -->
+    <string-array name="folder_vector_icon_names">
+        <item>Работа</item>
+        <item>Группа</item>
+        <item>Канал</item>
+        <item>Бот</item>
+        <item>Звезда</item>
+        <item>Сердце</item>
+        <item>Почта</item>
+        <item>Время</item>
+        <item>Корзина</item>
+        <item>Музыка</item>
+        <item>Камера</item>
+        <item>Ссылка</item>
+    </string-array>
     <string name="folder_empty_title">В папке «%1$s» нет чатов</string>
     <string name="folder_empty_edit">Изменить папку</string>
     <string name="folder_archive_empty">Архив пуст</string>

@@ -9,9 +9,11 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.haligali.messenger.R;
@@ -31,7 +33,13 @@ import java.util.List;
  * screen.
  */
 public class FoldersActivity extends BaseActivity {
+    /** Distance from the list edges (dp) where a drag starts auto-scrolling. */
+    private static final int DRAG_SCROLL_EDGE_DP = 80;
+    /** Max auto-scroll step per MOVE event (dp). */
+    private static final int DRAG_SCROLL_STEP_DP = 16;
+
     private LinearLayout listView;
+    private ScrollView foldersScroll;
     private View emptyView;
 
     /** Snapshot of the rows currently rendered, in display order (used while dragging). */
@@ -41,6 +49,8 @@ public class FoldersActivity extends BaseActivity {
     private int dragFrom = -1;
     private int dragTarget = -1;
     private float touchDownRawY;
+    /** Reused buffer for the scroll view's screen position (no per-MOVE allocation). */
+    private final int[] scrollLoc = new int[2];
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -48,6 +58,7 @@ public class FoldersActivity extends BaseActivity {
         setContentView(R.layout.activity_folders);
         if (findViewById(R.id.back) != null) findViewById(R.id.back).setOnClickListener(v -> finish());
         listView = findViewById(R.id.foldersList);
+        foldersScroll = findViewById(R.id.foldersScroll);
         emptyView = findViewById(R.id.foldersEmpty);
         if (findViewById(R.id.addFolder) != null) {
             findViewById(R.id.addFolder).setOnClickListener(v ->
@@ -157,6 +168,7 @@ public class FoldersActivity extends BaseActivity {
 
     private void onDragMove(float rawY) {
         if (dragRow == null) return;
+        autoScroll(rawY);
         float delta = rawY - touchDownRawY;
         dragRow.setTranslationY(delta);
         int dragCenter = dragRow.getTop() + dragRow.getHeight() / 2 + Math.round(delta);
@@ -172,6 +184,37 @@ public class FoldersActivity extends BaseActivity {
             dragTarget = target;
             applyGapShifts();
         }
+    }
+
+    /**
+     * Scrolls the list while the finger sits near its top/bottom edge so long
+     * folder lists can be reordered in one gesture. The step grows towards the
+     * edge; the touch-down anchor is shifted by the real scroll amount so the
+     * dragged row keeps following the finger and the target row stays correct.
+     */
+    private void autoScroll(float rawY) {
+        if (foldersScroll == null) return;
+        foldersScroll.getLocationOnScreen(scrollLoc);
+        int top = scrollLoc[1];
+        int bottom = top + foldersScroll.getHeight();
+        int edge = dp(DRAG_SCROLL_EDGE_DP);
+        int dir;
+        float depth;
+        if (rawY < top + edge) {
+            dir = -1;
+            depth = (top + edge - rawY) / edge;
+        } else if (rawY > bottom - edge) {
+            dir = 1;
+            depth = (rawY - (bottom - edge)) / edge;
+        } else {
+            return;
+        }
+        if (!foldersScroll.canScrollVertically(dir)) return;
+        int step = Math.max(1, Math.round(dp(DRAG_SCROLL_STEP_DP) * Math.min(1f, depth)));
+        int before = foldersScroll.getScrollY();
+        foldersScroll.scrollBy(0, dir * step);
+        // Content moved up by scrollDy -> the row must move down by the same amount.
+        touchDownRawY -= foldersScroll.getScrollY() - before;
     }
 
     /** Slides the crossed rows aside so the drop slot is visible under the dragged row. */
@@ -225,16 +268,29 @@ public class FoldersActivity extends BaseActivity {
         lp.bottomMargin = dp(8);
         row.setLayoutParams(lp);
 
-        // Colored avatar: folder icon or first letter.
-        TextView avatar = new TextView(this);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setTextSize(18f);
-        avatar.setText(f.icon.isEmpty() ? firstLetter(f.name) : f.icon);
-        avatar.setTextColor(contrastColor(parseColor(f.color)));
+        // Colored avatar: vector folder icon, emoji, or first letter.
+        int avatarColor = parseColor(f.color);
+        int avatarTint = contrastColor(avatarColor);
         GradientDrawable avatarBg = new GradientDrawable();
         avatarBg.setCornerRadius(dp(12));
-        avatarBg.setColor(parseColor(f.color));
-        avatar.setBackground(avatarBg);
+        avatarBg.setColor(avatarColor);
+        View avatar;
+        if (FolderIcons.isVector(f.icon)) {
+            FrameLayout box = new FrameLayout(this);
+            box.setBackground(avatarBg);
+            ImageView glyph = new ImageView(this);
+            glyph.setImageDrawable(FolderIcons.drawable(this, f.icon, dp(22), avatarTint));
+            box.addView(glyph, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            avatar = box;
+        } else {
+            TextView tv = new TextView(this);
+            tv.setGravity(Gravity.CENTER);
+            tv.setTextSize(18f);
+            tv.setText(f.icon.isEmpty() ? firstLetter(f.name) : f.icon);
+            tv.setTextColor(avatarTint);
+            tv.setBackground(avatarBg);
+            avatar = tv;
+        }
         row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         // Name + rule summary + unread count.

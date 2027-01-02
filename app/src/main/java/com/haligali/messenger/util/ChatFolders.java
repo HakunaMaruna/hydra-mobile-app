@@ -132,6 +132,25 @@ public final class ChatFolders {
     }
     public static void setArchived(@NonNull Context ctx, @NonNull String peer, boolean v) {
         setToggle(ctx, K_ARCHIVED, peer, v);
+        syncDirty(ctx);
+    }
+
+    /** Peers of archived chats (order preserved, deduped). */
+    @NonNull public static List<String> archivedPeers(@NonNull Context ctx) {
+        return readStringList(sp(ctx).getString(K_ARCHIVED, "[]"));
+    }
+
+    /** Raw archive replacement from a server snapshot (does not mark dirty). */
+    public static void replaceArchived(@NonNull Context ctx, @NonNull List<String> peers) {
+        JSONArray b = new JSONArray();
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        for (String p : peers) {
+            String n = ChatFolder.normPeer(p);
+            if (n.isEmpty() || !seen.add(n)) continue;
+            if (b.length() >= 1000) break;
+            b.put(n);
+        }
+        sp(ctx).edit().putString(K_ARCHIVED, b.toString()).apply();
     }
 
     public static boolean isFavorite(@NonNull Context ctx, @NonNull String msgId) { return setContains(ctx, K_FAVORITES, msgId); }
@@ -150,6 +169,89 @@ public final class ChatFolders {
     }
     public static void toggleFavorite(@NonNull Context ctx, @NonNull String msgId) {
         setToggle(ctx, K_FAVORITES, msgId, !isFavorite(ctx, msgId));
+        syncDirty(ctx);
+    }
+
+    /** Favorites with origin metadata, sanitised for the server (only valid peers). */
+    @NonNull public static JSONArray favoritesJson(@NonNull Context ctx) {
+        JSONArray out = new JSONArray();
+        for (String id : favoriteIds(ctx)) {
+            String[] meta = favoriteMeta(ctx, id);
+            if (meta == null) continue;
+            String peer = ChatFolder.normPeer(meta[0]);
+            if (!ChatFolder.isValidPeer(peer)) continue;
+            try {
+                out.put(new JSONObject()
+                        .put("id", id)
+                        .put("peer", peer)
+                        .put("title", cleanField(meta[1], 200))
+                        .put("preview", cleanField(meta[2], 300))
+                        .put("ts", Math.max(0L, parseLong(meta[3]))));
+            } catch (org.json.JSONException e) {
+                DiagLog.w("FOLDERS", "favorite serialize failed: " + e);
+            }
+            if (out.length() >= 1000) break;
+        }
+        return out;
+    }
+
+    /** Raw favorites replacement from a server snapshot (does not mark dirty). */
+    public static void replaceFavorites(@NonNull Context ctx, @NonNull JSONArray items) {
+        JSONArray ids = new JSONArray();
+        JSONObject metas = new JSONObject();
+        try {
+            for (int i = 0; i < items.length() && i < 1000; i++) {
+                JSONObject o = items.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "").trim();
+                String peer = ChatFolder.normPeer(o.optString("peer", ""));
+                if (id.isEmpty() || id.length() > 128 || !ChatFolder.isValidPeer(peer)) continue;
+                JSONObject m = new JSONObject();
+                m.put("peer", peer);
+                m.put("title", cleanField(o.optString("title", ""), 200));
+                m.put("preview", cleanField(o.optString("preview", ""), 300));
+                m.put("ts", Math.max(0L, o.optLong("ts", 0L)));
+                ids.put(id);
+                metas.put(id, m);
+            }
+        } catch (org.json.JSONException e) {
+            DiagLog.w("FOLDERS", "favorite parse failed: " + e);
+        }
+        sp(ctx).edit().putString(K_FAVORITES, ids.toString())
+                .putString(K_FAV_META, metas.toString()).apply();
+    }
+
+    private static String cleanField(String raw, int maxLen) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), maxLen));
+        for (int i = 0; i < raw.length() && sb.length() < maxLen; i++) {
+            char c = raw.charAt(i);
+            sb.append(c < 32 || c == 127 ? ' ' : c);
+        }
+        return sb.toString().trim();
+    }
+
+    private static long parseLong(String v) {
+        try { return Long.parseLong(v); } catch (NumberFormatException e) { return 0L; }
+    }
+
+    private static List<String> readStringList(String json) {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(json == null ? "[]" : json);
+            for (int i = 0; i < a.length(); i++) {
+                String v = a.optString(i, "");
+                if (!v.isEmpty() && !out.contains(v)) out.add(v);
+            }
+        } catch (org.json.JSONException e) {
+            DiagLog.w("FOLDERS", "list parse failed: " + e);
+        }
+        return out;
+    }
+
+    private static void syncDirty(Context ctx) {
+        FoldersStore.markDirty(ctx);
+        FoldersSync.pushAsync(ctx);
     }
 
     /** Origin info for a bookmark so the favorites screen can jump back to the chat. */
@@ -167,6 +269,7 @@ public final class ChatFolders {
             o.put("ts", ts);
             all.put(msgId, o);
             sp(ctx).edit().putString(K_FAV_META, all.toString()).apply();
+            syncDirty(ctx);
         } catch (Throwable ignored) {}
     }
 
@@ -177,6 +280,7 @@ public final class ChatFolders {
             if (all.has(msgId)) {
                 all.remove(msgId);
                 sp(ctx).edit().putString(K_FAV_META, all.toString()).apply();
+                syncDirty(ctx);
             }
         } catch (Throwable ignored) {}
     }

@@ -2143,6 +2143,21 @@ cache</string>
     <string name="folder_limit_reached">Folder limit reached (%1$d)</string>
     <string name="folder_saved">Folder saved</string>
     <string name="folder_no_icon">No icon</string>
+    <!-- Index-aligned with FolderIcons.VECTOR_KEYS (accessibility labels). -->
+    <string-array name="folder_vector_icon_names">
+        <item>Work</item>
+        <item>Group</item>
+        <item>Channel</item>
+        <item>Bot</item>
+        <item>Star</item>
+        <item>Heart</item>
+        <item>Mail</item>
+        <item>Clock</item>
+        <item>Cart</item>
+        <item>Music</item>
+        <item>Camera</item>
+        <item>Link</item>
+    </string-array>
     <string name="folder_empty_title">No chats in \"%1$s\"</string>
     <string name="folder_empty_edit">Edit folder</string>
     <string name="folder_archive_empty">Archive is empty</string>
