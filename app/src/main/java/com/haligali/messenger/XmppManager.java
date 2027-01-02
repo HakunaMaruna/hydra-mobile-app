@@ -3806,6 +3806,16 @@ public class XmppManager {
         String b = bare(jid);
         int at = b.indexOf('@');
         String local = at >= 0 ? b.substring(0, at) : b;
+        // A stored mailbox address (pradamaruna@ya.ru) is not a JID: keep the
+        // whole address instead of cutting it down to the part before '@'.
+        // Real peers always live on our own domain or on the email gateway.
+        if (at > 0 && !isEmailPeer(b)) {
+            String dom = b.substring(at + 1);
+            if (dom.indexOf('.') > 0 && !dom.equalsIgnoreCase("localhost")
+                    && !isConferenceJid(b)) {
+                return cleanDisplayName(b);
+            }
+        }
         // External email peers use XEP-0106 escaping (user\40domain@email.localhost).
         // Local accounts registered with an email-like name keep the same
         // escape (pradamaruna\40ya.ru@localhost), so decode it for every peer:
