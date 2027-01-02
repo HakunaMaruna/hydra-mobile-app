@@ -457,10 +457,10 @@ public class RoomSharedMediaController {
             try {
                 mmr.setDataSource(app, Uri.parse(src));
                 frame = mmr.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-            } catch (Throwable ignored) {
+            } catch (Exception ignored) {
                 // No poster frame: the ic_video placeholder stays visible.
             } finally {
-                try { mmr.release(); } catch (Throwable ignored) {}
+                try { mmr.release(); } catch (Exception ignored) {}
             }
             if (frame == null) return;
             final Bitmap out = frame;
@@ -954,7 +954,7 @@ public class RoomSharedMediaController {
         if (TextUtils.isEmpty(raw)) return null;
         String path = raw;
         if (path.startsWith("file://")) {
-            try { path = Uri.parse(path).getPath(); } catch (Throwable ignored) {}
+            try { path = Uri.parse(path).getPath(); } catch (Exception ignored) {}
         }
         if (TextUtils.isEmpty(path) || path.startsWith("content://")
                 || path.startsWith("http://") || path.startsWith("https://")) {

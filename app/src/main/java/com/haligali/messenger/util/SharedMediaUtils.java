@@ -124,7 +124,7 @@ public final class SharedMediaUtils {
             URI uri = new URI(value);
             String host = uri.getHost();
             if (host != null && !host.isEmpty()) return stripWww(host);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         String rest = value.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://", "");
         int slash = rest.indexOf('/');
         if (slash >= 0) rest = rest.substring(0, slash);
@@ -142,7 +142,7 @@ public final class SharedMediaUtils {
         if (bytes <= 0) return "";
         try {
             return Formatter.formatShortFileSize(ctx, bytes);
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return "";
         }
     }
