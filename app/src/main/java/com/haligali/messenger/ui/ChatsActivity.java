@@ -422,7 +422,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     private void recycleSwipeVelocity() {
         if (swipeVelocity != null) {
-            try { swipeVelocity.recycle(); } catch (RuntimeException ignored) {}
+            try { swipeVelocity.recycle(); } catch (RuntimeException e) {
+                com.haligali.messenger.util.DiagLog.w("CHATS", "swipe velocity recycle failed: " + e);
+            }
             swipeVelocity = null;
         }
     }
@@ -438,7 +440,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         } else {
             if (ChatStore.unreadCount(c.peer) <= 0) return;
             ChatStore.markRead(c.peer);
-            try { com.haligali.messenger.util.Notifier.clear(this, c.peer); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.Notifier.clear(this, c.peer); } catch (RuntimeException e) {
+                com.haligali.messenger.util.DiagLog.w("CHATS", "notifier clear failed: " + e);
+            }
             ui.post(() -> {
                 Toast.makeText(this, R.string.swipe_mark_read, Toast.LENGTH_SHORT).show();
                 refresh();
