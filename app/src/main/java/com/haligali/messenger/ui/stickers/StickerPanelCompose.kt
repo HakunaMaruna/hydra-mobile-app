@@ -417,7 +417,7 @@ private fun EmojiTab(
                     val name = section.removePrefix("pack:")
                     val pack = emojiPacks.find { it.name == name }
                     if (pack == null) {
-                        EmptyState(textSecondary)
+                        EmptyState(textSecondary, onAtTop = onAtTop)
                     } else {
                         CustomEmojiPackPage(
                             context = context,
@@ -644,7 +644,7 @@ private fun StickersTab(
                     val name = section.removePrefix("pack:")
                     val pack = regular.find { it.name == name }
                     if (pack == null) {
-                        EmptyState(textSecondary)
+                        EmptyState(textSecondary, onAtTop = onAtTop)
                     } else {
                         val isFav = pack.id != null && favoriteIds.contains(pack.id)
                         val showFav = !pack.id.isNullOrBlank() && !userId.isNullOrBlank()
@@ -732,7 +732,7 @@ private fun MultiPackPage(
     onAtTop: (Boolean) -> Unit
 ) {
     if (packs.isEmpty()) {
-        EmptyState(colorResource(R.color.hg_text_2), emptyText)
+        EmptyState(colorResource(R.color.hg_text_2), emptyText, onAtTop)
         return
     }
     val gridState = rememberLazyGridState()
@@ -893,7 +893,13 @@ private fun StickerCell(
 }
 
 @Composable
-private fun EmptyState(color: Color, text: String = stringResource(R.string.picker_empty_state)) {
+private fun EmptyState(
+    color: Color,
+    text: String = stringResource(R.string.picker_empty_state),
+    onAtTop: ((Boolean) -> Unit)? = null
+) {
+    // No scrollable grid: a swipe down from here may close the sheet.
+    LaunchedEffect(Unit) { onAtTop?.invoke(true) }
     Box(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         contentAlignment = Alignment.Center
@@ -1061,7 +1067,7 @@ private fun SearchResults(
             out
         }
         if (cells.isEmpty()) {
-            EmptyState(textSecondary, stringResource(R.string.picker_nothing_found))
+            EmptyState(textSecondary, stringResource(R.string.picker_nothing_found), onAtTop)
         } else {
             EmojiGrid(
                 items = cells,
@@ -1097,7 +1103,7 @@ private fun SearchResults(
         out
     }
     if (results.isEmpty()) {
-        EmptyState(textSecondary, stringResource(R.string.picker_nothing_found))
+        EmptyState(textSecondary, stringResource(R.string.picker_nothing_found), onAtTop)
         return
     }
     val gridState = rememberLazyGridState()
